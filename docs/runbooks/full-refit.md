@@ -3,18 +3,16 @@
 > [!NOTE]
 > Drafted with assistance from Claude Code and OpenAI Codex. Revised by OpenAI Codex/GPT-6 and Claude Code/Claude Opus 5.5.
 
-Use `scripts/run_replication.ps1` for a resumable reporting run. Its default scope covers reporting models and unclassified candidates. Use `-Scope all` when the work requires every registered model.
+Run full refits on a dedicated Linux VM from a clone pinned at the cycle's tag. The [VM runbook](vm-refit.md) covers provisioning, launch and resumption. For runs on the workstation, use a [pinned worktree](#5-running-a-cycle-from-a-pinned-worktree). Keep the pinned checkout available for validation and republication.
 
-Run each cycle from a worktree pinned at the cycle's tag, so that development can continue in the main checkout while the fits run and for as long as the set may need republishing. See [section 5](#5-running-a-cycle-from-a-pinned-worktree).
-
-Full refits are scheduled on a dedicated Linux VM (study owner, 2026-10-01): [`vm-refit.md`](vm-refit.md) covers provisioning and `scripts/vm/campaign.sh`, which runs the stages below, resuming after any interruption, from a clone pinned at the cycle's tag. The project workstation (native Windows, PowerShell 7, 32 cores, about 137 GB of RAM) stays free for development. Its working output root is `D:\output\vocabulary-growth`, set through `DSE_VOCAB_GROWTH_OUTPUT_DIR`, and run archives use `F:\projects\vocabulary-growth\<commit>\output`. The driver runs on Linux, macOS and Windows.
+`scripts/run_replication.ps1` runs on Linux, macOS and Windows. It fits or resumes models, validates fits, runs comparisons and renders reports. See [which models a run covers](#which-models-a-run-covers) for the default scope.
 
 ## 0. Prerequisites
 
-- Install the [locked environment](environment-locks.md) with `uv sync --locked`. Use `uv run` for commands below. On Windows, set `PYTHONUTF8=1`.
-- Prepare the data with `uv run python scripts/prepare_data.py`, including in a fresh worktree. The database and merged CSV are generated and gitignored.
-- Install PowerShell 7, Quarto and Graphviz. `dot` is optional for fitting but required for the report's model diagram. Run `quarto check` to inspect the rendering environment. PDF output also needs TinyTeX and the report fonts.
-- Finish and commit changes before launching fits. Keep the checkout unchanged through the run. The driver refuses dirty source unless `-AllowDirty` is set; that override is for development and does not make the resulting fits publishable.
+- Install the [locked environment](environment-locks.md) with `uv sync --locked`. On Windows PowerShell, set `$env:PYTHONUTF8 = '1'`.
+- In each fresh worktree, generate the database and merged CSV with `uv run python scripts/prepare_data.py`.
+- Install PowerShell 7, Quarto, Graphviz and the report fonts. Run `quarto check`. PDF output needs a XeLaTeX distribution such as TinyTeX, and the model diagram needs Graphviz's `dot`.
+- Commit changes before fitting and keep the checkout clean throughout the run. Use `-AllowDirty` only for development.
 - Confirm free space on the output volume and archive the outgoing run. Budget for models, sensitivity variants, recovery replicates and temporary copies during promotion.
 - Keep traces at `full` if recovery scoring, plot regeneration or leave-one-subject-out comparison will be needed. Check `DSE_VOCAB_GROWTH_TRACE_PERSISTENCE` as well as command-line settings.
 - For uploads, configure `DSERESEARCH_BLOB_CONTAINER_URL` and the Azure credentials required by the upload path. The driver sets `AZURE_TOKEN_CREDENTIALS=dev` unless already set, so it can use a valid `az login`.
@@ -25,15 +23,16 @@ The `rep` configuration uses 6 chains, 6,000 tuning iterations, 6,000 retained d
 
 ### Default (sequential, resumable)
 
-Run from the repository root in PowerShell:
+Run from the repository root in PowerShell. Replace the example output path with the cycle's output root.
 
 ```powershell
-./scripts/run_replication.ps1 -Config rep -OutputDir <output-root> -ReplaceModelOfRecord -NoUpload
+$outRoot = 'D:\output\vocabulary-growth'
+./scripts/run_replication.ps1 -Config rep -OutputDir $outRoot -ReplaceModelOfRecord -NoUpload
 ```
 
-`-ReplaceModelOfRecord` passes `--replace-model-of-record` to each fit. Without it, a fit refuses at launch to replace a registered model's complete, clean reporting fit that was made under another executable-code signature, or at a reporting tier the new fit does not reach. That refusal keeps a development fit in a shared output root from overwriting the model of record. A refit cycle replaces the previous set deliberately, so it passes the switch. A fit under the same signature at a reporting tier, such as an escalation rung within the cycle, needs no switch. Remove `-NoUpload` only when the run includes publication. The driver prepares outputs, fits or resumes models, validates them, renders model reports, runs comparisons, syncs report figures and renders the books. Check its help for phase-selection flags.
+`-ReplaceModelOfRecord` authorises deliberate replacement of a registered model's complete, clean reporting fit made under a different executable signature or at a higher tier. A same-signature fit at the same or a higher reporting tier can replace it without the switch. Remove `-NoUpload` only when the run includes authorised model-report uploads. [Render and compare](#3-render-and-compare).
 
-A model is skipped only when its lifecycle is complete and its definition, prepared data, sampling effort, implementation and source revision satisfy resume validation. A trace alone is insufficient. `cores` is ignored when comparing statistical effort; an adequately sampled high-tuning fit can satisfy a `rep` request.
+A model is skipped only when its lifecycle is complete and its definition, prepared data, sampling effort, implementation and source revision pass resume validation. The effort check ignores `cores`, and an adequately sampled high-tuning fit can satisfy a `rep` request.
 
 For a retained trace that needs its summaries rebuilt, `scripts/resume_from_trace.py` checks the definition, prepared frame, sampling metadata and implementation identity. A reporting-only correction or a registered convergence exception changes the package signature even when the sampled model is unchanged. After reviewing the complete code difference, record the reason for reusing those samples:
 
@@ -44,6 +43,8 @@ uv run python scripts/resume_from_trace.py vg11 /path/to/retained-fit --config r
 This explicit override applies only to code changes with recorded source hashes and unchanged numerical library versions. Matching definitions and frames alone cannot rule out a changed likelihood. The command still rejects a changed definition or frame, missing provenance, and changed numerical libraries. It records the reason and both signatures. The new manifest describes the current reporting code and runtime, preserves the original sampling settings, and archives the retained manifest under `artefacts.retained_sampling_manifest`. Publication requires clean recorded checkouts for both the sampling and the regenerated reports.
 
 ### Reuse comparison and report outputs
+
+Use `-NoFit` to run downstream phases on existing fits after validation. Use `-NoCompare`, `-NoRender` and `-NoUpload` to skip those phases. `-NoDescriptives` also skips data preparation, so run `prepare_data.py` first in a fresh checkout. See all switches with `Get-Help ./scripts/run_replication.ps1 -Full`.
 
 The driver also records checkpoints for comparisons, model reports and books. A checkpoint is reusable only when its recorded inputs and every recorded output still match. Comparison inputs include the invocation, generating code, source files, data fingerprint and every fit in the output root, not only the recorded contributors. A comparison that skipped a missing or unusable fit therefore reruns when that fit appears or changes. Model-report inputs include templates, shared includes, summary tables, figures, the fit manifest and trace file metadata. Report-book inputs include its included files, cached figures and tables, numerical environment and Quarto version. Fit validation still runs before downstream steps.
 
@@ -72,21 +73,21 @@ Use `-Scope all` for comparisons that require development models fitted against 
 
 ### Parallel fitting
 
-On the workstation, run the smaller DS models in a pool and the TD pass separately. Do not overlap these two commands.
+On the workstation, prepare data and set `$outRoot` as in the default recipe. Run the Down syndrome (DS) pool and the typically developing (TD) pass one after the other.
 
 - **DS models** (`vg01 vg02 vg05 vg07 vg08 vg09 vg10 vg14 vg15 vg16 vg19 vg20 vg22 vg24 vg25`): allow up to five concurrent fits on 32 cores.
 
   ```powershell
-  ./scripts/run_replication.ps1 -Config rep -OutputDir <output-root> -ReplaceModelOfRecord -MaxParallel 5 -NoCompare -NoRender -NoUpload -Models vg01,vg02,vg05,vg07,vg08,vg09,vg10,vg14,vg15,vg16,vg19,vg20,vg22,vg24,vg25
+  ./scripts/run_replication.ps1 -Config rep -OutputDir $outRoot -ReplaceModelOfRecord -MaxParallel 5 -NoDescriptives -NoCompare -NoRender -NoUpload -Models vg01,vg02,vg05,vg07,vg08,vg09,vg10,vg14,vg15,vg16,vg19,vg20,vg22,vg24,vg25
   ```
 
 - **TD models** (`vg03 vg04 vg11 vg12 vg13 vg21 vg23 vg26`): run one fit at a time, without another fitting batch on the machine.
 
   ```powershell
-  ./scripts/run_replication.ps1 -Config rep -OutputDir <output-root> -ReplaceModelOfRecord -MaxParallel 1 -NoCompare -NoRender -NoUpload -Models vg03,vg04,vg11,vg12,vg13,vg21,vg23,vg26
+  ./scripts/run_replication.ps1 -Config rep -OutputDir $outRoot -ReplaceModelOfRecord -MaxParallel 1 -NoDescriptives -NoCompare -NoRender -NoUpload -Models vg03,vg04,vg11,vg12,vg13,vg21,vg23,vg26
   ```
 
-The two lists must cover the registry without overlap. `tests/test_runbook_model_lists.py` checks them. These are fit-only passes; resume the required downstream phases after both complete.
+The two lists cover the registry without overlap. `tests/test_runbook_model_lists.py` checks them. After both fit-only passes complete, select the required downstream phases with `-NoFit` and use `-Scope all` if those phases need all registered models.
 
 At `-MaxParallel` above one, the driver sets `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` and `NUMBA_NUM_THREADS` to one unless already set. This prevents each chain from starting its own large numerical thread pool. Check existing environment values. Budget by concurrent fits times chains and measure actual load. These variables do not control every thread nutpie creates.
 
@@ -106,7 +107,7 @@ These measurements describe that run. They are not upper bounds or evidence that
 
 ### The output root
 
-The command-line `--output-dir` overrides `DSE_VOCAB_GROWTH_OUTPUT_DIR`; otherwise the checkout's `output/` is used. Read the disk preflight to confirm the resolved path.
+The driver option `-OutputDir` and the Python option `--output-dir` override `DSE_VOCAB_GROWTH_OUTPUT_DIR`. The default is the checkout's `output/` directory. Confirm the resolved path in the run log. The workstation uses `D:\output\vocabulary-growth` for current outputs and `F:\projects\vocabulary-growth\<commit>\output` for archives.
 
 Keep `.staging`, `.previous` and `models` on one local filesystem. Atomic promotion uses a rename and cannot cross volumes. A manual archive copy is separate from promotion; finish and verify it before treating it as complete.
 
@@ -244,7 +245,7 @@ Sensitivity, recovery and exploratory subdirectories need their own validation p
 
 **Do not upload traces to the public container.** Leave `--include-traces` off; traces contain observation-level data and identifiers. Use designated internal or local storage for trace archives.
 
-**Do not upload the technical report book.** The study owner's standing decision allows public model reports and the comparison book. The technical report book is a validation step, not a publication: rendering it checks the synced figure cache and lets the report be reviewed locally, and it is not uploaded to any storage (decided 2026-10-01, #289 task 4.11). A successful render does not prove that all findings are complete. Inspect placeholders and caveats before publication.
+**Keep the technical report book local.** The study owner's publication decision covers the public model reports and comparison book (2026-10-01, #289 task 4.11). Render the technical book to check the synced cache and inspect placeholders and caveats before publication.
 
 ### Rendering without an activated environment
 

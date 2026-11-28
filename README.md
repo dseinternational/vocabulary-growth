@@ -6,22 +6,15 @@
 > [!WARNING]
 > This study is in progress. Models and findings are preliminary.
 
-This study describes how vocabulary develops in children with Down syndrome. It brings together parent-reported checklist data from several countries to estimate words understood, spoken and signed at different ages, and the variation between children.
+This study uses parent-reported checklist data from several countries to estimate how many words children with Down syndrome understand, speak and sign at different ages and how much those counts vary between children.
 
 The aim is to give families, teachers and practitioners evidence to help interpret vocabulary development. The estimates describe groups of children. They do not set targets for an individual child or show which teaching methods cause better outcomes.
 
 ## Study approach
 
-We fit Bayesian statistical models, which express uncertainty as probability distributions. The models allow vocabulary growth to vary with age and account for differences between studies and children. Joint models describe spoken and signed words as proportions of words understood.
+The Bayesian models estimate age trajectories, growth rates and the spread of counts among children of the same age. They express uncertainty as probability distributions and account for differences between studies and children. Joint models describe the shares of understood vocabulary that children speak or sign.
 
-The typically developing comparison data come from Wordbank. The models express counts on an 810-word reference scale, while the source checklists have different item lists and ceilings. This common scale is a modelling assumption; it does not make the checklists equivalent. Limited follow-up also constrains interpretation.
-
-The study examines:
-
-- Vocabulary counts and rates of growth at different ages.
-- The spread of counts among children of the same age.
-- How much of their understood vocabulary children also say or sign.
-- How these relationships compare with those in typically developing children.
+The typically developing comparison data come from Wordbank. The models express counts on a common 810-word reference scale, an assumption that matters because source checklists have different items and ceilings. Limited follow-up constrains what the study can say about change within a child.
 
 ## Reading the project
 
@@ -38,7 +31,7 @@ Read numerical results with their fit date, model definition and caveats. Older 
 
 ## Getting started
 
-Clone the repository and install the locked environment from its root:
+Install `uv`, then clone the repository and prepare the data. On Windows PowerShell, set `$env:PYTHONUTF8 = '1'` before running Python.
 
 ```bash
 git clone https://github.com/dseinternational/vocabulary-growth.git
@@ -47,21 +40,17 @@ uv sync --locked
 uv run python scripts/prepare_data.py
 ```
 
-`uv` supplies Python and the project packages. The lock supports Linux, Apple Silicon macOS and native Windows. On Windows, set `PYTHONUTF8=1` to display progress symbols correctly. See [environment setup](docs/runbooks/environment-locks.md) for dependency changes and external tools.
-
-Run a short development fit:
+To check that fitting works, run a short development fit.
 
 ```bash
 uv run python scripts/fit_model.py vg01 --config dev
 ```
 
-Quarto renders reports. Graphviz supplies model diagrams. The report book's PDF format also needs LaTeX and its specified fonts. For a reporting-quality run, follow the [full-refit runbook](docs/runbooks/full-refit.md).
-
-For code and documentation checks, see [AGENTS.md](AGENTS.md). Install the documentation tools with `pnpm install --frozen-lockfile`; the [environment guide](docs/runbooks/environment-locks.md#install-the-documentation-tools) covers pnpm setup.
+For supported platforms and report tools including Quarto, Graphviz and the PDF fonts, see the [environment guide](docs/runbooks/environment-locks.md). For a reporting-quality run, follow the [full-refit runbook](docs/runbooks/full-refit.md).
 
 ## Contributing
 
-We welcome contributions of data, statistical models, code and interpretation. Read [the contribution guide](CONTRIBUTING.md) before sharing participant data.
+Read the [contribution guide](CONTRIBUTING.md) for local checks and how to share participant data securely. The [agent instructions](AGENTS.md) cover repository-specific model, data and publication rules.
 
 ## Licences
 
