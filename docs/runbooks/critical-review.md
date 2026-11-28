@@ -1,32 +1,30 @@
 # Critical review programme
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-11-28.
 
-Agreed on 2026-08-05. Apply these reviews at the milestones below. A check is complete only when its findings and their disposition are recorded.
+Apply the reviews at the listed milestones. Record each finding and how it was resolved. See [milestone gates](#milestone-gates).
 
 ## Why this exists
 
-Six substantive errors were found in the fortnight to 2026-08-05, and none was caught by a scheduled check. Each surfaced by accident while someone was doing something else. The list is worth keeping in view, because the reviews below are designed around it rather than around a generic quality checklist:
+The programme was agreed on 5 August 2026 after errors surfaced outside scheduled checks.
 
-| What was wrong                                                                        | How it was found                |
-| ------------------------------------------------------------------------------------- | ------------------------------- |
-| Numbers in prose stale against the fits behind them                                   | By chance, repeatedly           |
-| A reported effect stated in the wrong direction                                       | Reading output, not the claim   |
-| Dispersion described as between-child heterogeneity, which it is not                  | A challenge to the wording      |
-| A cross-population comparator pointed at a model without subject effects              | Reading the comparator's source |
-| An appendix the report cited as its disclosure mechanism was an empty stub            | Following a cross-reference     |
-| Two incorrect analysis recommendations, one withdrawn and one falsified by experiment | Checking them before acting     |
+| What was wrong                                                     | How it was found                |
+| ------------------------------------------------------------------ | ------------------------------- |
+| Prose numbers had drifted from their fits                          | By chance, repeatedly           |
+| A reported effect pointed in the wrong direction                   | Reading the output              |
+| Prose mislabelled residual dispersion as between-child variation   | Challenging the wording         |
+| A cross-population comparison used a model without subject effects | Reading the comparator's source |
+| The cited disclosure appendix was empty                            | Following a cross-reference     |
+| Two analysis recommendations failed scrutiny                       | Reviewing and testing them      |
 
 Check recommendations from people and AI tools against evidence before acting on them.
 
 ## The reviews
 
-Each is defined by what it checks, what it must produce, and what would count as a failure. A review that produces no artefact has not been run.
-
 ### R1. Number provenance
 
-**Checks:** every numeral in report prose is either generated at render time from a current artefact, a fixed constant (the 810-item scale, the gate thresholds), or a cited figure from the literature. Nothing fit-derived is hard-coded.
+**Checks:** every number in report prose comes from a current artefact at render time, a fixed constant such as the 810-item scale or a cited source. Flag hard-coded fit results.
 
 **Produces:** a list of hard-coded fit-derived numbers with file, line, claimed value and current value.
 
@@ -62,7 +60,7 @@ Each is defined by what it checks, what it must produce, and what would count as
 
 **Produces:** dangling references, orphaned labels, unreferenced figures, and claimed-but-absent mechanisms.
 
-**Fails if:** the report describes machinery that is not there. This is the check that would have caught Appendix B.
+**Fails if:** the report describes a check, appendix or other mechanism that is missing or fails to do what the report claims.
 
 **Cadence:** every render. Mechanical.
 
@@ -103,6 +101,8 @@ Each is defined by what it checks, what it must produce, and what would count as
 ### R9. Representativeness and ethics
 
 **Checks:** whether the sample's limits are stated where a reader will meet the numbers, not only in a methods chapter. The studies are not a random sample of children with Down syndrome. Check that descriptions of individual expectations do not imply population norms.
+
+**Produces:** passages that overstate representativeness or imply population norms, with proposed revisions.
 
 **Cadence:** before release. Human, ideally including someone outside the project.
 

@@ -7,62 +7,41 @@ Keep this file, `CLAUDE.md` and `.github/copilot-instructions.md` identical. Upd
 
 ## Project and reading guide
 
-This exploratory study describes vocabulary development in children with Down syndrome. It estimates words understood, spoken and signed, their relationships and variation between children. The observational models do not establish causes. A predictive distribution describes possible counts under the model, not a certain course for an individual child.
+This exploratory study estimates words understood, spoken and signed by children with Down syndrome, how the counts relate and how they vary between children. Describe findings as associations. Describe individual predictions as distributions of possible counts.
 
-The Python package is `src/vocab_growth/`. Reports use Quarto (`.qmd`). Start with:
+The Python package is `src/vocab_growth/`. Reports use Quarto (`.qmd`).
 
 - [Model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md) for structures, reporting roles, interpretation and registration.
 - [Prior guide](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/PRIORS.md) for assumptions and calibration.
 - [Data guide](https://github.com/dseinternational/vocabulary-growth/blob/main/data/readme.md) and source records for provenance and measurement limits.
 - [Full-refit runbook](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/runbooks/full-refit.md) for fitting, validation and publication.
-- [Notes index](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/README.md) for dated evidence. A note describes its own revision; use successor notices and current guides before acting on old advice.
+- [Notes index](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/README.md) for dated evidence. Check successor notices and current guides before applying a note's advice.
 
-There are twenty-three registered models, `VG01`-`VG16` and `VG19`-`VG26`, excluding retired VG06. VG17 and VG18 are unregistered exploratory models. `MODEL_REGISTRY` and `models.catalogue.CATALOGUE` define the executable set. Registration alone does not establish a reporting role or certify a fit.
+The twenty-three registered models are `VG01`-`VG16` and `VG19`-`VG26`, excluding retired VG06. VG17 and VG18 are unregistered prototypes. Check `MODEL_REGISTRY` for definitions, `models.catalogue.CATALOGUE` for reporting roles and fit validation for publication eligibility.
 
 ## Environment and checks
 
-Use the [locked environment](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/runbooks/environment-locks.md):
+Set `PYTHONUTF8=1` on Windows. Sync the locked environment and prepare data before testing in a fresh checkout.
 
 ```bash
 uv sync --locked
 uv run python scripts/prepare_data.py
-pnpm install --frozen-lockfile
 ```
 
-`uv` supplies Python from `.python-version` and packages from `uv.lock`. Supported platforms are Linux x86_64 and aarch64, Apple Silicon macOS and native Windows AMD64. Set `PYTHONUTF8=1` on Windows. Refresh the lock only for an intentional dependency change. Scientific dependencies come from `dse-research-utils`; do not duplicate their version floors here. The commented `[tool.uv.sources]` override supports a sibling checkout. The lock covers CPU installations; GPU support is host-specific.
+Follow the [contribution checks](https://github.com/dseinternational/vocabulary-growth/blob/main/CONTRIBUTING.md#checks-before-opening-a-pull-request). Run both pytest sets before pushing engine changes. Mark slow tests sharing an expensive fixture with `xdist_group`. Tests use Matplotlib's Agg backend and suppress routine reporting figures. Mark tests that check those outputs with `emits_reporting_artefacts`.
 
-Figures, graphs and reports use Noto Sans, Noto Sans Math and, for report code, Noto Sans Mono. Install the fonts and delete `fontlist-*.json` from `matplotlib.get_cachedir()` before rendering. Missing fonts can cause silent substitutions. Quarto renders reports; PDF needs XeLaTeX. HTML equations use MathML. Graphviz `dot` supplies model diagrams. A missing `dot` warns and skips the figure. Node.js 26 supplies documentation tools. The environment runbook gives installation details; `quarto check` reports the rendering setup.
-
-Run checks appropriate to the change:
-
-```bash
-uv run ruff check src/ scripts/ tests/
-uv run mypy
-uv run pytest
-uv run pytest -m "slow or not slow"
-pnpm run spellcheck
-pnpm run format:check
-python3 tests/test_notes_index.py
-```
-
-Bare `pytest` selects `not slow`. Run both sets before pushing engine changes. For parallel tests, use `-n auto --dist loadfile -m "not slow"` and `-n auto --dist loadgroup -m slow`. Slow tests sharing an expensive fixture need an `xdist_group` mark. `mypy` checks the four declaration modules in `pyproject.toml`, not the PyTensor graph code.
-
-CI runs fast and slow jobs separately. Updates limited to Ruff, mypy or documentation-tool versions in `package.json` can skip model tests and the smoke fit. Changes to the pnpm lock, workspace settings, shared dependencies, agent instructions or `docs/models/` run full CI checks, as do unknown changes.
-
-Prepare data before tests in a fresh checkout. The database and merged CSV are generated files. Test fixtures use Matplotlib's Agg backend and suppress routine reporting figures; mark a test `emits_reporting_artefacts` when it checks those outputs.
-
-Use British English and one line per prose paragraph, with blank lines between paragraphs. `pnpm run format` applies Markdown formatting; `.cspell.config.yaml` defines spelling policy.
+The [environment guide](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/runbooks/environment-locks.md) covers supported platforms, documentation tools, rendering fonts and CI work selection. Refresh locks only for intentional dependency changes. Keep scientific dependency floors in `dse-research-utils`.
 
 ## Data rules
 
-`prepare_data.py` builds `data/vocab_data_merged.csv` and `data/vocabulary.duckdb`. `uv run python scripts/build_us01_source.py --verify` rebuilds and verifies the Edgin Down syndrome source from item-level contributor files. The Wordbank by-child export supplies the typically developing pool.
+`prepare_data.py` generates `data/vocab_data_merged.csv` and `data/vocabulary.duckdb`. The Wordbank by-child export supplies the typically developing (TD) pool. To rebuild and verify the Edgin Down syndrome source, run `uv run python scripts/build_us01_source.py --verify`.
 
 Before changing an exclusion, read its constant's docstring in `data_utils.py` and the source record. Preserve deterministic row sorting before masking because `analysis_frame_hash` includes row order. `vocab_growth.analysis_frames` rebuilds prepared frames without fitting.
 
 - Down syndrome administrations above a form's registered age window are admitted. An early-vocabulary form can be appropriate for an older child.
-- The comprehension-below-production rule compares with `max(produced, spoken)`. Speech and signing overlap, so do not use their sum. Only comprehension is masked; equality is retained.
-- `ie_02` uses Checklists 1 and 2 with a 476-word ceiling on the 810 reference scale. It is not a complete DSE form. The partial baseline wave in `ie_01` is masked.
-- Language scope is part of the definition. Hierarchical TD references include English, Italian and Spanish (European); VG03 and VG04 remain English-only.
+- Mask only comprehension when it falls below `max(produced, spoken)`. Use that maximum because speech and signing can overlap. Keep equal counts.
+- Treat `ie_02` as a partial DSE form (Checklists 1 and 2, ceiling 476 on the 810-word reference scale). Mask the partial baseline wave in `ie_01`.
+- Preserve each definition's language scope. Hierarchical TD references include English, Italian and European Spanish. VG03 and VG04 are English-only.
 
 ## Fitting and reporting
 
@@ -72,23 +51,15 @@ uv run python scripts/fit_model.py vg20 --config rep --render
 uv run python scripts/fit_model.py vg20 --config rep --render-only
 ```
 
-`all` selects the registry. `dev` is the default; `test` and `rep` use longer sampling runs. A render failure leaves a completed fit available for `--render-only`. Checked reports and downstream outputs can be reused. `--force-render` rebuilds one report; the replication driver's `-FreshReports` rebuilds downstream outputs without forcing new samples. Read `--help` and the runbook for phase selection.
+`all` selects every registered model. `dev` is the default. Reuse completed fits with `--render-only`, including after a render failure. Use `--force-render` to rebuild a model report or the driver's `-FreshReports` to rebuild downstream outputs. See the full-refit runbook for phase selection and sampling configurations.
 
 Fits go to `<output-root>/models/<model-name>/`. `--output-dir` overrides `DSE_VOCAB_GROWTH_OUTPUT_DIR`, then the checkout's `output/` is the fallback. Fit, sensitivity, sync and upload commands share this rule. The report cache stays at `docs/report/figures/`.
 
-A fit checks at launch and promotion before replacing a complete, clean reporting fit made under another executable signature or at a higher tier. A deliberate refit cycle uses `--replace-model-of-record` or the driver's `-ReplaceModelOfRecord`. Run the cycle from its `fits/YYYY-MM-DD` tag and keep development fits in a separate output root. Full campaigns use a dedicated Linux VM; see the [VM runbook](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/runbooks/vm-refit.md).
+Keep development fits in a separate output root. At launch and promotion, the fit protects complete, clean reporting fits made under another executable signature or at a higher tier. For a deliberate replacement, use `--replace-model-of-record` or the driver's `-ReplaceModelOfRecord`. Full campaigns run from their `fits/YYYY-MM-DD` tag on a dedicated Linux VM. See the [VM runbook](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/runbooks/vm-refit.md).
 
-`--trace-persistence` selects `full` (default), `compact` or `minimal`, overriding `DSE_VOCAB_GROWTH_TRACE_PERSISTENCE`. All tiers omit observation-sized deterministic arrays, which `posterior_recompute` can rebuild. `compact` also omits scaled random effects; `minimal` also omits log likelihood and posterior predictive draws. Sampling is unchanged, but recovery scoring, `loso_compare.py` and `regenerate_plots.py` require `full`. Check downstream needs; the manifest records omissions under `artefacts.trace`.
+`--trace-persistence` overrides `DSE_VOCAB_GROWTH_TRACE_PERSISTENCE`. Keep the default `full` for recovery scoring, `loso_compare.py` and `regenerate_plots.py`. The full-refit runbook lists what `compact` and `minimal` omit. The manifest records omissions under `artefacts.trace`. Use `posterior_recompute` to rebuild observation-sized deterministic arrays, which all tiers omit.
 
-`--nutpie-backend` selects `numba` (default) or `jax`, overriding `DSE_VOCAB_GROWTH_NUTPIE_BACKEND`. JAX is the documented fallback for VG15 `fallback-dispersion` compilation failure on Linux aarch64. The manifest records the runtime backend.
-
-For [parameter recovery](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/runbooks/parameter-recovery.md):
-
-```bash
-uv run python scripts/fit_recovery.py headline --config test --replicates 3
-```
-
-`headline` selects VG20, VG12 and VG15. `all` uses `recovery.spec.supported_models()`; exclusions are in `UNSUPPORTED_REASONS`. Posterior truth needs a compatible stored fit; prior truth does not. The command resumes checked simulations and converged fits; `--fresh` reruns selected stages. `--set-truth NAME=VALUE` changes a free variable and recomputes derived quantities. VG16 is supported. VG25 needs simulation in wave order. Score only converged replicates; a few replicates cannot establish coverage.
+Use `--nutpie-backend jax` if VG15's `fallback-dispersion` arm fails to compile under numba on Linux aarch64. The flag overrides `DSE_VOCAB_GROWTH_NUTPIE_BACKEND`. See the [parameter recovery runbook](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/runbooks/parameter-recovery.md) for model selectors, truth and resume options. Score only converged replicates and treat results from a few replicates as spot checks.
 
 Prepare report assets in this order:
 
@@ -97,7 +68,7 @@ uv run python scripts/sync_report_figures.py --config rep
 uv run python scripts/prepare_report_figures.py
 ```
 
-Sync validates fits and comparisons before replacing cached figures and tables; it does not copy traces. `--allow-provisional` is for local inspection. Figure preparation can create labelled placeholders, which are not completed results. Public model reports and the comparison book follow the runbook's publication rules. The technical report book is for local validation and review; do not upload it.
+Sync validates fits and comparisons before copying figures and tables. Use `--allow-provisional` for local inspection. Check for labelled placeholders after figure preparation. Follow the runbook's publication rules for model reports and the comparison book. Keep the technical report book local and exclude traces from public uploads.
 
 ## Fit compatibility and provenance
 
@@ -127,7 +98,7 @@ Every Python source file starts with:
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ```
 
-Use Ruff for Python style and imports. `E501` and `E741` are ignored. Notebooks use Jupytext percent-format `.py`; `.ipynb` files are gitignored. Use Conventional Commits, such as `docs(report): clarify predictive intervals`. Put issue-closing references in the commit body or pull-request description.
+Use Ruff for Python style and imports. The configuration ignores `E501` and `E741`. Commit notebooks as Jupytext percent-format `.py`. Use British English and one line per prose paragraph, with blank lines between paragraphs. Use Conventional Commits and put issue-closing references in the commit body or pull-request description.
 
 Identify the actual AI tool and model near the top of assisted documents, pull requests, issues and comments. Preserve earlier attribution. For Markdown:
 
