@@ -34,9 +34,11 @@ If you set `PYTENSOR_FLAGS` only to select that wrapper, remove the setting from
 
 ## Install the documentation tools
 
-Install [pnpm](https://pnpm.io/installation) alongside Node.js 26. `package.json` pins the pnpm version in `packageManager`; pnpm uses that version in the project, and CI reads the same pin. `pnpm-lock.yaml` records the exact documentation-tool versions and package hashes.
+Use [fnm](https://github.com/Schniz/fnm) for the Node.js version in `.nvmrc` and install [pnpm](https://pnpm.io/installation). `package.json` pins the pnpm version in `packageManager`; pnpm uses that version in the project, and CI reads the same pin. `pnpm-lock.yaml` records the exact documentation-tool versions and package hashes.
 
 ```bash
+fnm install
+fnm use
 pnpm install --frozen-lockfile
 pnpm run spellcheck
 pnpm run format:check
