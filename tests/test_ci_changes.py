@@ -6,6 +6,7 @@
 import copy
 import importlib.util
 import json
+import re
 import tomllib
 import unittest
 from pathlib import Path
@@ -79,11 +80,26 @@ class ChangeClassificationTests(unittest.TestCase):
                 )
             )
 
-    def test_real_ruff_update_does_not_change_the_runtime_lock(self):
+    def test_real_tool_updates_do_not_change_the_runtime_lock(self):
+        # Also fails when TOOLS names a tool the lock no longer contains.
         lock = tomllib.loads((ROOT / "uv.lock").read_text())
-        updated = copy.deepcopy(lock)
-        next(p for p in updated["package"] if p["name"] == "ruff")["version"] = "next"
-        self.assertEqual(ci.lock_without_tools(lock), ci.lock_without_tools(updated))
+        for tool in sorted(ci.TOOLS):
+            with self.subTest(tool=tool):
+                updated = copy.deepcopy(lock)
+                next(p for p in updated["package"] if p["name"] == tool)[
+                    "version"
+                ] = "next"
+                self.assertEqual(
+                    ci.lock_without_tools(lock), ci.lock_without_tools(updated)
+                )
+
+    def test_real_type_checker_bump_skips_models(self):
+        old = (ROOT / "pyproject.toml").read_text()
+        new = re.sub(r'"ty>=[^"]+"', '"ty>=99"', old, count=1)
+        self.assertNotEqual(old, new)
+        self.assertFalse(
+            ci.needs_full_checks(["pyproject.toml"], lambda _: old, lambda _: new)
+        )
 
     def test_node_tool_update_skips_models_but_script_changes_do_not(self):
         old = {"devDependencies": {"cspell": "1"}, "scripts": {"spellcheck": "cspell"}}

@@ -1996,7 +1996,7 @@ _DS_JOINT_Q_KAPPA_RE = KappaAnchorPriorParams(
 class _DSJointUnderstoodAnchors(TypedDict):
     """Field types for :data:`_DS_JOINT_UNDERSTOOD_ANCHORS`.
 
-    A ``TypedDict`` rather than ``dict[str, float]`` so mypy still checks the
+    A ``TypedDict`` rather than ``dict[str, float]`` so ty still checks the
     splat against each definition class's own parameter types -- a plain dict
     erases them and the narrow type coverage on this module stops doing its job.
     """
@@ -2109,7 +2109,7 @@ _DS_JOINT_REPORTING: _DSJointReporting = {
 #: Every definition class a registered model can be an instance of.
 #:
 #: Spelled once here rather than inline at :data:`MODEL_REGISTRY`, so the functions
-#: that take "a definition" can say so. That matters more than it looks: mypy covers
+#: that take "a definition" can say so. That matters more than it looks: ty covers
 #: four modules in this project, and an unannotated ``definition`` parameter makes
 #: every field access on it ``Any`` — which is the check the narrow coverage exists
 #: to provide. Only the four *base* classes are named; every derived subclass is an
@@ -2149,7 +2149,7 @@ def _as_definition_subclass[Derived](
     as ``Any``. Without that, five of the twenty registry entries — VG19-VG23,
     including VG22, whose ``subject_factor`` is exactly the union-typed field the
     coverage exists to police — went unchecked inside the one definition module
-    mypy covers.
+    the type checker covers.
 
     Lives here, above the registrations and below the definition classes, rather
     than beside the first model that happens to use it: it is a mechanism shared by

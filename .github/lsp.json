@@ -1,8 +1,8 @@
 {
   "lspServers": {
     "python": {
-      "command": "pyright-langserver",
-      "args": ["--stdio"],
+      "command": "uv",
+      "args": ["run", "--no-sync", "ty", "server"],
       "fileExtensions": {
         ".py": "python"
       }

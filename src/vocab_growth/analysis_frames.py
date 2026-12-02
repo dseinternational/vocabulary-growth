@@ -38,7 +38,9 @@ def analysis_frame_hash(df: pd.DataFrame) -> str:
     digest = hashlib.sha256()
     schema = [(str(column), str(dtype)) for column, dtype in df.dtypes.items()]
     digest.update(json.dumps(schema, separators=(",", ":")).encode("utf-8"))
-    row_hashes = pd.util.hash_pandas_object(df, index=True, categorize=True)
+    # pandas.util supplies this through a module `__getattr__` annotated as
+    # returning `object`, so ty cannot see that the public function is callable.
+    row_hashes = pd.util.hash_pandas_object(df, index=True, categorize=True)  # ty: ignore[not-callable]
     digest.update(row_hashes.to_numpy(dtype=np.uint64).tobytes())
     return f"sha256:{digest.hexdigest()}"
 
