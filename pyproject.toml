@@ -24,13 +24,13 @@ dependencies = [
 # environment, so its job installs everything. Development groups do not enter
 # wheel dependency metadata.
 lint = [
-  "ruff>=0.17.5"
+  "ruff>=0.17.6"
 ]
 typecheck = [
   "ty>=1.0.0"
 ]
 dev = [
-  "ipython>=9.18.1",
+  "ipython>=9.19.1",
   "ipywidgets>=8.1.9",
   # pytest-xdist 3.8.0 marks groups by writing `item._nodeid`, which pytest 9.2
   # no longer reads, so `--dist loadgroup` ignores every xdist_group mark
