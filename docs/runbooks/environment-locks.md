@@ -1,7 +1,7 @@
 # Reproducing the software environment
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04 and 2026-11-18, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04, 2026-11-18 and 2026-12-02, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11.
 
 Install `uv` on Linux x86-64 or ARM64, Apple Silicon macOS, or native Windows x86-64. The lock covers CPU installations. GPU drivers and CUDA depend on the host. On Windows PowerShell, set `$env:PYTHONUTF8 = '1'` for Unicode console output.
 
@@ -137,3 +137,11 @@ All four fits passed the convergence checks and recorded zero divergences. The N
 ### Type checker change on 2 December 2026
 
 [ty](https://docs.astral.sh/ty/) 1.0.0 replaces mypy 2.4.1 in the `typecheck` group. The lock removes mypy and its four exclusive dependencies and adds ty, which has none. No runtime package changes, and the compiled-cache environment digest is unchanged. ty resolves third-party types from the installed packages, so its CI job installs the locked environment rather than the tool alone. See [the implementation record](../../notes/202612021536-ty-type-checking.md).
+
+### Dependency refresh on 2 December 2026
+
+The Python lock updates 22 packages, including pandas 3.1.2, Polars 2.2.0 and DuckDB 2.0.1. The pandas version changes the executable signature used for fit validation. On Windows x86-64, the regenerated vocabulary CSV and the prepared-frame hashes of all 23 registered models match the previous lock. The Ruff and IPython minimums advance to 0.17.6 and 9.19.1. [pandas release notes](https://pandas.pydata.org/docs/whatsnew/v3.1.2.html), [Polars release notes](https://github.com/pola-rs/polars/releases/tag/py-2.2.0), [DuckDB release notes](https://github.com/duckdb/duckdb/releases/tag/v2.0.1).
+
+JAX retains the CPU sampling pin described above, and pytest stays below 9.2 while the grouping fix awaits a pytest-xdist release. PyMC 6.4 limits PyTensor to versions below 3.4 and `cachetools` to versions below 7. PyTensor 3.3.8 limits Numba to 0.68.0 or earlier. The Microsoft Authentication Library limits `cryptography` to versions below 51.
+
+The documentation tools advance to Node.js 26.14.0, pnpm 12.25.1 and CSpell 10.6.0. CSpell 10.7.0 and `fast-equals` 6.4.3 were younger than pnpm's default one-day release age. CI advances `actions/setup-node` to v7.2.0 and `astral-sh/setup-uv` to v10.4.1. [Node.js release notes](https://nodejs.org/en/blog/release/v26.14.0), [pnpm release notes](https://github.com/pnpm/pnpm/releases/tag/v12.25.1), [CSpell release notes](https://github.com/streetsidesoftware/cspell/releases/tag/v10.6.0).
