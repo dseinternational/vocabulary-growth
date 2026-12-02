@@ -140,7 +140,7 @@ All four fits passed the convergence checks and recorded zero divergences. The N
 
 ### Dependency refresh on 2 December 2026
 
-The Python lock updates 22 packages, including pandas 3.1.2, Polars 2.2.0 and DuckDB 2.0.1. The pandas version changes the executable signature used for fit validation. The Ruff and IPython minimums advance to 0.17.6 and 9.19.1. [pandas release notes](https://pandas.pydata.org/docs/whatsnew/v3.1.2.html), [Polars release notes](https://github.com/pola-rs/polars/releases/tag/py-2.2.0), [DuckDB release notes](https://github.com/duckdb/duckdb/releases/tag/v2.0.1).
+The Python lock updates 22 packages, including pandas 3.1.2, Polars 2.2.0 and DuckDB 2.0.1. The pandas version changes the executable signature used for fit validation. On Windows x86-64, the regenerated vocabulary CSV and the prepared-frame hashes of all 23 registered models match the previous lock. The Ruff and IPython minimums advance to 0.17.6 and 9.19.1. [pandas release notes](https://pandas.pydata.org/docs/whatsnew/v3.1.2.html), [Polars release notes](https://github.com/pola-rs/polars/releases/tag/py-2.2.0), [DuckDB release notes](https://github.com/duckdb/duckdb/releases/tag/v2.0.1).
 
 JAX retains the CPU sampling pin described above, and pytest stays below 9.2 while the grouping fix awaits a pytest-xdist release. PyMC 6.4 limits PyTensor to versions below 3.4 and `cachetools` to versions below 7. PyTensor 3.3.8 limits Numba to 0.68.0 or earlier. The Microsoft Authentication Library limits `cryptography` to versions below 51.
 
