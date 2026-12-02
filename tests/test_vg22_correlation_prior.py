@@ -26,7 +26,7 @@ EFFECTS = ("b0u", "b1u", "b0q", "b1q")
 N_DRAWS = 400_000
 
 
-def _prior_draws(definition, names, seed=3, draws=N_DRAWS):
+def _prior_draws(definition, names, *, output_dir, seed=3, draws=N_DRAWS):
     """Prior draws of ``names`` from the real built graph."""
     import contextlib
     import io
@@ -43,7 +43,7 @@ def _prior_draws(definition, names, seed=3, draws=N_DRAWS):
     engine = get("vg22").engine
     with contextlib.redirect_stdout(io.StringIO()):
         context = build_synthetic_model(
-            definition, engine, output_dir="/tmp", monkeypatch=_Patcher()
+            definition, engine, output_dir=str(output_dir), monkeypatch=_Patcher()
         )
         with context.model:
             prior = pm.sample_prior_predictive(
@@ -60,7 +60,7 @@ def _summary(rho):
 
 def test_the_designed_prior_is_vg20s_on_the_same_quantity(tmp_path):
     """Match the marginal level-correlation prior, not every joint model prior."""
-    drawn = _prior_draws(VG22, ["rho_uq"])
+    drawn = _prior_draws(VG22, ["rho_uq"], output_dir=tmp_path)
     tail, lo, hi = _summary(drawn["rho_uq"])
 
     # VG20's LKJ(2) marginal, in closed form: (rho + 1) / 2 ~ Beta(2, 2).
@@ -102,7 +102,7 @@ def test_the_induced_prior_really_was_arcsine():
 
 def test_the_other_five_correlations_are_unchanged_and_uniform(tmp_path):
     """Check the five remaining pairwise marginals against a uniform distribution."""
-    drawn = _prior_draws(VG22, ["subject_factor_corr"])
+    drawn = _prior_draws(VG22, ["subject_factor_corr"], output_dir=tmp_path)
     corr = drawn["subject_factor_corr"].reshape(-1, 4, 4)
     for a, b in ((0, 1), (0, 3), (1, 2), (1, 3), (2, 3)):
         tail, lo, hi = _summary(corr[:, a, b])
@@ -119,7 +119,9 @@ def test_the_unit_rows_are_exactly_unit(tmp_path):
     short — 55 draws in two million more than 0.1% below, worst case 37%.
     Constructing that row as a constant removes the failure mode with it.
     """
-    drawn = _prior_draws(VG22, ["subject_factor_corr"], draws=200_000)
+    drawn = _prior_draws(
+        VG22, ["subject_factor_corr"], output_dir=tmp_path, draws=200_000
+    )
     corr = drawn["subject_factor_corr"].reshape(-1, 4, 4)
     diagonal = np.array([corr[:, i, i] for i in range(4)])
     assert np.abs(diagonal - 1.0).max() < 1e-9
