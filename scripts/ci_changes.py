@@ -3,7 +3,7 @@
 
 """Classify CI changes and fingerprint the compiled-cache environment.
 
-Only Ruff, mypy and their exclusively used dependencies are removed from the
+Only Ruff, ty and their exclusively used dependencies are removed from the
 lock comparison. Shared dependencies, test tools and unknown paths still run
 the full checks. This script uses the standard library so the changes job does
 not need to install the scientific environment.
@@ -24,7 +24,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TOOLS = {"ruff", "mypy"}
+TOOLS = {"ruff", "ty"}
 NODE_TOOLS = {"cspell", "prettier", "@cspell/dict-it-it"}
 
 
@@ -64,7 +64,7 @@ def lock_without_tools(lock: dict) -> dict:
 
 def _project_without_tool_versions(project: dict) -> dict:
     project = copy.deepcopy(project)
-    for name, tool in (("lint", "ruff"), ("typecheck", "mypy")):
+    for name, tool in (("lint", "ruff"), ("typecheck", "ty")):
         items = project.get("dependency-groups", {}).get(name, [])
         # Other requirements, markers and direct URLs are not a version bump.
         if (

@@ -75,18 +75,30 @@ jobs:
       - name: Lint
         run: uv run --no-sync ruff check src/ scripts/ tests/
 
-      # Targeted static type checking (issue #273). Narrow on purpose: the
-      # modules that declare the model definitions, the catalogue, the
-      # child-effect plan and the analysis-frame mapping, where an annotation
-      # that disagrees with the value does real damage. mypy reads source rather
-      # than importing it, so this needs no scientific stack — the `typecheck`
-      # group holds mypy alone, at the version uv.lock pins. See the file list
-      # in `[tool.mypy]`.
-      - name: Install mypy
-        run: uv sync --locked --only-group typecheck
+  # Targeted static type checking (issue #273). Narrow on purpose: the modules
+  # that declare the model definitions, the catalogue, the child-effect plan and
+  # the analysis-frame mapping, where an annotation that disagrees with the
+  # value does real damage. See the file list in `[tool.ty.src]`. ty reads
+  # source rather than importing it, but it resolves third-party types from the
+  # installed environment, so this job syncs the whole lock: a tool-only
+  # environment would report numpy and pandas as unresolved and hide findings a
+  # local `uv run ty check` shows. Separate from `lint` so the sync does not
+  # delay Ruff, and ungated so every change is checked.
+  typecheck:
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+
+      - name: Install the locked environment
+        run: uv sync --locked
 
       - name: Type check
-        run: uv run --no-sync mypy
+        run: uv run --no-sync ty check --output-format github
 
   # Classifies documentation and verified lint/documentation-tool updates:
   # 8 of the 19 main commits before this job existed touched only notes, report

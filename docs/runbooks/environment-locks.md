@@ -63,9 +63,9 @@ Bumping the shared library is a change of the `tag` in `[tool.uv.sources]` follo
 
 ## CI work selection and compilation reuse
 
-CI always runs lint, type and documentation checks. It can skip model tests and the smoke fit for ordinary documentation edits or changes limited to Ruff, mypy or documentation-tool versions in `package.json`. Shared dependencies, `pnpm-lock.yaml`, pnpm workspace settings, agent instructions, `docs/models/` and unrecognised or unreadable changes trigger the full checks. `scripts/ci_changes.py` uses only the Python standard library and does not parse pnpm's YAML files.
+CI always runs lint, type and documentation checks. It can skip model tests and the smoke fit for ordinary documentation edits or changes limited to Ruff, ty or documentation-tool versions in `package.json`. Shared dependencies, `pnpm-lock.yaml`, pnpm workspace settings, agent instructions, `docs/models/` and unrecognised or unreadable changes trigger the full checks. `scripts/ci_changes.py` uses only the Python standard library and does not parse pnpm's YAML files.
 
-The PyTensor cache key records the locked environment except dependencies used exclusively by Ruff and mypy. It also records the Python interpreter, runner image, compiler and compilation settings. A source digest lets subsequent runs save newly compiled functions. Restore prefixes include the full environment digest, so a numerical-library change starts a new cache.
+The PyTensor cache key records the locked environment except dependencies used exclusively by Ruff and ty. It also records the Python interpreter, runner image, compiler and compilation settings. A source digest lets subsequent runs save newly compiled functions. Restore prefixes include the full environment digest, so a numerical-library change starts a new cache.
 
 ## Dependency change history
 
@@ -133,3 +133,7 @@ Each row is one sequential fit using the same model code and input data. All fou
 | Full 18 November refresh | 0.12.1           | 2.5.5 |            159.7 s |    1.0041 |                     989.3 |
 
 All four fits passed the convergence checks and recorded zero divergences. The NumPy-only fit reproduced the previous lock's sampled parameter draws bit for bit, and the JAX-only fit reproduced the fully updated lock's draws. The comparison measures the effect of updating JAX and `jaxlib` together on this CPU and model.
+
+### Type checker change on 2 December 2026
+
+[ty](https://docs.astral.sh/ty/) 1.0.0 replaces mypy 2.4.1 in the `typecheck` group. The lock removes mypy and its four exclusive dependencies and adds ty, which has none. No runtime package changes, and the compiled-cache environment digest is unchanged. ty resolves third-party types from the installed packages, so its CI job installs the locked environment rather than the tool alone. See [the implementation record](../../notes/202612021536-ty-type-checking.md).

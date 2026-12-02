@@ -54,11 +54,11 @@ uv sync --locked
 uv run python scripts/prepare_data.py
 ```
 
-Run the checks relevant to the change. For Python changes, run Ruff, mypy and the fast tests. mypy covers the four declaration modules listed in `pyproject.toml`.
+Run the checks relevant to the change. For Python changes, run Ruff, [ty](https://docs.astral.sh/ty/) and the fast tests. ty type-checks the four declaration modules listed under `[tool.ty.src]` in `pyproject.toml`, resolving imports from the locked environment.
 
 ```bash
 uv run ruff check src/ scripts/ tests/
-uv run mypy
+uv run ty check
 uv run pytest
 ```
 

@@ -19,13 +19,15 @@ dependencies = [
 ]
 
 [dependency-groups]
-# Separate lint and typecheck groups let CI install those tools without the
-# scientific stack. Development groups do not enter wheel dependency metadata.
+# Separate lint and typecheck groups let CI recognise tool-only version bumps.
+# The lint job installs Ruff alone; ty resolves imports against the locked
+# environment, so its job installs everything. Development groups do not enter
+# wheel dependency metadata.
 lint = [
   "ruff>=0.17.5"
 ]
 typecheck = [
-  "mypy>=2.4.1"
+  "ty>=1.0.0"
 ]
 dev = [
   "ipython>=9.18.1",
@@ -77,22 +79,22 @@ markers = [
     "emits_reporting_artefacts: opts out of the conftest fixture that silences the fit pipeline's console and figure output, for the tests that assert those artefacts are still produced.",
 ]
 
-[tool.mypy]
+[tool.ty.environment]
+python-version = "3.14"
+# Check against every supported platform rather than the host's, so Windows
+# and the Linux CI runner report the same diagnostics.
+python-platform = "all"
+
+[tool.ty.src]
 # Check the declaration modules. PyTensor graph code lies outside this scope.
-files = [
+# ty resolves imports from the locked environment and follows first-party
+# imports for their types, but reports only on these files.
+include = [
   "src/vocab_growth/analysis_frames.py",
   "src/vocab_growth/models/catalogue.py",
   "src/vocab_growth/models/definitions.py",
   "src/vocab_growth/models/subject_effects.py"
 ]
-python_version = "3.14"
-# The scientific stack ships partial or absent stubs and is not what is being
-# checked here; a missing stub must not become a finding.
-ignore_missing_imports = true
-# Only the listed files are analysed. Without this, mypy follows first-party
-# imports into the engines and reports on the graph code this deliberately
-# excludes.
-follow_imports = "silent"
 
 [tool.jupytext]
 formats = "ipynb,py:percent"
