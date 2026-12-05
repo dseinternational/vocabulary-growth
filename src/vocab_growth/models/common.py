@@ -106,7 +106,7 @@ from vocab_growth.models.definitions import (
     KappaAnchorPriorParams,
     UnivariateModelDefinition,
 )
-from vocab_growth.models.diagnostics_utils import capped_plot_var_names
+from vocab_growth.models.diagnostics_utils import capped_plot_var_names, plot_trace
 from vocab_growth.models.gp_utils import (
     GPGrid,
     build_kappa_of_z,
@@ -1343,14 +1343,12 @@ def diagnostics(
     var_names_ext = plot_var_names + list(extra_trace_var_names)
     trace_var_names = capped_plot_var_names(context.trace, var_names_ext)
 
-    az.plot_trace(
-        context.trace,
-        var_names=trace_var_names,
-        figure_kwargs={"figsize": plot_styles.FIGSIZE_XL},
+    trace_figure = plot_trace(context.trace, trace_var_names)
+    trace_figure.savefig(
+        os.path.join(context.reporting.output_dir, "trace_plot.png"), dpi=300
     )
-    plt.savefig(os.path.join(context.reporting.output_dir, "trace_plot.png"), dpi=300)
-    context.plots["trace_plot"] = plt.gcf()
-    plt.close()
+    context.plots["trace_plot"] = trace_figure
+    plt.close(trace_figure)
 
     # Energy transition distribution
     az.plot_energy(
