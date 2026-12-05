@@ -3,7 +3,9 @@
 
 """Helpers for model diagnostics."""
 
+import arviz as az
 import dse_research_utils.plot.diagnostics_mcmc as shared_plot_diagnostics
+from matplotlib.figure import Figure
 
 from vocab_growth.fit_artifacts import (
     ACCEPTED_EXCEPTION_KEY,
@@ -207,3 +209,64 @@ def render_convergence_caveats(directory: str = ".") -> None:
 capped_plot_var_names = shared_plot_diagnostics.capped_plot_var_names
 plot_required_subplots = shared_plot_diagnostics.plot_required_subplots
 plot_variable_count = shared_plot_diagnostics.plot_variable_count
+
+
+#: Columns in the trace-plot grid, matching ArviZ's default wrap.
+TRACE_PLOT_COLUMNS = 4
+#: Size of one trace-plot panel, in inches, including its title and tick labels.
+TRACE_PLOT_PANEL_SIZE = (3.0, 1.3)
+#: Extra panel height, in inches, for a second title line naming a coordinate.
+TRACE_PLOT_COORDINATE_TITLE_HEIGHT = 0.3
+
+
+def trace_plot_figsize(
+    n_panels: int, *, coordinate_titles: bool = False
+) -> tuple[float, float]:
+    """Return a trace-plot figure size that grows with its panel grid.
+
+    Panels wrap :data:`TRACE_PLOT_COLUMNS` to a row. Each panel keeps
+    :data:`TRACE_PLOT_PANEL_SIZE`, so a long plot grows taller rather than
+    squeezing its rows, and a short plot does not stretch its panels across a
+    wide figure. ``coordinate_titles`` adds room for the second title line that
+    names an element of a vector parameter. The extra half row holds the bottom
+    row's axis label.
+    """
+    if n_panels < 1:
+        raise ValueError("A trace plot needs at least one panel.")
+    columns = min(n_panels, TRACE_PLOT_COLUMNS)
+    rows = -(-n_panels // TRACE_PLOT_COLUMNS)
+    width, height = TRACE_PLOT_PANEL_SIZE
+    if coordinate_titles:
+        height += TRACE_PLOT_COORDINATE_TITLE_HEIGHT
+    return columns * width, (rows + 0.5) * height
+
+
+def _has_coordinate_titles(trace, var_names: list[str]) -> bool:
+    """Whether any variable has a dimension besides chain and draw.
+
+    ArviZ titles each such panel on two lines, the name over the coordinate.
+    """
+    return any(
+        set(trace.posterior[name].dims) - {"chain", "draw"} for name in var_names
+    )
+
+
+def plot_trace(trace, var_names: list[str]) -> Figure:
+    """Draw the trace plot for ``var_names`` on a figure sized for its grid.
+
+    A fixed A5 figure squeezed up to ``plot.max_subplots`` (40) panels into ten
+    short rows, so titles ran into tick labels and constrained layout collapsed.
+    :func:`trace_plot_figsize` sizes the figure per panel instead. Cap
+    ``var_names`` with :func:`capped_plot_var_names` first.
+    """
+    figsize = trace_plot_figsize(
+        shared_plot_diagnostics.plot_required_subplots(trace, var_names),
+        coordinate_titles=_has_coordinate_titles(trace, var_names),
+    )
+    plot_collection = az.plot_trace(
+        trace,
+        var_names=var_names,
+        col_wrap=TRACE_PLOT_COLUMNS,
+        figure_kwargs={"figsize": figsize},
+    )
+    return plot_collection.viz["figure"].item()
