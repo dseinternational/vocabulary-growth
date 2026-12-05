@@ -27,7 +27,7 @@ lint = [
   "ruff>=0.17.6"
 ]
 typecheck = [
-  "ty>=1.0.0"
+  "ty>=1.2.0"
 ]
 dev = [
   "ipython>=9.19.1",

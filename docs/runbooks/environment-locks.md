@@ -1,7 +1,7 @@
 # Reproducing the software environment
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04, 2026-11-18 and 2026-12-02, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04, 2026-11-18, 2026-12-02 and 2026-12-05, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11.
 
 Install `uv` on Linux x86-64 or ARM64, Apple Silicon macOS, or native Windows x86-64. The lock covers CPU installations. GPU drivers and CUDA depend on the host. On Windows PowerShell, set `$env:PYTHONUTF8 = '1'` for Unicode console output.
 
@@ -145,3 +145,11 @@ The Python lock updates 22 packages, including pandas 3.1.2, Polars 2.2.0 and Du
 JAX retains the CPU sampling pin described above, and pytest stays below 9.2 while the grouping fix awaits a pytest-xdist release. PyMC 6.4 limits PyTensor to versions below 3.4 and `cachetools` to versions below 7. PyTensor 3.3.8 limits Numba to 0.68.0 or earlier. The Microsoft Authentication Library limits `cryptography` to versions below 51.
 
 The documentation tools advance to Node.js 26.14.0, pnpm 12.25.1 and CSpell 10.6.0. CSpell 10.7.0 and `fast-equals` 6.4.3 were younger than pnpm's default one-day release age. CI advances `actions/setup-node` to v7.2.0 and `astral-sh/setup-uv` to v10.4.1. [Node.js release notes](https://nodejs.org/en/blog/release/v26.14.0), [pnpm release notes](https://github.com/pnpm/pnpm/releases/tag/v12.25.1), [CSpell release notes](https://github.com/streetsidesoftware/cspell/releases/tag/v10.6.0).
+
+### Dependency refresh on 5 December 2026
+
+The Python lock advances ten packages, including xarray 2026.12.0, Tornado 6.6.2 and ty 1.2.0. xarray drops support for Python 3.11. The workflow records the xarray version in its checkpoint fingerprint, so it rebuilds outputs whose checkpoints contain the previous version. Tornado fixes several security issues. The ty minimum advances to match the lock. On Apple Silicon, the regenerated vocabulary CSV and the prepared-frame hashes for all 23 registered models match the previous lock. [xarray release notes](https://docs.xarray.dev/en/stable/whats-new.html#v2026-12-0-dec-3-2026), [Tornado release notes](https://www.tornadoweb.org/en/stable/releases/v6.6.2.html), [ty release notes](https://github.com/astral-sh/ty/releases/tag/1.2.0).
+
+The JAX and pytest pins stay in place. PyMC's dependency ranges keep PyTensor at 3.3.8 and `cachetools` at 6.2.6. PyTensor caps Numba at 0.68.0, and the Microsoft Authentication Library caps `cryptography` below 51.
+
+The documentation tools advance to CSpell 10.7.0, Prettier 3.10.2 and pnpm 12.26.0. CI advances `astral-sh/setup-uv` to v10.4.2. [CSpell release notes](https://github.com/streetsidesoftware/cspell/releases/tag/v10.7.0), [Prettier release notes](https://github.com/prettier/prettier/releases/tag/3.10.2), [pnpm release notes](https://github.com/pnpm/pnpm/releases/tag/v12.26.0), [setup-uv release notes](https://github.com/astral-sh/setup-uv/releases/tag/v10.4.2).
