@@ -400,7 +400,9 @@ def study_offset(post, x_plot, frame, draws, n_trials, definition, n_nodes=25):
     y_u = frame["understood"].to_numpy(dtype=np.int64)
     trials_u = np.full(y_u.size, n_trials, dtype=np.int64)
     jobs = [("understood", f_u, k_u, y_u, trials_u, t_su, prof["tau_u"], "delta_u")]
-    if prof["bivariate"]:
+    # A comprehension-only frame (``load_frame(require_spoken=False)``) has no
+    # spoken count, so it has no production-ratio offset to profile.
+    if prof["bivariate"] and "spoken" in frame:
         h = _interp_draws(x_plot, _flat(post, prof["h"])[draws], ages).mean(axis=0)
         k_s = _interp_draws(x_plot, _flat(post, prof["ks"])[draws], ages).mean(axis=0)
         ok = y_u > 0
@@ -600,7 +602,7 @@ def within_child(
     return pd.concat(out, ignore_index=True), lpd
 
 
-def load_frame(path: str) -> tuple[pd.DataFrame, dict]:
+def load_frame(path: str, *, require_spoken: bool = True) -> tuple[pd.DataFrame, dict]:
     """Read an external frame and apply the two admissibility rules.
 
     Rows whose comprehension count exceeds the form are dropped (they are the
@@ -609,15 +611,34 @@ def load_frame(path: str) -> tuple[pd.DataFrame, dict]:
     likelihood; a frame holding any would otherwise be compared against NaN,
     which silently reads as a miss and deflates every coverage figure. Scoring
     the fallback branch is separate work.
+
+    A frame with no spoken count is refused unless ``require_spoken`` is false.
+    ``us_03`` is one: its expressive count is a union of spoken and signed
+    words, recorded as ``produced``, and must not be scored as speech. With
+    ``require_spoken=False`` such a frame is read for comprehension alone: rows
+    need only an understood count, and the frame carries no ``spoken`` column,
+    so nothing downstream can score one by mistake. A frame that does have
+    spoken counts is read as before.
     """
     frame = pd.read_csv(path)
+    has_spoken = "spoken" in frame and bool(frame["spoken"].notna().any())
+    if not has_spoken and require_spoken:
+        raise ValueError(
+            f"{path} has no spoken count, so its rows cannot be scored for speech. "
+            "Only predict_new_study_checks.py's comprehension profile reads such a frame."
+        )
     kept = frame[frame["understood"] <= frame["survey_vocab_max"]].copy()
     over_form = len(frame) - len(kept)
-    complete = kept["understood"].notna() & kept["spoken"].notna()
+    complete = kept["understood"].notna()
+    if has_spoken:
+        complete &= kept["spoken"].notna()
+    else:
+        kept = kept.drop(columns="spoken", errors="ignore")
     incomplete = int((~complete).sum())
     kept = kept[complete].copy()
     kept["understood"] = kept["understood"].astype(np.int64)
-    kept["spoken"] = kept["spoken"].astype(np.int64)
+    if has_spoken:
+        kept["spoken"] = kept["spoken"].astype(np.int64)
     if "timepoint" not in kept:
         kept["timepoint"] = "t1"
     counts = {
@@ -626,6 +647,7 @@ def load_frame(path: str) -> tuple[pd.DataFrame, dict]:
         "rows_dropped_missing_outcome": incomplete,
         "rows_scored": int(len(kept)),
         "children": int(kept["subject_id"].nunique()),
+        "outcomes_scored": ["understood", "spoken"] if has_spoken else ["understood"],
     }
     return kept.reset_index(drop=True), counts
 

@@ -85,6 +85,37 @@ def test_stage_p_rerenders_every_page_that_reads_a_comparison():
     assert 'rm -f "$STATE/P-render-$model.ok"' in CAMPAIGN, "stage P's re-renders must not be skipped on rerun"
 
 
+def test_stage_p_profiles_us03_comprehension_against_refitted_models():
+    """#289 task 2.3: us_03's comprehension offset by month, against the refit.
+
+    us_03 is in the pool, so its output is labelled in-sample. Its expressive
+    count is spoken and signed words together, so only the comprehension
+    profile reads it. The frame must be tracked, because the VM clone has
+    nothing else, and every model scored must be one stage A or B refits.
+    """
+    match = re.search(
+        r'"P-cmp-us_03-profile::\$\{PY\[\*\]\} scripts/predict_new_study_checks\.py ([^"]+)"',
+        CAMPAIGN,
+    )
+    assert match, "stage P's us_03 profile step is not where this test expects"
+    argv = match.group(1).split()
+    label = argv.index("--label")
+    assert argv[label + 1].endswith("-in-sample"), "an in-sample score must say so"
+    assert argv[label + 2] == "profile", "only the comprehension profile can read us_03"
+    frame = argv[argv.index("--frame") + 1]
+    tracked = subprocess.run(
+        ["git", "ls-files", "--error-unmatch", frame],
+        cwd=SCRIPTS.parents[1], capture_output=True, text=True,
+    )
+    assert tracked.returncode == 0, f"{frame} is not tracked, so a VM clone lacks it"
+    refitted = {
+        model for models in re.findall(r"-Models ([a-z0-9,]+)", CAMPAIGN)
+        for model in models.split(",")
+    }
+    scored = set(argv[argv.index("--models") + 1].split(","))
+    assert scored <= refitted & set(CATALOGUE), sorted(scored - refitted)
+
+
 def test_typically_developing_arms_run_serially_and_ds_arms_pool():
     """Keep the campaign's TD fits serial to limit concurrent memory demand."""
     td = {key for key, model in CATALOGUE.items() if "td" in model.definition.config_name.split("-")}

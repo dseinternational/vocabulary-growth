@@ -281,7 +281,7 @@ stage_P() {
     # (loo_compare, compare_models, loso_compare), and the robustness matrices.
     # kfold_loso's DS run refits per fold and belongs to a deliberate decision,
     # not to this stage. Nothing here uploads.
-    local specs=() script model
+    local specs=() script model bands
     for script in loo_compare loso_compare compare_models compare_ds_td compare_ds_td_trajectories \
                   compare_ds_td_expressive compare_ds_td_latency compare_ds_td_q_overlap \
                   subject_effect_correlation pool_descriptives compare_matched_designs; do
@@ -289,6 +289,15 @@ stage_P() {
     done
     specs+=("P-cmp-compare_ds_td_re::${PY[*]} scripts/compare_ds_td_re.py spoken understood comprehension"
             "P-cmp-prior_vs_posterior::${PY[*]} scripts/prior_vs_posterior.py --table --model vg20 --model vg15")
+    # us_03's comprehension offset by month, age band and visit against #288's
+    # six refitted models: the check that the refit absorbed its departure
+    # (#289 task 2.3, #415 item 2.5). us_03 is in the pool now, so this is an
+    # in-sample residual profile, not #288's out-of-sample score, and its
+    # expressive count is spoken and signed words together, so nothing here
+    # scores it as speech. The bandings are #288's.
+    bands="--bands 17-19,20-25,29-32,33-35 --bands 17-19,20-25,29-35 --bands 17-25,29-35"
+    bands+=" --bands 17-19,20-23,24-31,32-35 --bands 18-19,20-20,21-25,29-33,34-35"
+    specs+=("P-cmp-us_03-profile::${PY[*]} scripts/predict_new_study_checks.py --label us_03-in-sample profile --frame data/vocab_data_us_03.csv --models vg02,vg09,vg10,vg19,vg20,vg22 --max-age 36 $bands")
     for model in vg10 vg11 vg12 vg13 vg14 vg15 vg16 vg19 vg20 vg21 vg22 vg23 vg24 vg25 vg26; do
         specs+=("P-sens-$model::${PY[*]} scripts/compare_sensitivity.py $model")
     done
