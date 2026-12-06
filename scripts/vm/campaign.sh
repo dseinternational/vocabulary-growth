@@ -206,10 +206,17 @@ stage_C() {
     serial "C-wave-forward-vg16::${PY[*]} scripts/wave_forward_score.py --model vg16 --config rep" \
            "C-wave-forward-vg25::${PY[*]} scripts/wave_forward_score.py --model vg25 --config rep" || rc=1
     # Recovery, Down syndrome, three cells at a time. VG20 scores total spread
-    # (#289 4.8/4.12). VG25's and VG16 corr's designed cells separate a lag
-    # from a correlation (#297 check 4, #289 3.9): rho_uq = 2 * rho_uq_raw - 1.
+    # (#289 4.8/4.12). VG15's only recovery predates us_03 (notes/202609031825).
+    # VG24, the model of record for rho_sign_q, had never been recovered
+    # (#415 2.2); its independent cell asks whether the fit reports a
+    # correlation the truth does not hold. VG25's and VG16 corr's designed cells
+    # separate a lag from a correlation (#297 check 4, #289 3.9):
+    # rho_uq = 2 * rho_uq_raw - 1.
     pool 3 \
+        "C-rec-vg15::${REC[*]} vg15 --config rep --replicates 3" \
         "C-rec-vg20::${REC[*]} vg20 --config rep --replicates 3" \
+        "C-rec-vg24::${REC[*]} vg24 --config rep --replicates 3" \
+        "C-rec-vg24-rho0::${REC[*]} vg24 --config rep --replicates 3 --set-truth subject_re=independent" \
         "C-rec-vg25::${REC[*]} vg25 --config rep --replicates 3" \
         "C-rec-vg25-beta0::${REC[*]} vg25 --config rep --replicates 3 --set-truth beta_sign_lag=0" \
         "C-rec-vg25-rho0::${REC[*]} vg25 --config rep --replicates 3 --set-truth subject_re=independent" \

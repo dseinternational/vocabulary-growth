@@ -152,6 +152,16 @@ def test_every_registered_transform_is_reachable_from_the_command_line():
 @pytest.fixture(scope="module")
 def vg25_graph(tmp_path_factory):
     """VG25's graph and one prior draw of its free variables."""
+    return _graph_and_prior_draw("vg25", tmp_path_factory)
+
+
+@pytest.fixture(scope="module")
+def vg24_graph(tmp_path_factory):
+    """VG24's graph and one prior draw of its free variables."""
+    return _graph_and_prior_draw("vg24", tmp_path_factory)
+
+
+def _graph_and_prior_draw(model_key, tmp_path_factory):
     import pymc as pm
     from _pytest.monkeypatch import MonkeyPatch
     from support.synthetic_graphs import build_registered_model
@@ -159,7 +169,9 @@ def vg25_graph(tmp_path_factory):
     patcher = MonkeyPatch()
     try:
         context = build_registered_model(
-            "vg25", output_dir=str(tmp_path_factory.mktemp("vg25")), monkeypatch=patcher
+            model_key,
+            output_dir=str(tmp_path_factory.mktemp(model_key)),
+            monkeypatch=patcher,
         )
     finally:
         patcher.undo()
@@ -219,11 +231,13 @@ def test_the_coefficient_is_set_to_what_was_asked_for(vg25_graph):
             assert np.array_equal(updated[name].values, posterior[name].values)
 
 
-def test_independent_zeroes_vg25s_three_correlations_and_keeps_its_three_scales(
-    vg25_graph,
-):
-    """Zero correlations through VG25's packed Cholesky factor while retaining scales."""
-    model, posterior = vg25_graph
+@pytest.mark.parametrize("graph", ["vg24_graph", "vg25_graph"])
+def test_independent_zeroes_three_correlations_and_keeps_three_scales(graph, request):
+    """Zero correlations through the packed Cholesky factor while retaining scales.
+
+    VG24's and VG25's campaign cells both use this setting (scripts/vm/campaign.sh).
+    """
+    model, posterior = request.getfixturevalue(graph)
     names = (
         "tau_subj_u",
         "tau_subj_q",

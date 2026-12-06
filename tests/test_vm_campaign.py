@@ -96,6 +96,30 @@ def test_every_recovery_target_is_supported_and_its_variant_registered():
             assert (model, variant) in VARIANTS
 
 
+# Publication-scope models the campaign does not recover, each with its reason.
+# Remove an entry when its recovery step is added.
+UNRECOVERED_PUBLICATION_MODELS = {
+    "vg26": "#415 item 2.4",
+}
+
+
+def test_every_publication_model_is_recovered_or_exempted():
+    """VG24 went unrecovered for three months because nothing asked for it.
+
+    Recovering a sensitivity variant does not recover the model of record, and a
+    publication model the harness cannot recover still needs a stated reason.
+    """
+    code = "\n".join(
+        line for line in CAMPAIGN.splitlines() if not line.lstrip().startswith("#")
+    )
+    steps = re.findall(r"\$\{REC\[\*\]\} (vg\d\d)( --variant)?", code)
+    recovered = {model for model, variant in steps if not variant}
+    unrecovered = set(publication_models()) - recovered
+    exempt = set(UNRECOVERED_PUBLICATION_MODELS)
+
+    assert unrecovered == exempt, sorted(unrecovered ^ exempt)
+
+
 def test_every_refit_replaces_the_model_of_record_deliberately():
     assert "-ReplaceModelOfRecord" in CAMPAIGN
 
