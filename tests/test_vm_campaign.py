@@ -58,6 +58,33 @@ def test_stage_p_compares_every_model_with_registered_arms():
     assert set(compared) == {model for model, _ in VARIANTS}
 
 
+MODEL_PAGES = Path(__file__).resolve().parents[1] / "docs" / "models"
+
+
+def test_stage_p_rerenders_every_page_that_reads_a_comparison():
+    """Stage A renders the pages before recovery and robustness tables exist.
+
+    A page that reads one and is not re-rendered is published saying none is
+    available. Re-rendering a page that reads none would only cost time.
+    """
+    match = re.search(
+        r'for model in ((?:vg\d\d ?)+); do\n\s+specs\+=\("P-render-', CAMPAIGN
+    )
+    assert match, "stage P's re-render loop is not where this test expects"
+    rendered = match.group(1).split()
+    assert len(rendered) == len(set(rendered)), "a page is re-rendered twice"
+    reading = {
+        key for key in CATALOGUE
+        if "comparison_path(" in (MODEL_PAGES / key / "index.qmd").read_text(encoding="utf-8")
+    }
+    assert set(rendered) == reading, sorted(set(rendered) ^ reading)
+    # After the robustness matrices those pages read, before the figure sync.
+    assert CAMPAIGN.index('"P-sens-') < CAMPAIGN.index('"P-render-') < CAMPAIGN.index('"P-sync::')
+    # On every pass, not once: a table a retried step writes after a page's
+    # first re-render must still reach it.
+    assert 'rm -f "$STATE/P-render-$model.ok"' in CAMPAIGN, "stage P's re-renders must not be skipped on rerun"
+
+
 def test_typically_developing_arms_run_serially_and_ds_arms_pool():
     """Keep the campaign's TD fits serial to limit concurrent memory demand."""
     td = {key for key, model in CATALOGUE.items() if "td" in model.definition.config_name.split("-")}
