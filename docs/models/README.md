@@ -61,7 +61,7 @@ A model of record supplies a specified reported quantity. A TD reference supplie
 | VG19, VG22                                                 | **Development steps** for child rates of change. Their rate magnitudes are not adopted for reporting.                                                       |
 | VG13                                                       | **Superseded** by VG21 for matched-comprehension comparisons; retained as the narrower-window comparison for VG23.                                          |
 
-VG25 and VG26 are unclassified candidates. Registration alone does not establish a reporting role.
+VG25 and VG26 are unclassified candidates. Registration alone does not establish a reporting role. On 2026-12-06 the study owner kept both unclassified for the next fit tag ([#415](https://github.com/dseinternational/vocabulary-growth/issues/415) item 1.2). Each therefore keeps full publication validation. The campaign runs the checks that decide each role: [#297](https://github.com/dseinternational/vocabulary-growth/issues/297)'s adoption checks for VG25 and [#240](https://github.com/dseinternational/vocabulary-growth/issues/240)'s checks for VG26.
 
 These roles follow the [promotion record](../../notes/202608190900-vg20-promotion.md), [VG20/VG22 decision](../../notes/202609091200-vg20-vg22-gate-resolved.md) and [September role decisions](../../notes/202609091600-model-roles-settled.md). Update this table and the catalogue together when a role changes.
 

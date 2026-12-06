@@ -424,8 +424,10 @@ def _catalogue() -> dict[str, RegisteredModel]:
         "vg19": ModelRole.DEVELOPMENT_STEP,
         "vg22": ModelRole.DEVELOPMENT_STEP,
     }
-    # VG25 and VG26 have no declared role. Keep full publication checks until
-    # the study owner records and assigns one.
+    # VG25 and VG26 have no declared role. The study owner kept both
+    # unclassified for the fit tag after 2026-12-06 (#415 item 1.2), so they
+    # keep full publication checks while the campaign runs the checks that
+    # decide their roles (#297 for VG25, #240 for VG26).
     role_of.update(
         {key: ModelRole.UNCLASSIFIED for key in MODEL_REGISTRY if key not in role_of}
     )
