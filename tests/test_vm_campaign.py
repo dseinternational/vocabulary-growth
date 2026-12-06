@@ -3,9 +3,10 @@
 
 """The VM campaign's lists stay in step with the registries.
 
-``scripts/vm/campaign.sh`` names models, sensitivity arms and recovery targets
-in shell arrays. A renamed or newly registered arm would otherwise surface as a
-failed step, or a silently skipped one, a day or two into a campaign on a VM.
+``scripts/vm/campaign.sh`` names models, sensitivity arms, recovery targets and
+the truth settings of designed recovery cells. A renamed or newly registered arm
+or parameter would otherwise surface as a failed step, or a silently skipped
+one, a day or two into a campaign on a VM.
 """
 
 from __future__ import annotations
@@ -14,16 +15,23 @@ import re
 import shutil
 import subprocess
 import sys
+from itertools import pairwise
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from vocab_growth.models.catalogue import CATALOGUE, publication_models
 from vocab_growth.recovery.spec import supported_models
-from vocab_growth.sensitivity.registry import VARIANTS
+from vocab_growth.recovery.truth_overrides import parse_truth_override
+from vocab_growth.sensitivity.registry import VARIANTS, build_variant
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts" / "vm"
 CAMPAIGN = (SCRIPTS / "campaign.sh").read_text(encoding="utf-8")
+# The script without its comments, which name targets the campaign does not run.
+CODE = "\n".join(
+    line for line in CAMPAIGN.splitlines() if not line.lstrip().startswith("#")
+)
 
 
 def _array(name: str) -> list[tuple[str, str]]:
@@ -165,15 +173,94 @@ def test_every_publication_model_is_recovered_or_exempted():
     Recovering a sensitivity variant does not recover the model of record, and a
     publication model the harness cannot recover still needs a stated reason.
     """
-    code = "\n".join(
-        line for line in CAMPAIGN.splitlines() if not line.lstrip().startswith("#")
-    )
-    steps = re.findall(r"\$\{REC\[\*\]\} (vg\d\d)( --variant)?", code)
+    steps = re.findall(r"\$\{REC\[\*\]\} (vg\d\d)( --variant)?", CODE)
     recovered = {model for model, variant in steps if not variant}
     unrecovered = set(publication_models()) - recovered
     exempt = set(UNRECOVERED_PUBLICATION_MODELS)
 
     assert unrecovered == exempt, sorted(unrecovered ^ exempt)
+
+
+def _designed_cells() -> dict[tuple[str, str | None], list[str]]:
+    """Every ``--set-truth`` a recovery step passes, by model and variant."""
+    cells: dict[tuple[str, str | None], list[str]] = {}
+    for model, rest in re.findall(r'\$\{REC\[\*\]\} (vg\d\d)([^"]*)"', CODE):
+        words = rest.split()
+        # Each word with the one after it. A flag left without a value is missed
+        # here rather than failing collection, and the count check then fails.
+        pairs = list(pairwise(words))
+        variant = next((value for flag, value in pairs if flag == "--variant"), None)
+        settings = [value for flag, value in pairs if flag == "--set-truth"]
+        if settings:
+            cells.setdefault((model, variant), []).extend(settings)
+    return cells
+
+
+DESIGNED_CELLS = _designed_cells()
+
+
+def test_every_truth_setting_in_the_campaign_is_found():
+    """Keep the parametrised check below from passing vacuously on a rewritten step."""
+    found = sum(len(settings) for settings in DESIGNED_CELLS.values())
+    written = CODE.count("--set-truth")
+    assert found and found == written, (
+        f"read {found} of {written} truth settings; write each as "
+        "`--set-truth NAME=VALUE` inside a ${REC[*]} recovery step"
+    )
+
+
+@pytest.mark.parametrize(
+    ("model", "variant"),
+    sorted(DESIGNED_CELLS, key=str),
+    ids=lambda value: value or "record",
+)
+def test_every_truth_setting_names_a_free_variable_it_can_set(
+    model, variant, tmp_path, monkeypatch
+):
+    """A ``--set-truth`` name is otherwise checked only when stage C simulates.
+
+    ``recovery.truth_overrides`` refuses a name that is not a free variable of
+    the simulated definition, and ``independent`` needs a packed covariance
+    factor. Both were confirmed by hand in the #415 item 2.6 dry run; this keeps
+    them true when a parameter is renamed before a later tag. Simulation checks
+    a number only for a finite result, so this also keeps it in its variable's
+    support: a truth outside it is one no refit can reach.
+    """
+    import pymc as pm
+    from pymc.distributions.transforms import CholeskyCovPacked
+    from support.synthetic_graphs import build_synthetic_model
+
+    cell = f"{model} {variant or 'record'}"
+    entry = CATALOGUE[model]
+    definition = build_variant(model, variant)[0] if variant else entry.definition
+    graph = build_synthetic_model(
+        definition, entry.engine, output_dir=str(tmp_path), monkeypatch=monkeypatch
+    ).model
+    free = {rv.name for rv in graph.free_RVs}
+    shapes = graph.eval_rv_shapes()
+    point = graph.initial_point()
+
+    for setting in DESIGNED_CELLS[(model, variant)]:
+        override = parse_truth_override(setting)
+        assert override.name in free, f"{cell}: {setting} names no free variable"
+        rv = graph[override.name]
+        if override.transform == "independent":
+            # Only LKJCholeskyCov's packed factor carries this transform. A
+            # vector that merely has a triangular length would be reshaped.
+            assert isinstance(graph.rvs_to_transforms.get(rv), CholeskyCovPacked), (
+                f"{cell}: {override.name} is not a packed covariance factor"
+            )
+        elif override.transform is None:
+            # The density at the setting, with every other variable at the
+            # model's initial point.
+            value = np.full(tuple(int(size) for size in shapes[override.name]), override.value)
+            (density,) = graph.replace_rvs_by_values([pm.logp(rv, value)])
+            logp = graph.compile_fn(
+                density, inputs=graph.value_vars, on_unused_input="ignore"
+            )(point)
+            assert np.all(np.isfinite(logp)), (
+                f"{cell}: {setting} is outside the support of {override.name}"
+            )
 
 
 def test_every_refit_replaces_the_model_of_record_deliberately():
