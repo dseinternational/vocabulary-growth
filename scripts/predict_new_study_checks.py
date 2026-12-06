@@ -21,7 +21,9 @@ study and unseen children (a descriptive check, with no coverage guarantee), and
 recovers the fitted per-study offsets with the profile estimator.
 
 ``profile`` estimates the study offset on comprehension within age bands, within
-visits, and separately for children with one and two visits. Several bandings
+visits, and separately for children with one and two visits. It reads
+comprehension only, so it also accepts a frame with no spoken count, such as
+``us_03``, whose expressive count is spoken and signed words together. Several bandings
 may be given; the first is the primary one and the rest are there to show how
 much the band-to-band spread depends on where the cuts fall. For each banding
 it reports the spread (largest minus smallest band offset) and a likelihood
@@ -314,7 +316,9 @@ def run_controls(args, root):
 
 
 def run_profile(args, root):
-    frame, counts = pns.load_frame(args.frame)
+    # The profile reads comprehension only, so it can score a study with no
+    # spoken count, such as us_03 since its ingestion (#415 item 2.5).
+    frame, counts = pns.load_frame(args.frame, require_spoken=False)
     odir = _out_dir(root, args.label)
     rng = np.random.default_rng(args.seed)
     records, fine, contributing = [], [], {}
