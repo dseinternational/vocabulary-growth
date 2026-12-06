@@ -212,6 +212,44 @@ def test_load_parameters_omits_absent_cross_lag(tmp_path):
     assert load_parameters(str(tmp_path / "does-not-exist")) == {}
 
 
+def test_load_parameters_reads_all_three_joint_correlations(tmp_path):
+    """VG24 and VG25 report rho_u_sign and rho_sign_q beside rho_uq."""
+    from vocab_growth.sensitivity.compare import load_parameters
+
+    names = ["rho_uq", "rho_u_sign", "rho_sign_q", "kappa_min_u"]
+    pd.DataFrame(
+        {"mean": [0.3, 0.2, 0.4, 20.0], "sd": [0.1] * 4,
+         "eti89_lb": [0.1, 0.0, 0.2, 15.0], "eti89_ub": [0.5, 0.4, 0.6, 25.0]},
+        index=names,
+    ).to_csv(tmp_path / "diagnostics.csv")
+    loaded = load_parameters(str(tmp_path))
+    assert set(loaded) == {"rho_uq", "rho_u_sign", "rho_sign_q"}
+    assert loaded["rho_sign_q"].iloc[0]["estimate"] == 0.4
+
+
+def test_joint_correlated_models_require_all_three_correlations():
+    from vocab_growth.models.definitions import MODEL_REGISTRY
+    from vocab_growth.sensitivity.compare import required_quantities
+
+    joint = {"rho_uq", "rho_u_sign", "rho_sign_q"}
+    for model in ("vg24", "vg25"):
+        assert joint <= required_quantities(model, MODEL_REGISTRY[model])
+    assert not joint & required_quantities("vg15", MODEL_REGISTRY["vg15"])
+    vg20 = required_quantities("vg20", MODEL_REGISTRY["vg20"])
+    assert "rho_uq" in vg20 and not {"rho_u_sign", "rho_sign_q"} & vg20
+
+
+def test_vg25s_sign_cross_lag_is_read_and_required():
+    """VG25's arms test beta_sign_lag, so the comparison must score it."""
+    from vocab_growth.models.definitions import MODEL_REGISTRY
+    from vocab_growth.sensitivity.compare import _PARAMETER, required_quantities
+
+    assert _PARAMETER.fullmatch("beta_sign_lag")
+    assert "beta_sign_lag" in required_quantities("vg25", MODEL_REGISTRY["vg25"])
+    for model in ("vg15", "vg24", "vg16"):
+        assert "beta_sign_lag" not in required_quantities(model, MODEL_REGISTRY[model])
+
+
 def test_a_moved_cross_lag_is_scored_rather_than_ignored(tmp_path):
     """Include a changed lag coefficient even when reported trajectories are unchanged."""
     base_dir, var_dir = tmp_path / "base", tmp_path / "var"

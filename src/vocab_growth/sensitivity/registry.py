@@ -162,6 +162,13 @@ VARIANTS: dict[tuple[str, str], dict] = {
             "include_same_day_disagreements": True,
         },
     },
+    ("vg24", "us01-masked-production-reinstated"): {
+        "suffix": "us01-masked-production-reinstated",
+        "scalar": {
+            "include_implausible_production": True,
+            "include_same_day_disagreements": True,
+        },
+    },
 
     # ie_02 as a short form (2026-09-15). ie_02 administered DSE Checklists 1 + 2
     # only; the study owner kept its counts on the 810 scale with a recorded
@@ -170,13 +177,17 @@ VARIANTS: dict[tuple[str, str], dict] = {
     # Checklist 3 holds harder words that matter for comprehension above about
     # 300 words, so this arm masks ie_02's comprehension counts and keeps its
     # spoken and signed counts: if the headline comprehension trajectory or `q`
-    # moves, the short-form judgement is carrying weight. On VG10 and VG15 beside
-    # the other data-handling arms, and on VG20, the model of record.
+    # moves, the short-form judgement is carrying weight. On VG10, VG15 and VG24
+    # beside the other data-handling arms, and on VG20, the model of record.
     ("vg10", "ie02-comprehension-masked"): {
         "suffix": "ie02-comprehension-masked",
         "scalar": {"mask_dse_short_form_comprehension": True},
     },
     ("vg15", "ie02-comprehension-masked"): {
+        "suffix": "ie02-comprehension-masked",
+        "scalar": {"mask_dse_short_form_comprehension": True},
+    },
+    ("vg24", "ie02-comprehension-masked"): {
         "suffix": "ie02-comprehension-masked",
         "scalar": {"mask_dse_short_form_comprehension": True},
     },
@@ -194,6 +205,10 @@ VARIANTS: dict[tuple[str, str], dict] = {
         "scalar": {"dse_native_only": True},
     },
     ("vg15", "dse-native-only"): {
+        "suffix": "dse-native-only",
+        "scalar": {"dse_native_only": True},
+    },
+    ("vg24", "dse-native-only"): {
         "suffix": "dse-native-only",
         "scalar": {"dse_native_only": True},
     },
@@ -585,6 +600,21 @@ VARIANTS: dict[tuple[str, str], dict] = {
     # a small shift under one alternative does not prove data identification.
     ("vg23", "eta-flat"): {"suffix": "eta-flat", "scalar": {
         "subject_re_correlation_eta": 1.0}},
+
+    # -- VG24: whether rho_sign_q is evidenced or regularised (#415 item 2.3) --
+    #
+    # VG24 is the model of record for rho_sign_q, so its LKJ concentration is
+    # tested in both directions. On its 3x3 block, (rho + 1) / 2 follows
+    # Beta(eta + 1/2, eta + 1/2): the marginal prior SD of each correlation is
+    # 0.50 at eta = 1, 0.41 at the registered eta = 2, and 0.32 at eta = 4.
+    # `eta-tight` pulls harder toward zero, so it is the arm that would expose a
+    # correlation the data do not support. `eta-flat` matches VG23's arm and asks
+    # whether eta = 2 shrinks the reported magnitudes. The data-handling arms sit
+    # beside VG15's above.
+    ("vg24", "eta-flat"): {"suffix": "eta-flat", "scalar": {
+        "subject_re_correlation_eta": 1.0}},
+    ("vg24", "eta-tight"): {"suffix": "eta-tight", "scalar": {
+        "subject_re_correlation_eta": 4.0}},
 
     # -- VG25: the sign -> speech cross-lag (#297) --
     #

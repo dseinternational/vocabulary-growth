@@ -32,9 +32,10 @@ format:
 ---
 
 <!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17. -->
+<!-- Robustness section added with assistance from Claude Code/Opus 5.5 on 2026-12-06. -->
 
 ::: {.callout-note}
-Drafted by an LLM-based AI tool (Claude Code/Opus 5).
+Drafted by an LLM-based AI tool (Claude Code/Opus 5). The robustness section was revised with assistance from Claude Code/Opus 5.5.
 :::
 
 ::: {.callout-note}
@@ -66,7 +67,7 @@ render_model_at_a_glance()
 #| output: asis
 from vocab_growth.report_cells import render_reading_routes
 
-render_reading_routes('record', signing=True)
+render_reading_routes('record', signing=True, robustness=True, recovery=True)
 ```
 
 ![The model's structure. VG24 differs from VG15 in the child-effect block alone.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
@@ -523,6 +524,61 @@ render_calibration_section()
 from vocab_growth.report_cells import render_loo_section
 
 render_loo_section()
+```
+
+## Robustness {#sec-robustness}
+
+Sensitivity variants refit the model under changed assumptions. The table compares their reported quantities, including all three correlations, with this fit's 89% intervals and records missing or unsuitable comparisons. This is a screen for sensitivity to the tested choices, not proof that all assumptions are harmless.
+
+Five variants are registered ([#415](https://github.com/dseinternational/vocabulary-growth/issues/415)). Three are the data-handling checks VG15 also runs: `dse-native-only`, `us01-masked-production-reinstated` and `ie02-comprehension-masked`. `dse-native-only` keeps far less of the signing evidence than the others: on the 2026-12-06 frame it retained 153 of 1,707 rows and 47 of the 146 children with signed counts, all from `uk_02` and `uk_06`. A **sensitive** verdict there can reflect that lost information rather than the 810-word reference assumption the arm tests. Two change the LKJ concentration of the child-correlation block. `eta-tight` ($\eta = 4$) pulls each correlation harder toward zero, so it is the variant that would show $\rho_{sign\,q}$ depending on the prior rather than the data. `eta-flat` ($\eta = 1$) asks whether $\eta = 2$ shrinks the reported magnitudes. On this 3×3 block the marginal prior standard deviation of each correlation is 0.32, 0.41 and 0.50 at $\eta$ = 4, 2 and 1.
+
+```{python}
+from pathlib import Path
+
+import pandas as pd
+from IPython.display import Markdown, display
+
+
+def comparison_path(name):
+    """Locate a comparison artefact from wherever this report is rendered."""
+    for base in (Path("../../comparisons"), Path("comparisons"), Path("../comparisons")):
+        candidate = base / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+robustness_path = comparison_path("sensitivity/robustness_matrix_vg24.csv")
+if robustness_path is None:
+    display(Markdown(
+        "_The sensitivity comparison has not been computed into this output root, "
+        "so no robustness matrix is available for this render._"
+    ))
+else:
+    robustness = pd.read_csv(robustness_path)
+    wanted = ["variant", "status", "n_within_ci", "n_checked", "max_abs_delta",
+              "quantities_outside_ci", "verdict", "baseline_fit_utc",
+              "variant_fit_utc"]
+    display(robustness[[c for c in wanted if c in robustness.columns]])
+```
+
+Read the `verdict` column rather than the deltas. A variant marked robust kept the checked summaries within this fit's intervals. This does not establish equivalence or rule out smaller changes that matter for a particular use. A variant marked **sensitive** did not, and is a live caveat on the quantities it names. Rows whose `status` records no fit have not been run, and a row marked `stale-baseline` was scored against a model of record that has since been refitted.
+
+### Parameter recovery
+
+Parameter recovery simulates a dataset from the model at a known parameter draw, refits the model to it through the same pipeline, and asks whether the posterior covers the truth it was generated from. A replicate is scored only if its own fit's convergence is confirmed. A handful of replicates is indicative only: it can reveal a gross problem, and it cannot certify that the posterior is calibrated.
+
+```{python}
+recovery_path = comparison_path("recovery/recovery_matrix_vg24.csv")
+if recovery_path is None:
+    display(Markdown(
+        "_No parameter-recovery comparison is available in this output root._"
+    ))
+else:
+    recovery = pd.read_csv(recovery_path)
+    wanted = ["replicate", "truth_source", "converged", "n_targets", "n_within_ci89",
+              "coverage_ci89", "coverage_ci50", "max_abs_z", "verdict"]
+    display(recovery[[c for c in wanted if c in recovery.columns]])
 ```
 
 ## Limits {#sec-limits}

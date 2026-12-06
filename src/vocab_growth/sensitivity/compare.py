@@ -128,7 +128,7 @@ def _validate_values(frame: pd.DataFrame, label: str) -> None:
 
 
 _PARAMETER = re.compile(
-    r"^(beta_lag|rho_uq|conc|tau_psi|v_total(?:_[uq])?|subject_variance_share(?:_[uq])?|"
+    r"^(beta_(?:sign_)?lag|rho_(?:uq|u_sign|sign_q)|conc|tau_psi|v_total(?:_[uq])?|subject_variance_share(?:_[uq])?|"
     r"tau_subject(?:_(?:young|old))?|tau_subj_(?:u|q|s|sign)(?:_(?:0|1|rho|young|old))?|"
     r"log_tau_(?:subject|subj_(?:u|q))_ratio)$"
 )
@@ -186,9 +186,13 @@ def required_quantities(model_key: str, definition) -> set[str]:
         required |= {"psi", "conc"}
     if getattr(definition, "use_cross_lag", False):
         required.add("beta_lag")
+    if getattr(definition, "use_sign_cross_lag", False):
+        required.add("beta_sign_lag")
     plan = resolve(definition)
     if plan.correlation_eta is not None or plan.factor is not None:
         required.add("rho_uq")
+    if engine == "joint" and plan.correlation_eta is not None:
+        required |= {"rho_u_sign", "rho_sign_q"}
     if plan.variance_partition is not None:
         required |= {"v_total", "subject_variance_share"}
     for effect in plan.effects:

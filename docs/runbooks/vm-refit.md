@@ -11,13 +11,13 @@ The study owner decided on 2026-10-01 that full refits are scheduled on a separa
 
 `scripts/vm/campaign.sh` runs five stages. Each assumes the ones before it.
 
-| Stage | What                                                                                                                                                                                                                               | Rough cost |
-| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| A     | Refit the nine publication-scope models: VG15, VG20, VG24 and VG25 four at a time, then VG11, VG12, VG21, VG23 and VG26 alone                                                                                                      | 15 h       |
-| B     | Refit the development steps: eleven DS models in a pool, then VG03, VG04 and VG13 alone                                                                                                                                            | 10 h       |
-| C     | The runbook's data-handling arms, every arm of VG16, VG20 and VG25, VG14's fallback arms, VG16's and VG25's wave-forward scores, and recovery for VG20, VG25's and `vg16 corr`'s designed cells, VG11, VG12 and `vg12 free-scales` | 2.5–3 days |
-| D     | Every remaining registered arm, recovery for the models never recovered (#289 task 3.3), the Gompertz comparison (#330) and the typically developing held-out k-fold (#240)                                                        | 9–10 days  |
-| P     | Comparisons, robustness matrices, figure sync with `--allow-caveats` and the report-book render. **Uploads and publishes nothing**                                                                                                 | 2–3 h      |
+| Stage | What                                                                                                                                                                                                                                     | Rough cost |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| A     | Refit the nine publication-scope models: VG15, VG20, VG24 and VG25 four at a time, then VG11, VG12, VG21, VG23 and VG26 alone                                                                                                            | 15 h       |
+| B     | Refit the development steps: eleven DS models in a pool, then VG03, VG04 and VG13 alone                                                                                                                                                  | 10 h       |
+| C     | The runbook's data-handling arms, every arm of VG16, VG20, VG24 and VG25, VG14's fallback arms, VG16's and VG25's wave-forward scores, and recovery for VG20, VG25's and `vg16 corr`'s designed cells, VG11, VG12 and `vg12 free-scales` | 2.5–3 days |
+| D     | Every remaining registered arm, recovery for the models never recovered (#289 task 3.3), the Gompertz comparison (#330) and the typically developing held-out k-fold (#240)                                                              | 9–10 days  |
+| P     | Comparisons, robustness matrices, figure sync with `--allow-caveats` and the report-book render. **Uploads and publishes nothing**                                                                                                       | 2–3 h      |
 
 These costs were estimated from the September workstation cycles. They are planning estimates, not VM benchmarks. Typically developing fits run alone; held-out validation can dominate the total. Together the stage lists cover every registered model and every registered sensitivity arm exactly once; `tests/test_vm_campaign.py` keeps them in step with the registries.
 
