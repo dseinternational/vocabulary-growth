@@ -47,6 +47,17 @@ def test_the_arm_lists_cover_every_registered_arm_once():
     assert set(named) == set(VARIANTS), sorted(set(VARIANTS) - set(named))
 
 
+def test_stage_p_compares_every_model_with_registered_arms():
+    """A model whose arms are fitted but never compared has no robustness matrix."""
+    match = re.search(
+        r'for model in ((?:vg\d\d ?)+); do\n\s+specs\+=\("P-sens-', CAMPAIGN
+    )
+    assert match, "stage P's compare_sensitivity loop is not where this test expects"
+    compared = match.group(1).split()
+    assert len(compared) == len(set(compared)), "a model is compared twice"
+    assert set(compared) == {model for model, _ in VARIANTS}
+
+
 def test_typically_developing_arms_run_serially_and_ds_arms_pool():
     """Keep the campaign's TD fits serial to limit concurrent memory demand."""
     td = {key for key, model in CATALOGUE.items() if "td" in model.definition.config_name.split("-")}

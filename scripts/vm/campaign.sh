@@ -127,8 +127,9 @@ arms() {
 # ---------------------------------------------------------------------------
 
 # Stage C, Down syndrome: the runbook's data-handling arms, every arm of the
-# three models whose questions are open on #289 and #297, and VG14's fallback
-# arms (#289 task 1.2, #236). VG16 3.7, VG20 3.6, VG25 #297 check 5.
+# four models whose questions are open on #289, #297 and #415, and VG14's
+# fallback arms (#289 task 1.2, #236). VG16 3.7, VG20 3.6, VG24 #415 2.3,
+# VG25 #297 check 5.
 C_DS_ARMS=(
     "vg10 us01-masked-production-reinstated" "vg10 dse-native-only"
     "vg10 ie02-comprehension-masked" "vg10 paired-only" "vg10 fallback-dispersion"
@@ -143,6 +144,8 @@ C_DS_ARMS=(
     "vg20 ie02-comprehension-masked" "vg20 paired-only" "vg20 fallback-dispersion"
     "vg20 marginal-moments" "vg20 kappa-anchor-24-48" "vg20 kappa-floor-generic"
     "vg20 kappa-pre-promotion"
+    "vg24 dse-native-only" "vg24 us01-masked-production-reinstated"
+    "vg24 ie02-comprehension-masked" "vg24 eta-flat" "vg24 eta-tight"
     "vg25 sign-lag-clip" "vg25 sign-lag-in-cells" "vg25 sign-lag-population"
     "vg25 sign-lag-gap-12" "vg25 sign-lag-same-form" "vg25 sign-lag-uk07-marginal"
     "vg25 no-ie02" "vg25 no-uk05" "vg25 beta-sign-tight" "vg25 beta-sign-wide"
@@ -281,7 +284,7 @@ stage_P() {
     done
     specs+=("P-cmp-compare_ds_td_re::${PY[*]} scripts/compare_ds_td_re.py spoken understood comprehension"
             "P-cmp-prior_vs_posterior::${PY[*]} scripts/prior_vs_posterior.py --table --model vg20 --model vg15")
-    for model in vg10 vg11 vg12 vg13 vg14 vg15 vg16 vg19 vg20 vg21 vg22 vg23 vg25 vg26; do
+    for model in vg10 vg11 vg12 vg13 vg14 vg15 vg16 vg19 vg20 vg21 vg22 vg23 vg24 vg25 vg26; do
         specs+=("P-sens-$model::${PY[*]} scripts/compare_sensitivity.py $model")
     done
     serial "${specs[@]}" \

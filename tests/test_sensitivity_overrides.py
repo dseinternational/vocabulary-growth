@@ -99,7 +99,7 @@ def test_every_registered_variant_builds():
 def test_registry_counts_and_models():
     # Pin the variant count so additions require an explicit review here.
 
-    assert len(VARIANTS) == 118
+    assert len(VARIANTS) == 123
     assert len(variants_for("vg25")) == 10
     assert len(variants_for("vg14")) == 3
     assert len(variants_for("vg16")) == 9
@@ -114,6 +114,7 @@ def test_registry_counts_and_models():
     assert len(variants_for("vg13")) == 4
     assert len(variants_for("vg15")) == 32
     assert len(variants_for("vg20")) == 7
+    assert len(variants_for("vg24")) == 5
 
 
 def test_vg25s_in_cells_arm_is_the_population_baseline_in_the_cells():
@@ -219,7 +220,7 @@ def test_ie02_comprehension_masked_arm_sets_its_flag_and_nothing_else():
     """
     from vocab_growth.models.definitions import MODEL_REGISTRY
 
-    for model in ("vg10", "vg15", "vg20"):
+    for model in ("vg10", "vg15", "vg20", "vg24"):
         base = MODEL_REGISTRY[model]
         assert base.mask_dse_short_form_comprehension is False
         (arm,) = build_variant(model, "ie02-comprehension-masked")
@@ -235,30 +236,36 @@ def test_ie02_comprehension_masked_arm_sets_its_flag_and_nothing_else():
 
 def test_masked_production_reinstatement_lifts_both_rules():
     """Keep the combined reinstatement distinct from lifting only one masking rule."""
-    for model, model_id in (("vg10", "VG10"), ("vg15", "VG15")):
+    for model, model_id in (("vg10", "VG10"), ("vg15", "VG15"), ("vg24", "VG24")):
         (variant,) = build_variant(model, "us01-masked-production-reinstated")
         assert variant.include_implausible_production is True
         assert variant.include_same_day_disagreements is True
         assert variant.model_id == model_id
         assert "us01-masked-production-reinstated" in variant.config_name
 
-        (one_factor,) = build_variant(model, "us01-implausible-reinstated")
-        assert one_factor.include_same_day_disagreements is False
+        if model != "vg24":  # VG24 registers only the combined reinstatement
+            (one_factor,) = build_variant(model, "us01-implausible-reinstated")
+            assert one_factor.include_same_day_disagreements is False
 
-    assert VG10.include_same_day_disagreements is False
-    assert VG15.include_same_day_disagreements is False
+    from vocab_growth.models.definitions import MODEL_REGISTRY
+
+    for base in (VG10, VG15, MODEL_REGISTRY["vg24"]):
+        assert base.include_same_day_disagreements is False
+        assert base.include_implausible_production is False
 
 
 def test_dse_native_variant_is_registered_and_bites():
     """Require native-checklist restriction to remove the intended real rows."""
-    for model, model_id in (("vg10", "VG10"), ("vg15", "VG15")):
+    for model, model_id in (("vg10", "VG10"), ("vg15", "VG15"), ("vg24", "VG24")):
         (variant,) = build_variant(model, "dse-native-only")
         assert variant.dse_native_only is True
         assert variant.model_id == model_id
         assert "dse-native-only" in variant.config_name
 
-    assert VG10.dse_native_only is False
-    assert VG15.dse_native_only is False
+    from vocab_growth.models.definitions import MODEL_REGISTRY
+
+    for base in (VG10, VG15, MODEL_REGISTRY["vg24"]):
+        assert base.dse_native_only is False
 
 
 def test_psi_variants_cover_the_scale_and_the_sources():
@@ -579,6 +586,24 @@ def test_vg21_vague_anchors_moves_two_priors_and_nothing_structural():
     assert len(frame) == len(base)
     assert set(frame["study"].unique()) == set(base["study"].unique())
     assert len(var_ctx.model.free_RVs) == len(base_ctx.model.free_RVs)
+
+
+@pytest.mark.parametrize("name, eta", [("eta-flat", 1.0), ("eta-tight", 4.0)])
+def test_vg24_eta_arms_change_only_the_lkj_concentration(name, eta):
+    """VG24's correlation-prior arms move eta and keep the 3x3 block."""
+    from vocab_growth.models.definitions import MODEL_REGISTRY
+
+    base = MODEL_REGISTRY["vg24"]
+    (arm,) = build_variant("vg24", name)
+    changed = {
+        item.name
+        for item in dataclasses.fields(base)
+        if getattr(base, item.name) != getattr(arm, item.name)
+    }
+    assert changed == {"subject_re_correlation_eta", "config_name", "banner"}
+    assert type(arm) is type(base)
+    assert arm.subject_re_correlation_eta == eta
+    assert base.subject_re_correlation_eta == 2.0
 
 
 def test_vg23_eta_flat_keeps_the_correlation_and_only_relaxes_its_prior():
