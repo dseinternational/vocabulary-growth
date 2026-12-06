@@ -32,9 +32,10 @@ format:
 ---
 
 <!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07. -->
+<!-- Robustness and parameter-recovery sections added with assistance from Claude Code/Opus 5.5 on 2026-12-06. -->
 
 ::: {.callout-note}
-Drafted by an LLM-based AI tool (Claude Code/Opus 5).
+Drafted by an LLM-based AI tool (Claude Code/Opus 5). The robustness and parameter-recovery sections were added with assistance from Claude Code/Opus 5.5.
 :::
 
 ::: {.callout-note}
@@ -66,7 +67,7 @@ render_model_at_a_glance()
 #| output: asis
 from vocab_growth.report_cells import render_reading_routes
 
-render_reading_routes('reference', joint=True)
+render_reading_routes('reference', joint=True, robustness=True, recovery=True)
 ```
 
 ![The model's structure. VG26 differs from VG21 by one node.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
@@ -505,11 +506,95 @@ from vocab_growth.report_cells import render_loo_section
 render_loo_section()
 ```
 
+## Robustness {#sec-robustness}
+
+Sensitivity variants refit the model under changed assumptions. The table compares their reported quantities, including $\rho_{uq}$, with this fit's 89% intervals and records missing or unsuitable comparisons. This is a screen for sensitivity to the tested choices, not proof that all assumptions are harmless.
+
+Five variants are registered, from the typically developing checks asked for on [#240](https://github.com/dseinternational/vocabulary-growth/issues/240). `no-study-threshold` keeps the small studies that the minimum-observation threshold drops. `study-age-slopes` gives each study its own age trend, testing the intercept-only study structure. `eta-q-wide` widens the prior on the amplitude of the production ratio's age curve. `vague-anchors` widens the two high-age anchor priors, which were calibrated from fitted data; it is VG21's arm unchanged, so the two models' contrasts stay comparable. `single-admin` keeps one administration per child and removes the child effects, and $\rho_{uq}$ with them, because repeated administrations are what identify the child scales. Its row therefore cannot be scored robust or sensitive: with $\rho_{uq}$ and the child scales missing it reports partial coverage, and its `n_within_ci` and `quantities_outside_ci` describe only the quantities the two fits share.
+
+```{python}
+from pathlib import Path
+
+import pandas as pd
+from IPython.display import Markdown, display
+
+
+def comparison_path(name):
+    """Locate a comparison artefact from wherever this report is rendered."""
+    for base in (Path("../../comparisons"), Path("comparisons"), Path("../comparisons")):
+        candidate = base / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+robustness_path = comparison_path("sensitivity/robustness_matrix_vg26.csv")
+if robustness_path is None:
+    display(Markdown(
+        "_The sensitivity comparison has not been computed into this output root, "
+        "so no robustness matrix is available for this render._"
+    ))
+else:
+    robustness = pd.read_csv(robustness_path)
+    wanted = ["variant", "status", "n_within_ci", "n_checked", "max_abs_delta",
+              "quantities_outside_ci", "verdict", "baseline_fit_utc",
+              "variant_fit_utc"]
+    display(robustness[[c for c in wanted if c in robustness.columns]])
+```
+
+Read the `verdict` column rather than the deltas. A variant marked robust kept the checked summaries within this fit's intervals. This does not establish equivalence or rule out smaller changes that matter for a particular use. A variant marked **sensitive** did not, and is a live caveat on the quantities it names. Rows whose `status` records no fit have not been run, and a row marked `stale-baseline` was scored against a model of record that has since been refitted.
+
+### Parameter recovery {#sec-recovery}
+
+Parameter recovery simulates a dataset from the model at a known parameter draw, refits the model to it through the same pipeline, and asks whether the posterior covers the truth it was generated from. VG26 is an unclassified candidate in the publication scope, so it is recovered with the other typically developing models ([#415](https://github.com/dseinternational/vocabulary-growth/issues/415)). Read $\rho_{uq}$ first: it is the one parameter VG26 adds to VG21, and the second table shows it beside the two child-effect scales it is estimated with. A replicate is scored only if its own fit's convergence is confirmed. A handful of replicates is indicative only: it can reveal a gross problem, and it cannot certify that the posterior is calibrated.
+
+```{python}
+recovery_path = comparison_path("recovery/recovery_matrix_vg26.csv")
+if recovery_path is None:
+    display(Markdown(
+        "_No parameter-recovery comparison is available in this output root._"
+    ))
+else:
+    recovery = pd.read_csv(recovery_path)
+    wanted = ["replicate", "truth_source", "converged", "n_targets", "n_within_ci89",
+              "coverage_ci89", "coverage_ci50", "max_abs_z", "worst_quantity", "verdict"]
+    display(recovery[[c for c in wanted if c in recovery.columns]])
+
+    # rho_uq, the one parameter VG26 adds to VG21, beside the two child-effect
+    # scales it is estimated with. Rows follow the replicates the matrix scored,
+    # so a file an earlier run left beside it is never shown as a current result.
+    quantities = ["rho_uq", "tau_subj_u", "tau_subj_q"]
+    scored = recovery[recovery["replicate"].astype(str).str.match(r"r\d+$")]
+    details = []
+    for _, row in scored.iterrows():
+        path = recovery_path.parent / f"recovery_vg26_{row['replicate']}.csv"
+        if path.is_file():
+            details.append(pd.read_csv(path).assign(
+                replicate=row["replicate"], converged=row.get("converged")
+            ))
+    detail = pd.concat(details, ignore_index=True) if details else pd.DataFrame()
+    if detail.empty or "quantity" not in detail.columns:
+        detail = detail.iloc[0:0]
+    else:
+        detail = detail[detail["quantity"].isin(quantities)]
+    if detail.empty:
+        display(Markdown(
+            "_No per-replicate results for `rho_uq` or the child-effect scales "
+            "are available beside this recovery matrix._"
+        ))
+    else:
+        columns = ["replicate", "converged", "quantity", "truth", "posterior_median",
+                   "ci_lo", "ci_hi", "within_ci89", "z"]
+        display(detail[[c for c in columns if c in detail.columns]])
+```
+
+The second table lists every replicate the first one scored, including any marked as not converged: a non-converged replicate's coverage is not evidence either way.
+
 ## Limits {#sec-limits}
 
 - **The reporter confound is the first limit, not a footnote.** The model has no same-administration or informant term, so the fitted correlation can include unseparated reporting variation.
 - **Measurement support and ceiling effects change towards the top of the window.** Read $\rho_{uq}$ against VG23's 8–18-month value, above, before treating it as a property of the whole window.
 - **VG21 keeps its reference role until this model has one of its own.** Registering VG26 does not retire VG21 or VG13; that follows only from this fit and the checks on #240.
-- **Check VG26's own sensitivities.** Single-administration and wider-anchor variants are registered. Their current fitted status and findings belong in the robustness output, not in an inherited description of VG13.
+- **Check VG26's own sensitivities.** Five variants are registered, including single-administration and wider-anchor variants. Their fitted status and findings are in @sec-robustness, not in an inherited description of VG13.
 - **The reference scale is the 810-item inventory**, as elsewhere in this project, and the source forms are shorter. Counts near a short form's ceiling are effectively right-censored, which binds towards the top of this window.
 - **Nothing here establishes a causal reading.** A correlation between a child's two deviations says they move together, not that one produces the other.

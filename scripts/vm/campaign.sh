@@ -243,9 +243,12 @@ stage_D() {
         "D-rec-vg10::${REC[*]} vg10 --config rep --replicates 3" \
         "D-rec-vg19::${REC[*]} vg19 --config rep --replicates 3" || rc=1
     arms D 1 "${D_TD_ARMS[@]}" || rc=1
+    # VG13, VG21 and VG23 have never been recovered (#289 task 3.3); VG26, an
+    # unclassified publication-scope candidate, joins them (#415 item 2.4).
     serial "D-rec-vg13::${REC[*]} vg13 --config rep --replicates 3" \
            "D-rec-vg21::${REC[*]} vg21 --config rep --replicates 3" \
-           "D-rec-vg23::${REC[*]} vg23 --config rep --replicates 3" || rc=1
+           "D-rec-vg23::${REC[*]} vg23 --config rep --replicates 3" \
+           "D-rec-vg26::${REC[*]} vg26 --config rep --replicates 3" || rc=1
     # The Gompertz mean-function comparison (#330), at test tier as the issue specifies.
     local G="${PY[*]} scripts/experiments/gompertz_mean_arm.py"
     serial "D-gompertz-vg20-baseline::$G fit vg20 baseline --config test" \

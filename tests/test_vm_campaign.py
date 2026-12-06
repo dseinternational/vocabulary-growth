@@ -98,9 +98,7 @@ def test_every_recovery_target_is_supported_and_its_variant_registered():
 
 # Publication-scope models the campaign does not recover, each with its reason.
 # Remove an entry when its recovery step is added.
-UNRECOVERED_PUBLICATION_MODELS = {
-    "vg26": "#415 item 2.4",
-}
+UNRECOVERED_PUBLICATION_MODELS: dict[str, str] = {}
 
 
 def test_every_publication_model_is_recovered_or_exempted():
