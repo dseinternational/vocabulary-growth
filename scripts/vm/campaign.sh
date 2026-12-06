@@ -16,13 +16,15 @@
 #   C  priority sensitivity arms, wave-forward scores and parameter recovery
 #   D  the long tail: remaining arms, recovery for never-recovered models,
 #      the Gompertz comparison (#330) and the TD held-out k-fold (#240)
-#   P  comparisons, figure sync (--allow-caveats) and the report-book render.
+#   P  comparisons, re-renders of the model pages showing recovery or robustness,
+#      figure sync (--allow-caveats) and the report-book render.
 #      Uploads and publishes nothing; publication is the study owner's call.
 #
 # Successful steps are skipped on rerun: success leaves <step>.ok under the state
 # directory and a rerun skips it, so `run` after an interruption resumes. A
 # failed step leaves <step>.failed and its log; delete nothing to retry, just
-# rerun. Steps are keyed to the tag, so a new tag starts a new campaign.
+# rerun. Stage P's page re-renders are the exception and run on every pass.
+# Steps are keyed to the tag, so a new tag starts a new campaign.
 
 set -uo pipefail
 
@@ -243,9 +245,12 @@ stage_D() {
         "D-rec-vg10::${REC[*]} vg10 --config rep --replicates 3" \
         "D-rec-vg19::${REC[*]} vg19 --config rep --replicates 3" || rc=1
     arms D 1 "${D_TD_ARMS[@]}" || rc=1
+    # VG13, VG21 and VG23 have never been recovered (#289 task 3.3); VG26, an
+    # unclassified publication-scope candidate, joins them (#415 item 2.4).
     serial "D-rec-vg13::${REC[*]} vg13 --config rep --replicates 3" \
            "D-rec-vg21::${REC[*]} vg21 --config rep --replicates 3" \
-           "D-rec-vg23::${REC[*]} vg23 --config rep --replicates 3" || rc=1
+           "D-rec-vg23::${REC[*]} vg23 --config rep --replicates 3" \
+           "D-rec-vg26::${REC[*]} vg26 --config rep --replicates 3" || rc=1
     # The Gompertz mean-function comparison (#330), at test tier as the issue specifies.
     local G="${PY[*]} scripts/experiments/gompertz_mean_arm.py"
     serial "D-gompertz-vg20-baseline::$G fit vg20 baseline --config test" \
@@ -287,13 +292,23 @@ stage_P() {
     for model in vg10 vg11 vg12 vg13 vg14 vg15 vg16 vg19 vg20 vg21 vg22 vg23 vg24 vg25 vg26; do
         specs+=("P-sens-$model::${PY[*]} scripts/compare_sensitivity.py $model")
     done
+    # Re-render the model pages that show recovery or robustness tables. Stage A
+    # rendered them before stages C, D and P wrote those tables, and the render
+    # checkpoint follows the files a page reads. These steps run on every pass:
+    # a table written by a retried step after a page's first re-render would
+    # otherwise never reach it, and the checkpoint skips a page whose inputs are
+    # unchanged that day.
+    for model in vg10 vg11 vg12 vg13 vg14 vg15 vg20 vg21 vg22 vg24 vg26; do
+        specs+=("P-render-$model::${PY[*]} scripts/fit_model.py $model --config rep --render-only")
+        [[ ${PLAN_ONLY:-0} == 1 ]] || rm -f "$STATE/P-render-$model.ok"
+    done
     serial "${specs[@]}" \
         "P-sync::${PY[*]} scripts/sync_report_figures.py --config rep --allow-caveats" \
         "P-prepare-figures::${PY[*]} scripts/prepare_report_figures.py" \
         "P-render-report::quarto render docs/report"
 }
 
-usage() { sed -n '5,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '5,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
 
 run_stages() {
     local stage rc=0
