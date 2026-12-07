@@ -68,7 +68,7 @@ uv run python scripts/sync_report_figures.py --config rep
 uv run python scripts/prepare_report_figures.py
 ```
 
-Sync validates fits and comparisons before copying figures and tables. Use `--allow-provisional` for local inspection. Check for labelled placeholders after figure preparation. Follow the runbook's publication rules for model reports and the comparison book. Keep the technical report book local and exclude traces from public uploads.
+Sync validates fits and comparisons before copying figures and tables. Use `--allow-provisional` for local inspection. Check for labelled placeholders after figure preparation. Follow the runbook's publication rules for model reports and the comparison book. Do not upload the technical report book. Its PDF goes to the journal as the paper's supplement. Exclude traces from public uploads.
 
 ## Fit compatibility and provenance
 

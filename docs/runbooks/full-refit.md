@@ -245,7 +245,7 @@ Sensitivity, recovery and exploratory subdirectories need their own validation p
 
 **Do not upload traces to the public container.** Leave `--include-traces` off; traces contain observation-level data and identifiers. Use designated internal or local storage for trace archives.
 
-**Keep the technical report book local.** The study owner's publication decision covers the public model reports and comparison book (2026-10-01, #289 task 4.11). Render the technical book to check the synced cache and inspect placeholders and caveats before publication.
+**Do not upload the technical report book.** The public uploads are the model reports and the comparison book (study owner, 2026-10-01, #289 task 4.11). The book's PDF is the paper's supplementary material and goes to the journal with the submission (study owner, 2026-12-07, #415 item 1.4). Render the book to check the synced cache, and inspect placeholders and caveats before publication.
 
 ### Rendering without an activated environment
 
