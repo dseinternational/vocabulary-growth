@@ -31,7 +31,7 @@ keywords:
 ---
 
 ::: {.callout-note}
-Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07.
+Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07, and from Claude Code/Opus 5.5 on 2026-12-07.
 Drafted by an LLM-based AI tool (Claude Code/Fable 5). Retain attribution in the repository. Prepare the submission copy's AI disclosure according to the journal's requirements.
 :::
 
@@ -55,8 +55,9 @@ TODO.
 # Materials and methods
 
 <!-- Condense from ../report/methods-data.qmd and ../report/methods-models.qmd.
-Use the runbooks for workflow details. The technical report remains a local
-validation draft; publishing a supplement needs a separate decision. -->
+Use the runbooks for workflow details. The technical report's PDF is the
+supplementary material (#415 item 1.4), so condense here and leave the full
+specifications to it. -->
 
 ## Participants and data sources
 
@@ -136,7 +137,7 @@ TODO: disclose the use of LLM-based AI tools in the analysis code and drafting, 
 
 # Supplementary material {.unnumbered}
 
-TODO: the full technical report (rendered from `docs/report/`) as the supplementary PDF: complete model specifications, priors, diagnostics, sensitivity analyses and reference tables.
+TODO: the full technical report (rendered from `docs/report/`) as the supplementary PDF: complete model specifications, priors, diagnostics, sensitivity analyses and reference tables. The study owner confirmed this on 2026-12-07 (#415 item 1.4). The book is not uploaded with the model reports; its PDF goes to the journal with the submission. Before submission, finish or cut the report's summary, results, discussion and acknowledgements chapters, which are still placeholders.
 
 # References {.unnumbered}
 
