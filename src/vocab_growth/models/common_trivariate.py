@@ -23,6 +23,7 @@ diagnostics and report stages use the common pipeline.
 
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import dse_research_utils.math.constants as math_constants
@@ -46,7 +47,7 @@ import vocab_growth.intervals as intervals
 import vocab_growth.plotting as plotting
 import vocab_growth.posterior_analysis as posterior_analysis
 import vocab_growth.reporting_ages as reporting_ages
-from vocab_growth.administration_loo import LikelihoodFactor
+from vocab_growth.administration_loo import TRIVARIATE_FACTORS
 from vocab_growth.fit_artifacts import save_trace
 from vocab_growth.models.build_reporting import BuildReport
 from vocab_growth.models.build_utils import (
@@ -1226,11 +1227,7 @@ def diagnostics(context: TrivariateContext):
         # (issue #266 finding 4). The spoken and signed likelihoods take the
         # same row's observed comprehension as their trial count, so the
         # per-outcome scores above are conditional on it.
-        administration_factors=(
-            LikelihoodFactor("y_u_obs", "obs_u_mask"),
-            LikelihoodFactor("y_s_obs", "obs_s_mask"),
-            LikelihoodFactor("y_sign_obs", "obs_sign_mask"),
-        ),
+        administration_factors=TRIVARIATE_FACTORS,
     )
 
 
@@ -2403,6 +2400,33 @@ def run_trivariate_plots(context: TrivariateContext):
 # ============================================================
 
 
+def trivariate_stages(
+    definition: TrivariateModelDefinition,
+) -> list[tuple[str, Callable[[TrivariateContext], None]]]:
+    """Stages used to fit this model or resume it from a retained trace."""
+    return [
+        ("Prepare data", lambda ctx: prepare_trivariate_data(ctx, definition)),
+        (
+            "Priors and hyperparameters",
+            lambda ctx: configure_trivariate_priors(ctx, definition),
+        ),
+        (
+            "Model definition and initialisation",
+            lambda ctx: build_model(ctx, definition),
+        ),
+        ("Prior predictive checks", prior_predictive_checks),
+        ("Posterior sampling", sample),
+        ("Diagnostics", diagnostics),
+        (
+            "Posterior predictions",
+            lambda ctx: sample_posterior_predictive(ctx, definition),
+        ),
+        ("Posterior summary", posterior_summary),
+        ("Plots", run_trivariate_plots),
+        ("Report", report),
+    ]
+
+
 def fit_trivariate_model(
     config: str,
     definition: TrivariateModelDefinition,
@@ -2410,28 +2434,4 @@ def fit_trivariate_model(
     """
     Shared fit pipeline for the trivariate model (VG14).
     """
-    return run_fit_pipeline(
-        config,
-        definition,
-        stages=[
-            ("Prepare data", lambda ctx: prepare_trivariate_data(ctx, definition)),
-            (
-                "Priors and hyperparameters",
-                lambda ctx: configure_trivariate_priors(ctx, definition),
-            ),
-            (
-                "Model definition and initialisation",
-                lambda ctx: build_model(ctx, definition),
-            ),
-            ("Prior predictive checks", prior_predictive_checks),
-            ("Posterior sampling", sample),
-            ("Diagnostics", diagnostics),
-            (
-                "Posterior predictions",
-                lambda ctx: sample_posterior_predictive(ctx, definition),
-            ),
-            ("Posterior summary", posterior_summary),
-            ("Plots", run_trivariate_plots),
-            ("Report", report),
-        ],
-    )
+    return run_fit_pipeline(config, definition, stages=trivariate_stages(definition))

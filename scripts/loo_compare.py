@@ -59,7 +59,7 @@ import xarray as xr
 
 from vocab_growth import environment as env
 from vocab_growth.administration_loo import (
-    LikelihoodFactor,
+    BIVARIATE_FACTORS,
     administration_log_likelihood,
 )
 from vocab_growth.comparisons_provenance import (
@@ -217,10 +217,7 @@ def _attach_joint_log_likelihood(idata: xr.DataTree) -> None:
         )
     joint_da = administration_log_likelihood(
         idata,
-        (
-            LikelihoodFactor("y_u_obs", "obs_u_mask"),
-            LikelihoodFactor("y_s_obs", "obs_s_mask"),
-        ),
+        BIVARIATE_FACTORS,
     )
     if joint_da is None:
         raise ValueError(

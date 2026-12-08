@@ -122,8 +122,9 @@ def test_total_spread_cell_reads_the_producer_schema(comparison, tmp_path, monke
 
 
 @pytest.mark.parametrize("age", [7, 30, np.nan])
-def test_paper_does_not_quote_an_endpoint_for_an_unsupported_age(age):
-    source = "\n".join(_cells("docs/paper/_paper_data.qmd"))
+@pytest.mark.parametrize("path", ["docs/paper/_paper_data.qmd", "docs/report/_report_data.qmd"])
+def test_prose_does_not_quote_an_endpoint_for_an_unsupported_age(age, path):
+    source = "\n".join(_cells(path))
     function = next(node for node in ast.parse(source).body
                     if isinstance(node, ast.FunctionDef) and node.name == "comp_row")
     namespace = {"pd": pd, "nearest_supported_row": nearest_supported_row,

@@ -31,21 +31,11 @@ Four analyses, written to the comparisons output directory:
     three matching choices are compared on one sample.
 
 ``matched_design_regression.csv``
-    A binomial regression of the conversion ratio on group with comprehension,
-    mental age and chronological age entered in turn, reported with
-    **heteroskedasticity-robust (HC0) standard errors**. A binomial likelihood
-    on 651 words treats items within a child as independent; the count-scale
-    Pearson dispersion here is 46 to 106, so the model-based standard errors
-    are roughly ten times too small. That is the same overdispersion the fitted
-    models in this repository carry a Beta-Binomial likelihood for. Both
-    standard errors are written out so the size of the correction is visible.
-
-    Note for anyone tempted by the shorter route: ``GLM.fit(scale="X2")`` does
-    **not** apply this correction to a two-column endog. It returns a scale of
-    1.54 where the count-scale statistic is 92.3, inflating the standard error
-    by 1.24x instead of 9.6x. The first version of this script used it and
-    reported a dispersion column of 0.3-1.5, which is why the sandwich
-    estimator is used here instead.
+    A binomial regression of words spoken out of words understood in each
+    child. The pair-clustered standard error allows responses to be correlated
+    within each matched pair. The table also reports the model-based standard
+    error, the HC0 standard error that treats each child as independent, and
+    the count-scale Pearson dispersion.
 
 Usage::
 
@@ -82,17 +72,21 @@ CHRONOLOGICAL_BANDS = [11, 18, 24, 34]
 MIN_BAND_ROWS = 5
 
 
-def load_pairs(path: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+def matched_pairs(d: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The matched pairs as two frames aligned on ``pair_id``."""
-    d = pd.read_csv(path)
+    if d["pair_id"].isna().any() or d.duplicated(["group", "pair_id"]).any():
+        raise ValueError("Each group must have exactly one child per pair ID.")
+    if set(d["group"]) != {"DS", "TD"}:
+        raise ValueError("The source must identify each child as DS or TD.")
     ds = d[d["group"] == "DS"].set_index("pair_id").sort_index()
     td = d[d["group"] == "TD"].set_index("pair_id").sort_index()
-    shared = ds.index.intersection(td.index)
-    return ds.loc[shared], td.loc[shared]
+    if not ds.index.equals(td.index):
+        raise ValueError("Each pair ID must occur in both groups.")
+    return ds, td
 
 
 def _ratio(frame: pd.DataFrame) -> np.ndarray:
-    return (frame["spoken"] / frame["understood"].clip(lower=1)).to_numpy(float)
+    return (frame["spoken"] / frame["understood"].where(frame["understood"] > 0)).to_numpy(float)
 
 
 def mental_age_table(ds: pd.DataFrame, td: pd.DataFrame) -> pd.DataFrame:
@@ -104,6 +98,8 @@ def mental_age_table(ds: pd.DataFrame, td: pd.DataFrame) -> pd.DataFrame:
     ]
     measures.append(("ratio_spoken_over_understood", _ratio(ds), _ratio(td)))
     for name, a, b in measures:
+        valid = np.isfinite(a) & np.isfinite(b)
+        a, b = a[valid], b[valid]
         test = stats.wilcoxon(a, b)
         rows.append(
             {
@@ -111,7 +107,7 @@ def mental_age_table(ds: pd.DataFrame, td: pd.DataFrame) -> pd.DataFrame:
                 "n_pairs": int(len(a)),
                 "ds_median": round(float(np.median(a)), 3),
                 "td_median": round(float(np.median(b)), 3),
-                "ds_over_td_medians": round(float(np.median(a) / max(np.median(b), 1e-9)), 3),
+                "ds_over_td_medians": round(float(np.median(a) / np.median(b)), 3) if np.median(b) > 0 else np.nan,
                 "paired_median_difference": round(float(np.median(a - b)), 3),
                 "n_pairs_ds_at_least_td": int((a >= b).sum()),
                 "wilcoxon_statistic": round(float(test.statistic), 1),
@@ -177,8 +173,8 @@ def _band_rows(frame: pd.DataFrame, design: str, band_column: str) -> list[dict]
             "assessed": bool(len(ds_side) >= MIN_BAND_ROWS and len(td_side) >= MIN_BAND_ROWS),
         }
         if row["assessed"]:
-            r_ds = float(np.median(_ratio(ds_side)))
-            r_td = float(np.median(_ratio(td_side)))
+            r_ds = float(np.nanmedian(_ratio(ds_side)))
+            r_td = float(np.nanmedian(_ratio(td_side)))
             row.update(
                 {
                     "ds_ratio_median": round(r_ds, 3),
@@ -226,20 +222,16 @@ def _count_scale_dispersion(fitted, trials: np.ndarray, successes: np.ndarray, n
 
 
 def regression_table(source: pd.DataFrame) -> pd.DataFrame:
-    """Conversion-ratio models with robust standard errors, one control at a time.
-
-    The response is words spoken out of words understood. Standard errors are
-    HC0 sandwich estimates; the model-based ones and the count-scale dispersion
-    are reported beside them because the correction is a factor of about ten
-    and a reader should be able to see that rather than take it on trust.
-    """
+    """Fit the same binomial regression with child- and pair-level uncertainty."""
+    if (source["spoken"] > source["understood"]).any():
+        raise ValueError("Words spoken cannot exceed the trials supplied by words understood.")
     frame = source[source["understood"] > 0].copy()
     frame["ds"] = (frame["group"] == "DS").astype(float)
     frame["log_comprehension"] = np.log(frame["understood"] / N_ITEMS)
     frame["mental_age_months"] = frame["mental_age"]
     frame["chronological_age_months"] = frame["age"].astype(float)
     response = np.c_[
-        frame["spoken"], (frame["understood"] - frame["spoken"]).clip(lower=0)
+        frame["spoken"], frame["understood"] - frame["spoken"]
     ]
     specifications = [
         ("group only", ["ds"]),
@@ -259,12 +251,17 @@ def regression_table(source: pd.DataFrame) -> pd.DataFrame:
         model = sm.GLM(response, design, family=sm.families.Binomial())
         fitted = model.fit()
         robust = model.fit(cov_type="HC0")
+        clustered = model.fit(cov_type="cluster", cov_kwds={"groups": frame["pair_id"]})
+        pair_se = float(clustered.bse["ds"])
         estimate = float(fitted.params["ds"])
         robust_se = float(robust.bse["ds"])
         row = {
             "specification": label,
             "n_children": int(len(frame)),
+            "n_pairs": int(frame["pair_id"].nunique()),
             "ds_effect_logit": round(estimate, 4),
+            "se_cluster_pair": round(pair_se, 4),
+            "z_cluster_pair": round(estimate / pair_se, 2),
             "se_hc0": round(robust_se, 4),
             "z_hc0": round(estimate / robust_se, 2),
             "ds_odds_multiplier": round(float(np.exp(estimate)), 3),
@@ -291,7 +288,7 @@ def main() -> None:
     os.makedirs(out_dir, exist_ok=True)
 
     source = pd.read_csv(args.source)
-    ds, td = load_pairs(args.source)
+    ds, td = matched_pairs(source)
     print(
         f"[source] {args.source}: {len(source)} rows, {len(ds)} matched pairs; "
         f"mental age within {abs(ds['mental_age'] - td['mental_age']).max():.2f} months on every pair, "

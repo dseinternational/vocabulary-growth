@@ -21,12 +21,15 @@ from __future__ import annotations
 
 import argparse
 import os
+from dataclasses import asdict
 from typing import Any
 
 from vocab_growth import environment as env
 from vocab_growth.analysis_frames import expected_analysis_frame_hash
 from vocab_growth.fit_artifacts import (
     FitValidationError,
+    fit_validation_kwargs,
+    require_valid_fit,
     source_data_hash,
     validate_fit_output,
 )
@@ -61,18 +64,15 @@ EXEMPT_CONSUMERS: dict[str, str] = {
     ),
 }
 
-_frame_hashes: dict[str, str] = {}
+_frame_hashes: dict[tuple[str, ModelDefinition, str], str] = {}
 _source_hashes: dict[str, str] = {}
 
 
 def _current_frame_hash(model_key: str, definition: ModelDefinition) -> str:
-    """``expected_analysis_frame_hash``, memoised per model key.
-
-    Repeated checks of one model reuse its frame hash instead of reloading data.
-    """
-    key = model_key.lower()
+    """Reuse a frame hash for the same engine, definition and data directory."""
+    key = (model_key.lower(), definition, env.DATA_DIR)
     if key not in _frame_hashes:
-        _frame_hashes[key] = expected_analysis_frame_hash(key, definition)
+        _frame_hashes[key] = expected_analysis_frame_hash(model_key.lower(), definition)
     return _frame_hashes[key]
 
 
@@ -81,6 +81,20 @@ def _current_source_hash() -> str:
     if key not in _source_hashes:
         _source_hashes[key] = source_data_hash(key)
     return _source_hashes[key]
+
+
+def require_valid_rep_fit(directory: str, definition: ModelDefinition) -> None:
+    """Check the registered definition, fitting data and rep sampling effort."""
+    from dse_research_utils.statistics.models.sampling import get_sampling_configuration
+
+    require_valid_fit(directory, **fit_validation_kwargs(
+        "render",
+        expected_definition=definition,
+        expected_sampling_config_name="rep",
+        expected_sampling_parameters=asdict(get_sampling_configuration("rep")),
+        current_source_data_hash=_current_source_hash(),
+        current_analysis_frame_hash=_current_frame_hash(definition.model_id.lower(), definition),
+    ))
 
 
 def model_fit_dir(model_key: str, *, suffix: str | None = None) -> str:

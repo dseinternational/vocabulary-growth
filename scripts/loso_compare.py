@@ -44,9 +44,11 @@ import xarray as xr
 from scipy.special import logsumexp
 from scipy.stats import betabinom
 
-import vocab_growth.data_utils as data_utils
 from vocab_growth import environment as env
-from vocab_growth.analysis_frames import expected_analysis_frame_hash
+from vocab_growth.analysis_frames import (
+    build_analysis_frame,
+    expected_analysis_frame_hash,
+)
 from vocab_growth.comparisons_provenance import (
     ComparisonOutputs,
     write_comparison_manifest,
@@ -126,24 +128,9 @@ def rebuilt_model_for(spec: ModelSpec, fit_dir: str, scratch_dir: str):
 
 
 def load_analysis_frame() -> pd.DataFrame:
-    df = data_utils.load_combined_data()
-    analysis_df = df[["age", "understood", "spoken", "study", "subject_id"]].copy()
-    analysis_df = analysis_df.dropna(subset=["age"])
-    has_u = analysis_df["understood"].notna()
-    has_s = analysis_df["spoken"].notna()
-    analysis_df = analysis_df[has_u | has_s].reset_index(drop=True)
-
-    unique_studies = sorted(analysis_df["study"].unique())
-    study_map = {s: i for i, s in enumerate(unique_studies)}
-    analysis_df["study_code"] = analysis_df["study"].map(study_map).astype(int)
-
-    subj_keys = (
-        analysis_df["study"].astype(str) + "::" + analysis_df["subject_id"].astype(str)
-    )
-    unique_subjects = sorted(subj_keys.unique())
-    subject_map = {s: i for i, s in enumerate(unique_subjects)}
-    analysis_df["subject_code"] = subj_keys.map(subject_map).astype(int)
-    return analysis_df
+    """Use the shared Down syndrome pool with study and child codes from VG09."""
+    frame, _ = build_analysis_frame("vg09", MODEL_REGISTRY["vg09"])
+    return frame
 
 
 # ============================================================
@@ -162,10 +149,8 @@ def aggregate_to_subject(
 
     ll_u = ll["y_u_obs"].values
     ll_s = ll["y_s_obs"].values
-    # The trace's per-observation log-likelihoods are aligned to the freshly
-    # re-queried frame purely by row position, and load_combined_data() has no
-    # ORDER BY. Guard against a frame/trace row-count mismatch before aligning
-    # (mirrors common_joint_modality.sample_posterior_predictive).
+    # The likelihood factors follow each outcome's observed rows in the
+    # deterministic prepared-frame order. Check their lengths before grouping.
     assert ll_u.shape[-1] == len(subj_u), (
         f"understood log-likelihood obs dim ({ll_u.shape[-1]}) does not match "
         f"the re-queried frame's understood-row count ({len(subj_u)}); the "

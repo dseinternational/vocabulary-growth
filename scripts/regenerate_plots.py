@@ -57,6 +57,7 @@ from vocab_growth.fit_artifacts import (
     TRACE_FILENAME,
     FitValidationError,
     fit_validation_kwargs,
+    fit_write_lock,
     read_json,
     require_full_trace,
     require_valid_fit,
@@ -262,7 +263,13 @@ def regenerate(model_id: str, config: str, dry_run: bool = False) -> bool:
     output_root = env.output_root()
     canonical = _reporting_configuration(definition, output_root)
     target = canonical.output_dir
+    with fit_write_lock(target):
+        return _regenerate(model_id, config, target, dry_run=dry_run)
 
+
+def _regenerate(model_id: str, config: str, target: str, *, dry_run: bool) -> bool:
+    definition = MODEL_REGISTRY[model_id]
+    output_root = env.output_root()
     try:
         require_valid_fit(
             target,

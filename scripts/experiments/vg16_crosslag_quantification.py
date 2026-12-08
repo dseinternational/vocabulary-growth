@@ -52,19 +52,13 @@ from __future__ import annotations
 
 import argparse
 import os
-from dataclasses import asdict
 
 import dse_research_utils.statistics.intervals as stats_intervals
-import dse_research_utils.statistics.models.sampling as sampling
 import numpy as np
 import xarray as xr
 
 from vocab_growth import environment as env
-from vocab_growth.fit_artifacts import (
-    fit_validation_kwargs,
-    require_valid_fit,
-    source_data_hash,
-)
+from vocab_growth.fit_consumers import require_valid_rep_fit
 from vocab_growth.models import cross_lag
 from vocab_growth.models.definitions import VG10, VG16
 
@@ -76,28 +70,6 @@ AGES = [24, 30, 36, 42, 48, 54, 60, 72]
 #: Quartiles of a normal: Q3 sits ``PHI_75`` SDs above the median. Hard-coded
 #: rather than imported so the script has no scipy dependency.
 PHI_75 = 0.6744897501960817
-
-
-def require_valid_rep_fit(dirpath: str, definition) -> None:
-    """Refuse a stored fit that no longer matches the current registration.
-
-    Mirrors the validation ``scripts/regenerate_plots.py`` performs before it
-    reads a promoted trace: the fit must be valid for ``render`` against the
-    model's registered definition, the ``rep`` sampling configuration and the
-    current raw-data fingerprint. Raises ``FitValidationError`` otherwise.
-    """
-    require_valid_fit(
-        dirpath,
-        **fit_validation_kwargs(
-            "render",
-            expected_definition=definition,
-            expected_sampling_config_name="rep",
-            expected_sampling_parameters=asdict(
-                sampling.get_sampling_configuration("rep")
-            ),
-            current_source_data_hash=source_data_hash(env.DATA_DIR),
-        ),
-    )
 
 
 def sig(x):
@@ -193,9 +165,6 @@ def main() -> int:
     env.set_output_root(args.output_dir)
     models = os.path.join(env.output_root(), "models")
 
-    # Validate each fit against its own registered definition before opening
-    # anything: mixing a recomputed lag with pre-correction beta_lag draws is
-    # exactly the defect this guard exists to refuse (issue #266, finding 7a).
     vg16_dir = os.path.join(models, VG16_DIR)
     vg10_dir = os.path.join(models, VG10_DIR)
     require_valid_rep_fit(vg16_dir, VG16)

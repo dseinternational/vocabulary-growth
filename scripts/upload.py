@@ -33,8 +33,8 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "model",
-        type=str,
-        help="Model id (vg01–vg15) or 'all'.",
+        type=str.lower,
+        help="Registered model key or 'all'.",
     )
     parser.add_argument(
         "--include-traces",

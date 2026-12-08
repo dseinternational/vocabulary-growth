@@ -86,6 +86,8 @@ Three readings. **Conditioning on comprehension makes the group effect worse** (
 
 **The standard errors need saying plainly.** A binomial likelihood on 651 words treats items within a child as independent. The count-scale Pearson dispersion here is 46 to 106, so the model-based standard errors are eight to thirteen times too small and would report _z_ between -22 and -33. Those are meaningless; the HC0 sandwich estimates above are the honest ones, and they still place every group effect at two to four standard errors from zero. This is the same overdispersion the fitted models in this repository carry a Beta-Binomial likelihood for.
 
+**Correction, 8 December 2026.** The HC0 estimates above allow word responses within a child to be correlated, but treat the two children in each matched pair as independent. The revised script groups the two children's contributions by pair when estimating the standard errors. Across the 186 pairs, the group-only standard error is 0.1133 when grouped by pair and 0.1701 with HC0. For the model including comprehension, mental age and chronological age the corresponding values are 0.2411 and 0.2391. Both calculations use the same fitted group coefficients.
+
 ## What this settles that the earlier note said it could not
 
 `notes/202609021800-production-ratio-by-understood.md` closed with a residual worry it could not test: "comprehension may not fully index developmental level, and if the Down syndrome children at matched comprehension are behind on a broader cognitive dimension, part of the age-matched gap is that rather than speech. These data cannot settle it."

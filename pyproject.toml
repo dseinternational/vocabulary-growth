@@ -15,7 +15,8 @@ authors = [{ name = "Frank Buckley" }]
 # columnar store, Graphviz bindings, IO helpers, JAX, notebooks and plotting.
 # h5netcdf, h5py and the sampler are shared core dependencies.
 dependencies = [
-  "dse-research-utils[columnar,graphs,io,jax,notebook,viz]"
+  "dse-research-utils[columnar,graphs,io,jax,notebook,viz]",
+  "filelock"
 ]
 
 [dependency-groups]

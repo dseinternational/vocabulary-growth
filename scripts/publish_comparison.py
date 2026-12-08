@@ -2,31 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Stage, render and publish the comparison book as one unit.
 
-The comparison book is the one published artefact with no publishing path of its
-own. ``upload.py`` knows only about model output directories, whose figures live
-inside them and therefore travel with them; the comparison book instead reads
-**bare filenames from its own directory** -- both its CSV inputs at render time
-and its PNG figures at view time. Assembling that by hand is what this script
-exists to stop. On 2026-09-03 a hand-assembled upload carried ``index.html`` and
-``index_files/`` but none of the 24 figures, and the page published with every
-image broken; the ``index.html`` returning 200 was taken as success.
-
-Three failure modes are designed out rather than documented:
-
-**Stale staged inputs.** ``docs/comparison/`` is gitignored and persists between
-runs, and the runbook's staging step is a ``cp`` that overwrites but never
-removes. A file deleted from ``output/comparisons/`` survives there and the book
-renders against it -- which happened the same day, publishing a recovery table
-that included a quarantined replicate. ``stage`` clears the staged inputs first.
-
-**Incomplete uploads.** ``collect`` walks the rendered HTML and gathers every
-local asset it references, so what is uploaded is derived from the page rather
-than from someone's memory of what a page needs.
-
-**Unverified uploads.** ``verify`` requests every referenced asset over HTTP
-after publishing and fails on any that does not return 200. A page whose images
-are all missing is indistinguishable from a healthy one if only ``index.html``
-is checked.
+Validate comparison inputs before copying them beside the book source. Collect
+the local assets referenced by the rendered page, then verify each published
+asset over HTTP. The publication receipt ties a reusable render to its source,
+inputs and assets.
 
 Usage::
 
@@ -43,10 +22,19 @@ repaired without invalidating a link already circulated.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
+import uuid
+from contextlib import nullcontext
+from pathlib import Path
+
+from dse_research_utils.storage.directories import promote_directory
+from filelock import FileLock
 
 from vocab_growth import environment as env
 from vocab_growth.comparisons_provenance import (
@@ -55,6 +43,7 @@ from vocab_growth.comparisons_provenance import (
     validate_comparison_manifest,
 )
 from vocab_growth.fit_artifacts import (
+    promotion_path,
     read_convergence_caveats,
     read_json,
     source_data_hash,
@@ -74,6 +63,9 @@ BOOK_SOURCE = os.path.join(BOOK_DIR, "index.qmd")
 BOOK_HTML = os.path.join(BOOK_DIR, "index.html")
 LABEL = "comparison-book"
 PROJECT = "vocabulary-growth"
+BUNDLE_MARKER = ".comparison-bundle.sha256"
+# All comparison books assembled before the ownership marker used this title.
+LEGACY_TITLE = "<title>Down syndrome vs typically developing: vocabulary growth comparison</title>"
 
 #: Files in the staged directory that are inputs, not outputs, and must survive
 #: the clear. Everything else there is copied in from the comparisons directory.
@@ -82,6 +74,8 @@ KEEP = ("index.qmd",)
 
 def validate_inputs(comparisons_dir: str, *, config: str = "rep", allow_caveats: bool = False) -> dict[str, str]:
     """Require current inputs and publication-quality contributing fits first."""
+    manifest_path = Path(comparisons_dir) / COMPARISON_MANIFEST_FILENAME
+    manifest_bytes = manifest_path.read_bytes() if manifest_path.is_file() else None
     errors, warnings = validate_comparison_manifest(
         comparisons_dir, env.models_output_dir(), source_root=REPO_ROOT,
         current_source_data_hash=source_data_hash(env.DATA_DIR),
@@ -90,19 +84,23 @@ def validate_inputs(comparisons_dir: str, *, config: str = "rep", allow_caveats:
     )
     if errors or warnings:
         raise SystemExit("Comparison publication refused:\n  " + "\n  ".join(errors + warnings))
+    if manifest_bytes is None or manifest_path.read_bytes() != manifest_bytes:
+        raise SystemExit("Comparison manifest changed during validation. Retry publication.")
+    manifest = json.loads(manifest_bytes)
     if allow_caveats:
-        manifest = read_json(os.path.join(comparisons_dir, COMPARISON_MANIFEST_FILENAME))
         fits = {label for entry in manifest["scripts"].values()
                 for label in (entry.get("contributing_fits") or {})}
         for label in sorted(fits):
             for caveat in read_convergence_caveats(os.path.join(env.models_output_dir(), label)):
                 print(f"Accepted caveat for {label}: {caveat}")
                 print("Disclose this caveat in the comparison report before publication.")
-    return {
-        name: _file_sha256(os.path.join(comparisons_dir, name))
-        for name in sorted(os.listdir(comparisons_dir))
-        if os.path.isfile(os.path.join(comparisons_dir, name))
-    }
+    inputs = {name: entry["output_hashes"][name] for entry in manifest["scripts"].values()
+              for name in entry["outputs"]}
+    reserved = set(inputs) & {*KEEP, "index.html", "_publication.lock", "_publication_receipt.json", BUNDLE_MARKER}
+    if reserved:
+        raise SystemExit("Comparison outputs conflict with book files: " + ", ".join(sorted(reserved)))
+    inputs[COMPARISON_MANIFEST_FILENAME] = f"sha256:{hashlib.sha256(manifest_bytes).hexdigest()}"
+    return inputs
 
 
 def check_staged_inputs(inputs: dict[str, str]) -> None:
@@ -133,7 +131,7 @@ def render_receipt(inputs: dict[str, str]) -> dict:
     }
 
 
-def stage_inputs(comparisons_dir: str) -> int:
+def stage_inputs(comparisons_dir: str, inputs: dict[str, str]) -> int:
     """Clear the staged copy, then copy the comparison artefacts in fresh.
 
     Clearing first is the point: without it a file removed from the source
@@ -148,16 +146,9 @@ def stage_inputs(comparisons_dir: str) -> int:
         os.remove(path)
         removed += 1
     copied = 0
-    # Only the manifest-validated comparison root belongs in this book. Recovery
-    # reports have their own pipeline and are not imported as unverified inputs.
-    for source_dir in (comparisons_dir,):
-        if not os.path.isdir(source_dir):
-            continue
-        for name in sorted(os.listdir(source_dir)):
-            path = os.path.join(source_dir, name)
-            if os.path.isfile(path):
-                shutil.copy2(path, os.path.join(BOOK_DIR, name))
-                copied += 1
+    for name in sorted(inputs):
+        shutil.copy2(os.path.join(comparisons_dir, name), os.path.join(BOOK_DIR, name))
+        copied += 1
     print(
         f"[stage] cleared {removed} stale files, copied {copied} from {comparisons_dir}"
     )
@@ -177,7 +168,29 @@ def render() -> None:
     )
 
 
-def collect(destination: str) -> list[str]:
+def _check_bundle_owner(bundle: Path) -> None:
+    """Replace only an empty directory or a recognised comparison bundle."""
+    if not bundle.exists() or (bundle.is_dir() and not any(bundle.iterdir())):
+        return
+    page = bundle / "index.html"
+    marker = bundle / BUNDLE_MARKER
+    recognised = False
+    if page.is_file() and not page.is_symlink():
+        if marker.exists():
+            recognised = marker.is_file() and not marker.is_symlink() and marker.read_bytes() == (
+                _file_sha256(str(page)).encode("ascii") + b"\n"
+            )
+        else:
+            recognised = LEGACY_TITLE.encode() in page.read_bytes()
+    if not recognised:
+        raise SystemExit(f"Work directory {bundle} is not a recognised comparison bundle.")
+    expected = {"index.html", BUNDLE_MARKER, *present_assets(inspect_report(str(page)))}
+    for path in bundle.rglob("*"):
+        if (path.is_file() or path.is_symlink()) and path.relative_to(bundle).as_posix() not in expected:
+            raise SystemExit(f"Work directory {bundle} contains files outside its comparison bundle.")
+
+
+def collect(destination: str, *, lock: FileLock | None = None) -> list[str]:
     """Assemble exactly the page and the assets it references.
 
     A reference the page makes that no upload could satisfy -- a figure that was
@@ -196,15 +209,30 @@ def collect(destination: str) -> list[str]:
             f"be published:\n  {listed}\nRe-render the book, or correct the "
             "reference, before publishing."
         )
-    if os.path.isdir(destination):
-        shutil.rmtree(destination)
-    os.makedirs(destination)
-    shutil.copy2(BOOK_HTML, os.path.join(destination, "index.html"))
     assets = present_assets(inspection)
-    for relative in assets:
-        target = os.path.join(destination, relative)
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        shutil.copy2(os.path.join(BOOK_DIR, relative), target)
+    bundle = promotion_path(destination)
+    book = Path(BOOK_DIR).resolve()
+    if bundle.is_relative_to(book) or book.is_relative_to(bundle) or bundle.is_symlink():
+        raise SystemExit("Choose a work directory separate from the comparison book.")
+
+    bundle.parent.mkdir(parents=True, exist_ok=True)
+    if lock is None:
+        lock = FileLock(bundle.parent / f".{bundle.name}.lock")
+    with lock, tempfile.TemporaryDirectory(dir=bundle.parent) as tmp:
+        _check_bundle_owner(bundle)
+        staged = Path(tmp) / "bundle"
+        staged.mkdir()
+        if BUNDLE_MARKER in assets:
+            raise SystemExit(f"The comparison book references its private ownership marker {BUNDLE_MARKER}.")
+        for name in ["index.html", *assets]:
+            target = staged / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(book / name, target)
+        (staged / BUNDLE_MARKER).write_bytes(_file_sha256(str(staged / "index.html")).encode("ascii") + b"\n")
+        backup = bundle.parent / f".{bundle.name}-previous-{uuid.uuid4().hex}"
+        result = promote_directory(staged, bundle, backup=backup, lock=nullcontext())
+        if result.backup:
+            shutil.rmtree(result.backup)
     print(f"[collect] index.html plus {len(assets)} referenced assets")
     return assets
 
@@ -251,6 +279,12 @@ def main() -> None:
     env.set_output_root(args.out)
     comparisons_dir = env.comparisons_output_dir()
     inputs = validate_inputs(comparisons_dir, config=args.config, allow_caveats=args.allow_caveats)
+    # Distinct output roots still stage beside the same Quarto source.
+    with FileLock(Path(BOOK_DIR) / "_publication.lock"):
+        _publish(args, comparisons_dir, inputs)
+
+
+def _publish(args, comparisons_dir, inputs) -> None:
     receipt_path = os.path.join(BOOK_DIR, "_publication_receipt.json")
     if args.no_render:
         check_staged_inputs(inputs)
@@ -258,7 +292,7 @@ def main() -> None:
             raise SystemExit("Rendered book has no matching publication receipt; stage and render again.")
     else:
         if not args.no_stage:
-            stage_inputs(comparisons_dir)
+            stage_inputs(comparisons_dir, inputs)
         check_staged_inputs(inputs)
         render()
         check_staged_inputs(inputs)
@@ -266,16 +300,22 @@ def main() -> None:
     if not os.path.isfile(BOOK_HTML):
         raise SystemExit(f"{BOOK_HTML} does not exist; render the book first")
 
-    work_dir = args.work_dir or os.path.join(env.output_root(), "publish", LABEL)
-    assets = collect(work_dir)
-    if args.dry_run:
-        print(f"[dry-run] assembled {work_dir}; not published")
-        return
+    work_dir = promotion_path(args.work_dir or os.path.join(env.output_root(), "publish", LABEL))
+    work_dir.parent.mkdir(parents=True, exist_ok=True)
+    bundle_lock = FileLock(work_dir.parent / f".{work_dir.name}.lock")
+    with bundle_lock:
+        assets = collect(str(work_dir), lock=bundle_lock)
+        if args.dry_run:
+            print(f"[dry-run] assembled {work_dir}; not published")
+            return
+        _upload_and_verify(work_dir, assets, args.run_id)
 
+
+def _upload_and_verify(work_dir: Path, assets: list[str], run_id: str | None) -> None:
     from dse_research_utils.storage.azure import upload_directory_to_blob_storage
 
     result = upload_directory_to_blob_storage(
-        work_dir, LABEL, project=PROJECT, run_id=args.run_id
+        work_dir, LABEL, project=PROJECT, run_id=run_id, skip=lambda name: name == BUNDLE_MARKER,
     )
     print(f"[published] {result.report_url}")
 

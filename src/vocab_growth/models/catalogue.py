@@ -69,15 +69,8 @@ class EngineAdapter:
     fit: str
     """Full fit pipeline; called ``f(config, definition)`` by the wrapper module."""
 
-    stages: str | None = None
-    """``f(definition) -> [(stage name, stage fn), ...]`` for the engines that
-    expose their pipeline as a factory, or ``None`` where the fit function builds
-    the list inline.
-
-    The parameter-recovery harness substitutes stage 0 (data preparation) for a
-    loader that injects a simulated frame and runs the identical pipeline, so a
-    factory is what makes an engine recovery-capable at all.
-    """
+    stages: str
+    """Build the fitting stages for a definition. Resume and recovery reuse them."""
 
     plots: str | None = None
     """Plot stage, or ``None`` when this engine has no out-of-fit replot path."""
@@ -172,6 +165,7 @@ ENGINES: dict[str, EngineAdapter] = {
             prior_checks_call="outcome",
             frame_builder="build_univariate_analysis_frame",
             fit="fit_single_outcome_model",
+            stages="univariate_stages",
             plots="run_standard_plots",
             plots_call="outcome_label",
             samples_extractor="extract_model_samples",
@@ -204,6 +198,7 @@ ENGINES: dict[str, EngineAdapter] = {
             prior_checks_call="definition",
             frame_builder="build_bivariate_analysis_frame",
             fit="fit_bivariate_model",
+            stages="bivariate_stages",
             plots="run_bivariate_joint_plots",
             plots_call="definition",
             samples_extractor="extract_model_samples",
@@ -234,6 +229,7 @@ ENGINES: dict[str, EngineAdapter] = {
             prior_checks_call="context",
             frame_builder="build_trivariate_analysis_frame",
             fit="fit_trivariate_model",
+            stages="trivariate_stages",
             plots="run_trivariate_plots",
             plots_call="context",
             samples_extractor="extract_model_samples",

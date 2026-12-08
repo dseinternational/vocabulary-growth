@@ -344,12 +344,6 @@ def recovery_target(model_key: str) -> RecoveryTarget:
             f"Supported models: {', '.join(supported_models())}."
         )
     engine = engine_for(model_key)
-    if engine.stages is None:
-        raise KeyError(
-            f"Parameter recovery is not supported for {model_key!r}: its engine "
-            f"({engine.name}) exposes no stage factory, so the harness cannot "
-            "substitute the simulated-frame loader for stage 0."
-        )
     return RecoveryTarget(
         model_key=model_key,
         spec=_TARGETS[model_key],

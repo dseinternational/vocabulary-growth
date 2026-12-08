@@ -39,6 +39,7 @@ silently wrong summaries rather than an error:
 * its implementation signature must match, unless a reviewed code-only change
   is accepted with ``--allow-implementation-change REASON``. Missing evidence
   or changed numerical packages cannot be excused by this option;
+* the retained trace must have been saved in full;
 * the trace's free variables and their dimensions must match the rebuilt model's.
 """
 
@@ -47,8 +48,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
+import tempfile
+from contextlib import ExitStack, contextmanager
 from multiprocessing import freeze_support
+from pathlib import Path
 
 import dse_research_utils.environment.setup as setup
 import dse_research_utils.statistics.models.sampling as sampling
@@ -58,8 +63,11 @@ from vocab_growth import environment as env
 from vocab_growth.analysis_frames import expected_analysis_frame_hash
 from vocab_growth.fit_artifacts import (
     FIT_MANIFEST_FILENAME,
+    FitValidationError,
+    require_full_trace,
     source_data_hash,
 )
+from vocab_growth.models.catalogue import engine_for
 from vocab_growth.models.common import run_fit_pipeline
 from vocab_growth.models.definitions import MODEL_REGISTRY
 from vocab_growth.models.fit_identity import definition_differences
@@ -75,30 +83,8 @@ TRACE_FILENAME = "trace.nc"
 
 
 def _stages_for(model_key: str, definition):
-    """The engine stage list for this model, resolved as the recovery harness does."""
-    from vocab_growth.recovery.spec import recovery_target
-
-    try:
-        return recovery_target(model_key).resolve_stages(definition)
-    except KeyError:
-        # Not every model is recovery-registered; fall back to the engine's own
-        # stage factory by importing the module the definition names.
-        import importlib
-
-        for module, factory in (
-            ("common_univariate_re", "univariate_re_stages"),
-            ("common_bivariate_re", "bivariate_re_stages"),
-            ("common_joint_modality", "joint_stages"),
-        ):
-            mod = importlib.import_module(f"vocab_growth.models.{module}")
-            fn = getattr(mod, factory, None)
-            if fn is None:
-                continue
-            try:
-                return fn(definition)
-            except Exception:  # noqa: BLE001 - wrong engine for this definition
-                continue
-        raise
+    """Build the same stages the registered engine uses for a fresh fit."""
+    return engine_for(model_key).resolve("stages")(definition)
 
 
 def _verify(retained_dir: str, model_key: str, definition, config: str, *, implementation_change_reason: str | None = None) -> dict:
@@ -176,12 +162,53 @@ def _verify(retained_dir: str, model_key: str, definition, config: str, *, imple
     return manifest
 
 
-def _loader_stage(trace_path: str, retained_manifest: dict | None = None, *, implementation_change_reason: str | None = None):
-    """The stage that replaces sampling: load the retained trace and check it fits."""
+@contextmanager
+def _snapshot(retained_dir, model_key, definition, config, *, implementation_change_reason=None):
+    """Keep the verified trace at a stable path until all lazy readers finish."""
+    source = Path(retained_dir)
+    source_manifest = source / FIT_MANIFEST_FILENAME
+    source_trace = source / TRACE_FILENAME
+    root = Path(env.output_root())
+    root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".resume-", dir=root) as temporary:
+        snapshot = Path(temporary)
+        pinned = snapshot / TRACE_FILENAME
+        with source_trace.open("rb") as handle:
+            original = os.fstat(handle.fileno())
+            raw_manifest = source_manifest.read_bytes()
+            (snapshot / FIT_MANIFEST_FILENAME).write_bytes(raw_manifest)
+            manifest = _verify(
+                temporary, model_key, definition, config,
+                implementation_change_reason=implementation_change_reason,
+            )
+            require_full_trace(temporary, purpose=f"Resuming {source}")
+            try:
+                os.link(source_trace, pinned)
+            except OSError:
+                # The source can be read-only or on a different volume.
+                with pinned.open("xb") as destination:
+                    shutil.copyfileobj(handle, destination)
+            else:
+                if not os.path.samestat(original, pinned.stat()):
+                    raise ValueError("The retained trace changed while preparing to resume.")
+            current = source_trace.stat()
+            if (
+                source_manifest.read_bytes() != raw_manifest
+                or not os.path.samestat(original, current)
+                or original.st_size != current.st_size
+                or original.st_mtime_ns != current.st_mtime_ns
+            ):
+                raise ValueError("The retained fit changed while preparing to resume.")
+
+        with xr.open_datatree(pinned) as trace:
+            yield manifest, trace
+
+
+def _loader_stage(trace, retained_dir, retained_manifest, *, implementation_change_reason=None):
+    """Replace posterior sampling with the verified trace and check the rebuilt model."""
 
     def load_retained_trace(context) -> None:
-        console.print(f"[dim]Loading retained trace: {trace_path}[/dim]")
-        trace = xr.open_datatree(trace_path)
+        console.print(f"[dim]Using retained trace from {retained_dir}[/dim]")
         posterior = trace["posterior"].to_dataset()
 
         # The trace and the freshly-built model must agree on every sampled
@@ -203,27 +230,31 @@ def _loader_stage(trace_path: str, retained_manifest: dict | None = None, *, imp
                         f"retained trace and {len(size)} in the rebuilt model."
                     )
         context.set_trace(trace)
-        if retained_manifest is not None:
-            context.sampling = sampling.SamplingConfiguration(
-                **retained_manifest["sampling"]["parameters"]
-            )
-            # The pipeline wrote a fresh manifest before loading this trace.
-            # Keep current code/runtime for the regenerated artefacts, and retain
-            # the original trace's settings and full sampling provenance.
-            from vocab_growth.fit_artifacts import read_json, write_json_atomic
+        context.sampling = sampling.SamplingConfiguration(
+            **retained_manifest["sampling"]["parameters"]
+        )
+        # The pipeline wrote a fresh manifest before loading this trace.
+        # Keep current code/runtime for the regenerated artefacts, and retain
+        # the original trace's settings and full sampling provenance.
+        from vocab_growth.fit_artifacts import read_json, write_json_atomic
 
-            path = os.path.join(context.reporting.output_dir, FIT_MANIFEST_FILENAME)
-            current = read_json(path)
-            current["sampling"] = retained_manifest["sampling"]
-            current.setdefault("artefacts", {})["retained_sampling_manifest"] = retained_manifest
-            if implementation_change_reason:
-                recorded = retained_manifest.get("model", {}).get("implementation")
-                current["artefacts"]["implementation_change_review"] = {
-                    "reason": implementation_change_reason.strip(), "retained": recorded,
-                    "current": current.get("model", {}).get("implementation"),
-                    "difference": describe_difference(recorded, implementation_signature()),
-                }
-            write_json_atomic(path, current)
+        path = os.path.join(context.reporting.output_dir, FIT_MANIFEST_FILENAME)
+        current = read_json(path)
+        current["sampling"] = retained_manifest["sampling"]
+        current.setdefault("artefacts", {})["retained_sampling_manifest"] = retained_manifest
+        current["artefacts"]["resumed_from"] = {
+            "retained_dir": os.path.abspath(retained_dir),
+            "retained_fit_created_at_utc": retained_manifest.get("created_at_utc"),
+            "note": "Posterior samples were loaded from the retained trace.",
+        }
+        if implementation_change_reason:
+            recorded = retained_manifest.get("model", {}).get("implementation")
+            current["artefacts"]["implementation_change_review"] = {
+                "reason": implementation_change_reason.strip(), "retained": recorded,
+                "current": current.get("model", {}).get("implementation"),
+                "difference": describe_difference(recorded, implementation_signature()),
+            }
+        write_json_atomic(path, current)
 
     return load_retained_trace
 
@@ -245,67 +276,38 @@ def main() -> int:
         console.print(f"[bold red]Unknown model {args.model!r}.[/bold red]")
         return 1
     definition = MODEL_REGISTRY[args.model]
-    trace_path = os.path.join(args.retained_dir, TRACE_FILENAME)
-    if not os.path.isfile(trace_path):
-        console.print(f"[bold red]No trace at {trace_path}.[/bold red]")
-        return 1
-
-    try:
-        manifest = _verify(args.retained_dir, args.model, definition, args.config,
-                           implementation_change_reason=args.allow_implementation_change)
-    except (OSError, ValueError) as exc:
-        console.print(f"[bold red]{exc}[/bold red]")
-        return 1
-
-    key_value_table(
-        "Resume from retained trace",
-        [
-            ("Model", f"{definition.model_id} ({args.model})"),
-            ("Retained fit", args.retained_dir),
-            ("Fitted at", manifest.get("created_at_utc", "unknown")),
-            ("Sampling config", args.config),
-            ("Trace size", f"{os.path.getsize(trace_path) / 1024**3:.1f} GiB"),
-            ("Output root", env.output_root()),
-        ],
-    )
-
     stages = _stages_for(args.model, definition)
     names = [name for name, _ in stages]
     if SAMPLING_STAGE_NAME not in names:
-        console.print(
-            f"[bold red]No {SAMPLING_STAGE_NAME!r} stage to replace; found "
-            f"{names}.[/bold red]"
-        )
+        console.print(f"[bold red]No {SAMPLING_STAGE_NAME!r} stage to replace; found {names}.[/bold red]")
         return 1
-    index = names.index(SAMPLING_STAGE_NAME)
-    stages[index] = (
-        f"{SAMPLING_STAGE_NAME} (loaded from retained trace)",
-        _loader_stage(trace_path, manifest, implementation_change_reason=args.allow_implementation_change),
-    )
-    # Prior predictive checks re-draw from the prior and cost real time without
-    # informing anything the posterior artefacts need; the retained fit already
-    # has them.
-    stages = [s for s in stages if s[0] != "Prior predictive checks"]
 
-    context = run_fit_pipeline(args.config, definition, stages=stages)
+    reason = args.allow_implementation_change
+    with ExitStack() as stack:
+        try:
+            manifest, trace = stack.enter_context(_snapshot(
+                args.retained_dir, args.model, definition, args.config,
+                implementation_change_reason=reason,
+            ))
+        except (OSError, ValueError, FitValidationError) as exc:
+            console.print(f"[bold red]{exc}[/bold red]")
+            return 1
+        key_value_table(
+            "Resume from retained trace",
+            [
+                ("Model", f"{definition.model_id} ({args.model})"),
+                ("Retained fit", args.retained_dir),
+                ("Fitted at", manifest.get("created_at_utc", "unknown")),
+                ("Sampling config", args.config),
+                ("Output root", env.output_root()),
+            ],
+        )
+        stages[names.index(SAMPLING_STAGE_NAME)] = (
+            f"{SAMPLING_STAGE_NAME} (loaded from retained trace)",
+            _loader_stage(trace, args.retained_dir, manifest, implementation_change_reason=reason),
+        )
+        run_fit_pipeline(args.config, definition, stages=stages)
 
-    # Record the provenance so a reader can tell that this fit's trace predates
-    # its summaries. Written after promotion, into the promoted directory.
-    manifest_path = os.path.join(context.reporting.output_dir, FIT_MANIFEST_FILENAME)
-    if os.path.isfile(manifest_path):
-        with open(manifest_path, encoding="utf-8") as handle:
-            promoted = json.load(handle)
-        promoted.setdefault("artefacts", {})["resumed_from"] = {
-            "retained_dir": os.path.abspath(args.retained_dir),
-            "retained_fit_created_at_utc": manifest.get("created_at_utc"),
-            "note": (
-                "Posterior samples were taken from the retained trace; every "
-                "downstream artefact was regenerated by the standard pipeline."
-            ),
-        }
-        from vocab_growth.fit_artifacts import write_json_atomic
-
-        write_json_atomic(manifest_path, promoted)
     return 0
 
 

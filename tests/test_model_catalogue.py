@@ -101,8 +101,7 @@ def test_the_optional_hooks_are_all_or_nothing(engine_name):
         assert engine.plots_call in {"definition", "context", "outcome_label"}
         assert engine.supports_replot
         assert callable(engine.resolve("plots"))
-    if engine.stages is not None:
-        assert callable(engine.resolve("stages"))
+    assert callable(engine.resolve("stages"))
 
 
 @pytest.mark.parametrize("engine_name", _ENGINE_NAMES)
@@ -269,16 +268,6 @@ def test_the_recovery_harness_uses_the_catalogued_engine():
         assert engine.stages is not None, f"{model_key}'s engine has no stage factory"
         assert target.stages_factory == f"{engine.module}:{engine.stages}"
         assert target.spec.engine == engine.module.rpartition(".")[2]
-
-
-def test_recovery_refuses_a_model_whose_engine_has_no_stage_factory():
-    """Reject engines whose inline stages cannot accept a simulated-frame loader."""
-    from vocab_growth.recovery.spec import supported_models
-
-    for model_key in supported_models():
-        assert engine_for(model_key).stages is not None
-    inline = [name for name, engine in ENGINES.items() if engine.stages is None]
-    assert set(inline) == {"univariate", "bivariate", "trivariate"}
 
 
 @pytest.mark.parametrize("model_key", _MODEL_KEYS)

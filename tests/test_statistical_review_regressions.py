@@ -346,6 +346,101 @@ def test_matching_render_can_be_assembled_without_upload(tmp_path, monkeypatch):
     publisher.main()
     assert (destination / "index.html").read_bytes() == (book / "index.html").read_bytes()
     assert (destination / "summary.csv").read_bytes() == (book / "summary.csv").read_bytes()
+    # A second run replaces the owned bundle without treating its marker as an asset.
+    publisher.main()
+    assert (destination / publisher.BUNDLE_MARKER).is_file()
+
+
+def test_comparison_publisher_preserves_unrelated_report_and_recognises_legacy_book(tmp_path, monkeypatch):
+    publisher = script("publish_comparison.py")
+    book = tmp_path / "book"
+    book.mkdir()
+    page = book / "index.html"
+    page.write_text("<html>new book</html>")
+    monkeypatch.setattr(publisher, "BOOK_DIR", str(book))
+    monkeypatch.setattr(publisher, "BOOK_HTML", str(page))
+    destination = tmp_path / "legacy"
+    destination.mkdir()
+    previous = destination / "index.html"
+    previous.write_text("<title>Lab report</title>")
+    with pytest.raises(SystemExit, match="not a recognised comparison bundle"):
+        publisher.collect(str(destination))
+    assert previous.read_text() == "<title>Lab report</title>"
+
+    previous.write_text(publisher.LEGACY_TITLE + '<img src="previous.png">')
+    (destination / "previous.png").write_bytes(b"old figure")
+    publisher.collect(str(destination))
+    assert previous.read_text() == page.read_text()
+    assert not (destination / "previous.png").exists()
+    (destination / "notes.txt").write_text("local file")
+    with pytest.raises(SystemExit, match="outside its comparison bundle"):
+        publisher.collect(str(destination))
+    assert (destination / "notes.txt").read_text() == "local file"
+
+
+def test_comparison_upload_keeps_both_locks_and_excludes_ownership_marker(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from dse_research_utils.storage import azure
+    from filelock import FileLock, Timeout
+
+    publisher = script("publish_comparison.py")
+    book = tmp_path / "book"
+    book.mkdir()
+    for name in ("index.qmd", "index.html"):
+        (book / name).write_text("<html>new book</html>")
+    for name, value in {"BOOK_DIR": book, "BOOK_SOURCE": book / "index.qmd", "BOOK_HTML": book / "index.html"}.items():
+        monkeypatch.setattr(publisher, name, str(value))
+    destination = tmp_path / "bundle"
+    monkeypatch.setattr(sys, "argv", ["publish_comparison.py", "--no-render", "--work-dir", str(destination)])
+    monkeypatch.setattr(publisher, "validate_inputs", lambda *args, **kwargs: {})
+    publisher.write_json_atomic(str(book / "_publication_receipt.json"), publisher.render_receipt({}))
+    uploaded = []
+
+    def upload(folder, label, *, project, run_id, skip):
+        for path in (book / "_publication.lock", tmp_path / ".bundle.lock"):
+            with pytest.raises(Timeout), FileLock(path, timeout=0):
+                pytest.fail("A concurrent publisher acquired an active publication lock.")
+        uploaded.extend(p.name for p in folder.iterdir() if not skip(p.name))
+        return SimpleNamespace(report_url="https://example.com/index.html")
+
+    monkeypatch.setattr(azure, "upload_directory_to_blob_storage", upload)
+    monkeypatch.setattr(publisher, "verify", lambda *_: [])
+    publisher.main()
+    assert uploaded == ["index.html"]
+
+
+def test_stage_uses_the_digests_checked_by_publication(tmp_path, monkeypatch):
+    import json
+
+    publisher = script("publish_comparison.py")
+    source = tmp_path / "comparisons"
+    source.mkdir()
+    book = tmp_path / "book"
+    book.mkdir()
+    monkeypatch.setattr(publisher, "BOOK_DIR", str(book))
+    value = source / "values.csv"
+    value.write_text("original")
+    expected = publisher._file_sha256(value)
+    manifest = {"scripts": {"script": {"outputs": [value.name], "output_hashes": {value.name: expected}}}}
+    (source / publisher.COMPARISON_MANIFEST_FILENAME).write_text(json.dumps(manifest))
+
+    def validate(*args, **kwargs):
+        value.write_text("regenerated after the check")
+        (source / "index.qmd").write_text("unclaimed file")
+        return [], []
+
+    monkeypatch.setattr(publisher, "validate_comparison_manifest", validate)
+    monkeypatch.setattr(publisher, "source_data_hash", lambda _: "data")
+    inputs = publisher.validate_inputs(str(source))
+    assert inputs[value.name] == expected
+    publisher.stage_inputs(str(source), inputs)
+    assert not (book / "index.qmd").exists()
+    with pytest.raises(SystemExit, match="differs from validated output"):
+        publisher.check_staged_inputs(inputs)
+    value.write_text("original")
+    publisher.stage_inputs(str(source), inputs)
+    publisher.check_staged_inputs(inputs)
 
 
 def test_sex_group_replication_draws_comprehension_then_speech(monkeypatch):
@@ -405,3 +500,22 @@ def test_sex_group_replication_draws_comprehension_then_speech(monkeypatch):
     np.testing.assert_array_equal(calls[1][0][:, 2], [810, 810])
     np.testing.assert_array_equal(replicated["spoken"][:, 2], [202, 202])
     assert result.prediction_target.str.contains("joint counts").all()
+
+
+def test_matched_regression_uses_the_pair_as_the_unit_of_uncertainty():
+    analysis = script("compare_matched_designs.py")
+    source = pd.read_csv(Path(__file__).parents[1] / analysis.DEFAULT_SOURCE)
+    first = analysis.regression_table(source).iloc[0]
+    # For a group-only fit, each group's estimated log odds is the log of its
+    # total successes divided by total failures. Differentiate both logs and
+    # subtract their contributions within each matched pair.
+    ds, td = analysis.matched_pairs(source)
+    def log_odds_influence(group):
+        successes = group.spoken
+        failures = group.understood - successes
+        return successes / successes.sum() - failures / failures.sum()
+    paired = log_odds_influence(ds) - log_odds_influence(td)
+    n_pairs = len(paired)
+    finite_sample = (n_pairs / (n_pairs - 1)) * ((len(source) - 1) / (len(source) - 2))
+    assert first.n_pairs == n_pairs
+    assert first.se_cluster_pair == pytest.approx(np.sqrt(finite_sample * (paired**2).sum()), abs=5e-5)

@@ -77,6 +77,7 @@ from vocab_growth.fit_artifacts import (
     create_staging_root,
     diagnostics_assessable,
     diagnostics_scan_completed,
+    fit_write_lock,
     git_metadata,
     is_reporting_quality_config,
     model_of_record_replacement_refusal,
@@ -1204,21 +1205,12 @@ def emit_loo_summary(
 
 
 def loo_dropping_degenerate(idata, var_name=None, *, reff=None):
-    """Compute PSIS-LOO, excluding observations with a constant pointwise
-    log-likelihood.
+    """Compute PSIS-LOO, excluding zero-trial nested outcomes.
 
-    The nested joint likelihood models a paired outcome (spoken/signed)
-    conditionally on the observed *understood* count as its denominator, so a
-    row with ``understood == 0`` gives that outcome a structurally constant
-    (``n = 0``) log-likelihood across every draw. PSIS requires the pointwise
-    log-likelihood to vary across draws — arviz-stats raises
-    ``"All tail values are the same"`` on such degenerate points. Those
-    observations carry no information about the paired outcome, so they are
-    dropped from that outcome's LOO. Because the drop is deterministic (it keys
-    off ``n = 0`` alone), every joint model excludes the *same* observations,
-    keeping the per-outcome elpd comparable across models (``loo_compare``).
-
-    Returns ``(loo, n_dropped)``.
+    A speech or sign count conditional on zero understood words has probability
+    one for every draw. The stored trial counts identify these terms. On older
+    traces without trials, only a nested term that is exactly zero on the log
+    scale for every draw can be excluded. Return the score and number excluded.
     """
     ll = idata.log_likelihood
     name = var_name if var_name is not None else list(ll.data_vars)[0]
@@ -1228,11 +1220,24 @@ def loo_dropping_degenerate(idata, var_name=None, *, reff=None):
     n_dropped = 0
     loo_source = idata
     if len(obs_dims) == 1:
-        # A structurally constant (n = 0) log-likelihood is numerically ~0 with
-        # only floating-point noise, so its across-draw variance is ~1e-33, not
-        # exactly zero. Genuinely informative observations vary by orders of
-        # magnitude more (variance >> 1e-6), so 1e-12 cleanly separates the two.
-        keep = (da.var(dim=sample_dims) > 1e-12).values
+        if not np.isfinite(da).all().item():
+            raise ValueError(f"{name}: a non-finite log likelihood prevents PSIS-LOO scoring.")
+        trials_name = {"y_s_obs": "s_likelihood_n", "y_sign_obs": "sign_likelihood_n"}.get(name)
+        constant_data = getattr(idata, "constant_data", None)
+        if trials_name and constant_data is not None and trials_name in constant_data:
+            trials = constant_data[trials_name]
+            if trials.dims != tuple(obs_dims) or trials.size != da.sizes[obs_dims[0]]:
+                raise ValueError(f"{name}: the stored trial counts do not align with likelihood rows.")
+            omit = np.asarray(trials.values == 0)
+            if omit.any() and not np.allclose(da.isel({obs_dims[0]: omit}), 0., atol=1e-10, rtol=0):
+                raise ValueError(f"{name}: a zero-trial row has nonzero log likelihood.")
+        elif trials_name:
+            omit = (da == 0).all(dim=sample_dims).values
+        else:
+            omit = np.zeros(da.sizes[obs_dims[0]], dtype=bool)
+        keep = ~omit
+        if not keep.any():
+            raise ValueError(f"{name}: no informative observations remain for PSIS-LOO.")
         n_dropped = int(keep.size) - int(keep.sum())
         if n_dropped:
             # ``idata`` is an xarray ``DataTree`` (arviz >= 1.2); ``copy`` is
@@ -2447,19 +2452,20 @@ def run_fit_pipeline(
             config_name=definition.config_name,
             sampling_config_name=config,
         )
-        refusal = model_of_record_replacement_refusal(
-            canonical_reporting.output_dir,
-            sampling_config_name=config,
-            current_implementation=current_implementation,
-        )
-        if refusal is not None:
-            # Raised inside the try, so the completed fit is retained under
-            # failed/ rather than discarded with the staging root.
-            raise RuntimeError(refusal)
-        promote_staged_fit(
-            context.reporting.output_dir,
-            canonical_reporting.output_dir,
-        )
+        with fit_write_lock(canonical_reporting.output_dir):
+            refusal = model_of_record_replacement_refusal(
+                canonical_reporting.output_dir,
+                sampling_config_name=config,
+                current_implementation=current_implementation,
+            )
+            if refusal is not None:
+                # Raised inside the try, so the completed fit is retained under
+                # failed/ rather than discarded with the staging root.
+                raise RuntimeError(refusal)
+            promote_staged_fit(
+                context.reporting.output_dir,
+                canonical_reporting.output_dir,
+            )
         context.reporting.output_root_dir = output_root
     except BaseException as exc:
         if os.path.isdir(context.reporting.output_dir):
@@ -2488,6 +2494,48 @@ def run_fit_pipeline(
     return context
 
 
+def univariate_stages(
+    definition: UnivariateModelDefinition,
+) -> list[tuple[str, Callable[[ModelFitContext], None]]]:
+    """Stages used to fit this model or resume it from a retained trace."""
+    y_col = definition.outcome.value
+    outcome_label = definition.outcome_label
+
+    return [
+        ("Prepare data", lambda ctx: prepare_univariate_data(ctx, definition)),
+        (
+            "Priors and hyperparameters",
+            lambda ctx: configure_univariate_priors(ctx, definition),
+        ),
+        (
+            "Model definition and initialisation",
+            lambda ctx: build_model(ctx, definition),
+        ),
+        (
+            "Prior predictive checks",
+            lambda ctx: prior_predictive_checks(
+                ctx, outcome_col=y_col, outcome_label=outcome_label
+            ),
+        ),
+        ("Posterior sampling", sample),
+        ("Diagnostics", diagnostics),
+        (
+            "Posterior predictions",
+            lambda ctx: sample_posterior_predictive(ctx, definition),
+        ),
+        ("Posterior summary", posterior_summary),
+        (
+            "Plots",
+            lambda ctx: run_standard_plots(
+                ctx,
+                outcome_label=outcome_label,
+                quantity=reporting_ages.quantity_for_outcome(definition.outcome),
+            ),
+        ),
+        ("Report", report),
+    ]
+
+
 def fit_single_outcome_model(
     config: str,
     definition: UnivariateModelDefinition,
@@ -2495,43 +2543,4 @@ def fit_single_outcome_model(
     """
     Shared fit pipeline for single-outcome models (VG01-VG04).
     """
-    y_col = definition.outcome.value
-    outcome_label = definition.outcome_label
-
-    return run_fit_pipeline(
-        config,
-        definition,
-        stages=[
-            ("Prepare data", lambda ctx: prepare_univariate_data(ctx, definition)),
-            (
-                "Priors and hyperparameters",
-                lambda ctx: configure_univariate_priors(ctx, definition),
-            ),
-            (
-                "Model definition and initialisation",
-                lambda ctx: build_model(ctx, definition),
-            ),
-            (
-                "Prior predictive checks",
-                lambda ctx: prior_predictive_checks(
-                    ctx, outcome_col=y_col, outcome_label=outcome_label
-                ),
-            ),
-            ("Posterior sampling", sample),
-            ("Diagnostics", diagnostics),
-            (
-                "Posterior predictions",
-                lambda ctx: sample_posterior_predictive(ctx, definition),
-            ),
-            ("Posterior summary", posterior_summary),
-            (
-                "Plots",
-                lambda ctx: run_standard_plots(
-                    ctx,
-                    outcome_label=outcome_label,
-                    quantity=reporting_ages.quantity_for_outcome(definition.outcome),
-                ),
-            ),
-            ("Report", report),
-        ],
-    )
+    return run_fit_pipeline(config, definition, stages=univariate_stages(definition))

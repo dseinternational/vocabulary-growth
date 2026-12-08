@@ -51,6 +51,18 @@ class LikelihoodFactor:
     stored."""
 
 
+BIVARIATE_FACTORS = (
+    LikelihoodFactor("y_u_obs", "obs_u_mask"),
+    LikelihoodFactor("y_s_obs", "obs_s_mask"),
+)
+TRIVARIATE_FACTORS = (*BIVARIATE_FACTORS, LikelihoodFactor("y_sign_obs", "obs_sign_mask"))
+JOINT_FACTORS = (
+    *TRIVARIATE_FACTORS,
+    LikelihoodFactor("cells_obs", "obs_cells_mask"),
+    LikelihoodFactor("nz_prod_cells_obs", "obs_prod_mask"),
+)
+
+
 def _factor_dim(array: xr.DataArray) -> str:
     """The row dimension of a pointwise log-likelihood.
 

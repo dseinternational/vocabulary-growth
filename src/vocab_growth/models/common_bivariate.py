@@ -15,6 +15,7 @@ See vocab_growth.models for the suffix convention.
 
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import dse_research_utils.math.constants as math_constants
@@ -32,13 +33,14 @@ import xarray as xr
 from dse_research_utils.statistics.models.likelihood import beta_binomial_from_p
 from preliz.distributions.distributions import Continuous
 from pytensor.tensor.variable import TensorVariable
+from scipy.special import expit
 
 import vocab_growth.data_utils as vocab_data_utils
 import vocab_growth.intervals as intervals
 import vocab_growth.plotting as plotting
 import vocab_growth.posterior_analysis as posterior_analysis
 import vocab_growth.reporting_ages as reporting_ages
-from vocab_growth.administration_loo import LikelihoodFactor
+from vocab_growth.administration_loo import BIVARIATE_FACTORS
 from vocab_growth.fit_artifacts import save_trace
 from vocab_growth.models import prior_child_checks, sex_covariate
 from vocab_growth.models.build_reporting import BuildReport
@@ -89,8 +91,10 @@ from vocab_growth.plotting import (
     plot_production_rate,
 )
 from vocab_growth.posterior_analysis import (
+    administration_weights,
     extract_posterior,
     extract_posterior_predictive,
+    weighted_population_curves,
 )
 from vocab_growth.reporting import (
     console,
@@ -1120,10 +1124,7 @@ def diagnostics(context: BivariateContext, definition: BivariateModelDefinition)
             # below, for the reason its own message gives: the lag predictor
             # embeds earlier observed comprehension, so no pointwise hold-out
             # is clean there.
-            administration_factors=(
-                LikelihoodFactor("y_u_obs", "obs_u_mask"),
-                LikelihoodFactor("y_s_obs", "obs_s_mask"),
-            ),
+            administration_factors=BIVARIATE_FACTORS,
             var_names_fn=_prioritise,
         )
         return
@@ -2523,19 +2524,12 @@ def _run_bivariate_outcome_plots(
     )
 
 
-#: Kernel bandwidth, in months, for the administration weights that turn the
-#: reference child into the administration-weighted child at each age.
-_STUDY_WEIGHT_BANDWIDTH_MONTHS = 3.0
-
-
-def study_marginal_inputs(context):
+def study_marginal_inputs(context, definition=None):
     """Everything the study fans and the weighted curves need, or ``None``.
 
     ``None`` when the fit carries no study effects (VG05) or predates the stored
     ``h_plot`` -- every consumer is then skipped rather than drawn from the wrong
-    curve. Returns ``(X_plot, f_u_plot, h_plot, delta_u, delta_q, frame)`` with
-    the draw axis aligned across the four arrays (``extract_posterior`` stacks
-    chains and draws identically for each).
+    curve. All posterior arrays use the same chain and draw order.
     """
     trace = context.trace
     post = trace.posterior
@@ -2553,69 +2547,28 @@ def study_marginal_inputs(context):
         posterior_analysis.extract_posterior(trace, "delta_u", "study_id"),
         posterior_analysis.extract_posterior(trace, "delta_q", "study_id"),
         frame,
+        posterior_analysis.study_age_slopes(trace, definition, X_plot),
     )
 
 
-def administration_weights(frame, X_plot, *, bandwidth=_STUDY_WEIGHT_BANDWIDTH_MONTHS):
-    """Study shares near each plot age, returned as (n_plot, K).
-
-    A Gaussian kernel weights observed administrations by distance in age.
-    The weights mix study-specific reference curves with child effects set to zero.
-    They do not integrate over child effects or predict an observed sample median.
-    """
-    codes = frame["study_code"].to_numpy(dtype=int)
-    ages = frame["age"].to_numpy(dtype=float)
-    K = int(codes.max()) + 1
-    kernel = np.exp(-0.5 * ((X_plot[:, None] - ages[None, :]) / bandwidth) ** 2)  # (n_plot, n_rows)
-    weights = np.zeros((X_plot.size, K))
-    for k in range(K):
-        weights[:, k] = kernel[:, codes == k].sum(axis=1)
-    total = weights.sum(axis=1, keepdims=True)
-    return weights / np.where(total > 0, total, 1.0)
-
-
-def _sigmoid(x):
-    return 1.0 / (1.0 + np.exp(-x))
-
-
-def weighted_population_curves(f_u_plot, h_plot, delta_u, delta_q, weights):
-    """Administration-weighted ``(p_u, p_s)`` draws over the plot grid, ``(n_plot, S)`` each.
-
-    ``p_w(a) = sum_k w_k(a) sigmoid(f(a) + delta_k)``, summed study by study so
-    the ``(n_plot, S)`` working array is never multiplied by ``K``.
-    """
-    n_plot, n_samples = f_u_plot.shape
-    p_u = np.zeros((n_plot, n_samples))
-    p_s = np.zeros((n_plot, n_samples))
-    for k in range(weights.shape[1]):
-        w = weights[:, k][:, None]
-        if not np.any(w):
-            continue
-        pu_k = _sigmoid(f_u_plot + delta_u[k][None, :])
-        p_u += w * pu_k
-        p_s += w * pu_k * _sigmoid(h_plot + delta_q[k][None, :])
-    return p_u, p_s
-
-
-def write_weighted_monthly_summaries(context, n_trials, *, max_age_months_understood=None,
+def write_weighted_monthly_summaries(context, n_trials, *, definition=None, max_age_months_understood=None,
                                      max_age_months_spoken=None):
-    """``posterior_summary_monthly_weighted_{u,s}.csv``: the weighted child, monthly.
-
-    The companion of the reference-child monthly tables, on the same grid and
-    under the same reporting caps, so any milestone read off one can be read off
-    the other and the difference reported as the study-coverage sensitivity.
-    """
-    inputs = study_marginal_inputs(context)
+    """Monthly study-weighted reference curves with observed counts per outcome."""
+    inputs = study_marginal_inputs(context, definition)
     if inputs is None:
         return None
-    X_plot, f_u, h, d_u, d_q, frame = inputs
+    X_plot, f_u, h, d_u, d_q, frame, slopes = inputs
     weights = administration_weights(frame, X_plot)
-    p_u, p_s = weighted_population_curves(f_u, h, d_u, d_q, weights)
+    p_u, p_s = weighted_population_curves(f_u, h, d_u, d_q, weights, slopes=slopes)
     out = {}
-    for suffix, p, cap in (("u", p_u, max_age_months_understood), ("s", p_s, max_age_months_spoken)):
+    for suffix, column, p, cap in (
+        ("u", "understood", p_u, max_age_months_understood),
+        ("s", "spoken", p_s, max_age_months_spoken),
+    ):
         table = posterior_analysis.monthly_summary_table(
-            X_plot, p, None, n_trials, X_obs=context.analysis_df["age"],
+            X_plot, p, None, n_trials, X_obs=frame.loc[frame[column].notna(), "age"],
             ci_prob=context.reporting.ci_prob,
+            interval_kind=context.reporting.interval_kind,
         )
         table = posterior_analysis.trim_reported_ages(table, cap)
         stem = f"posterior_summary_monthly_weighted_{suffix}"
@@ -2625,7 +2578,7 @@ def write_weighted_monthly_summaries(context, n_trials, *, max_age_months_unders
     return out
 
 
-def plot_study_fans(context, n_trials, *, output_dir=None, filename=None,
+def plot_study_fans(context, n_trials, *, definition=None, output_dir=None, filename=None,
                     max_age_months_understood=None, max_age_months_spoken=None):
     """Study-specific reference curves over each study's observed age range.
 
@@ -2633,14 +2586,14 @@ def plot_study_fans(context, n_trials, *, output_dir=None, filename=None,
     mixture. Study and age coverage differ, so this plot helps inspect how the
     model allocates variation between its age trend and study offsets.
     """
-    inputs = study_marginal_inputs(context)
+    inputs = study_marginal_inputs(context, definition)
     if inputs is None:
         return None
-    X_plot, f_u, h, d_u, d_q, frame = inputs
+    X_plot, f_u, h, d_u, d_q, frame, slopes = inputs
     weights = administration_weights(frame, X_plot)
-    p_u_w, p_s_w = weighted_population_curves(f_u, h, d_u, d_q, weights)
-    ref_u = np.median(_sigmoid(f_u), axis=1) * n_trials
-    ref_s = np.median(_sigmoid(f_u) * _sigmoid(h), axis=1) * n_trials
+    p_u_w, p_s_w = weighted_population_curves(f_u, h, d_u, d_q, weights, slopes=slopes)
+    ref_u = np.median(expit(f_u), axis=1) * n_trials
+    ref_s = np.median(expit(f_u) * expit(h), axis=1) * n_trials
     w_u = np.median(p_u_w, axis=1) * n_trials
     w_s = np.median(p_s_w, axis=1) * n_trials
     names = frame.groupby("study_code")["study"].first()
@@ -2663,24 +2616,27 @@ def plot_study_fans(context, n_trials, *, output_dir=None, filename=None,
 
     fig, axes = plt.subplots(1, 2, figsize=plot_styles.FIGSIZE_XL, sharex=True)
     rows = []
-    for panel, (ax, ref, wgt, cap, title) in enumerate((
+    panels = (
         (axes[0], ref_u, w_u, max_age_months_understood, "Words understood"),
         (axes[1], ref_s, w_s, max_age_months_spoken, "Words spoken"),
-    )):
-        keep = np.ones_like(X_plot, dtype=bool) if cap is None else X_plot <= cap
-        for k in names.index:
-            lo, hi = float(spans.loc[k, "min"]), float(spans.loc[k, "max"])
-            inside = keep & (X_plot >= lo) & (X_plot <= hi)
+    )
+    for k in names.index:
+        lo, hi = float(spans.loc[k, "min"]), float(spans.loc[k, "max"])
+        in_study = (X_plot >= lo) & (X_plot <= hi)
+        curves = posterior_analysis.study_curves(f_u, h, d_u, d_q, int(k), slopes)
+        for panel, curve in enumerate(curves):
+            ax, _, _, cap, _ = panels[panel]
+            inside = in_study if cap is None else in_study & (X_plot <= cap)
             if inside.sum() < 2:
                 continue
-            pu_k = _sigmoid(f_u + d_u[int(k)][None, :])
-            curve = pu_k if panel == 0 else pu_k * _sigmoid(h + d_q[int(k)][None, :])
-            median = np.median(curve, axis=1) * n_trials
-            ax.plot(X_plot[inside], median[inside], lw=1.2, alpha=0.9,
+            median = np.median(curve[inside], axis=1) * n_trials
+            ax.plot(X_plot[inside], median, lw=1.2, alpha=0.9,
                     label=str(names.loc[k]), **style_of[k])
             if panel == 0:
-                for a, m_u in zip(X_plot[inside], median[inside], strict=True):
+                for a, m_u in zip(X_plot[inside], median, strict=True):
                     rows.append({"study": str(names.loc[k]), "age_months": float(a), "understood_median": float(m_u)})
+    for ax, ref, wgt, cap, title in panels:
+        keep = np.ones_like(X_plot, dtype=bool) if cap is None else X_plot <= cap
         ax.plot(X_plot[keep], ref[keep], lw=3, color=plot_styles.TEXT_COLOUR, label="Reference child (average study)", zorder=4)
         ax.plot(X_plot[keep], wgt[keep], lw=2, ls="--", color=plot_styles.TEXT_COLOUR,
                 label="Administration-weighted child", zorder=4)
@@ -2759,6 +2715,7 @@ def run_bivariate_joint_plots(
     fig = plot_study_fans(
         context,
         n_trials=context.model_data.n_trials,
+        definition=definition,
         output_dir=context.reporting.output_dir,
         filename="study_fans",
         max_age_months_understood=reporting_ages.max_age_for(
@@ -2774,6 +2731,7 @@ def run_bivariate_joint_plots(
     write_weighted_monthly_summaries(
         context,
         context.model_data.n_trials,
+        definition=definition,
         max_age_months_understood=reporting_ages.max_age_for(
             context.model_config, reporting_ages.ReportedQuantity.UNDERSTOOD
         ),
@@ -2920,6 +2878,39 @@ def run_bivariate_joint_plots(
 # ============================================================
 
 
+def bivariate_stages(
+    definition: BivariateModelDefinition,
+) -> list[tuple[str, Callable[[BivariateContext], None]]]:
+    """Stages used to fit this model or resume it from a retained trace."""
+    return [
+        ("Prepare data", lambda ctx: prepare_bivariate_data(ctx, definition)),
+        (
+            "Priors and hyperparameters",
+            lambda ctx: configure_bivariate_priors(ctx, definition),
+        ),
+        (
+            "Model definition and initialisation",
+            lambda ctx: build_model(ctx, definition),
+        ),
+        (
+            "Prior predictive checks",
+            lambda ctx: prior_predictive_checks(ctx, definition),
+        ),
+        ("Posterior sampling", sample),
+        ("Diagnostics", lambda ctx: diagnostics(ctx, definition)),
+        (
+            "Posterior predictions",
+            lambda ctx: sample_posterior_predictive(ctx, definition),
+        ),
+        ("Posterior summary", posterior_summary),
+        (
+            "Plots",
+            lambda ctx: run_bivariate_joint_plots(ctx, definition),
+        ),
+        ("Report", report),
+    ]
+
+
 def fit_bivariate_model(
     config: str,
     definition: BivariateModelDefinition,
@@ -2931,34 +2922,4 @@ def fit_bivariate_model(
     :func:`vocab_growth.models.common_bivariate_re.fit_bivariate_re_model`, which
     reuses this module's prior, predictive, summary and plot stages.
     """
-    return run_fit_pipeline(
-        config,
-        definition,
-        stages=[
-            ("Prepare data", lambda ctx: prepare_bivariate_data(ctx, definition)),
-            (
-                "Priors and hyperparameters",
-                lambda ctx: configure_bivariate_priors(ctx, definition),
-            ),
-            (
-                "Model definition and initialisation",
-                lambda ctx: build_model(ctx, definition),
-            ),
-            (
-                "Prior predictive checks",
-                lambda ctx: prior_predictive_checks(ctx, definition),
-            ),
-            ("Posterior sampling", sample),
-            ("Diagnostics", lambda ctx: diagnostics(ctx, definition)),
-            (
-                "Posterior predictions",
-                lambda ctx: sample_posterior_predictive(ctx, definition),
-            ),
-            ("Posterior summary", posterior_summary),
-            (
-                "Plots",
-                lambda ctx: run_bivariate_joint_plots(ctx, definition),
-            ),
-            ("Report", report),
-        ],
-    )
+    return run_fit_pipeline(config, definition, stages=bivariate_stages(definition))

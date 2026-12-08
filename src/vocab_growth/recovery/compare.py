@@ -221,7 +221,7 @@ def _score(draws: np.ndarray, truth_value: float, name: str) -> dict[str, Any]:
     draws = np.asarray(draws, dtype=float).ravel()
     draws = draws[np.isfinite(draws)]
     kind = interval_kind_for_target(name)
-    if draws.size == 0:
+    if draws.size == 0 or not np.isfinite(truth_value):
         return {
             "truth": truth_value,
             "posterior_median": float("nan"),
@@ -264,6 +264,26 @@ def _score(draws: np.ndarray, truth_value: float, name: str) -> dict[str, Any]:
     }
 
 
+def _truth_values(truth: xr.DataArray, posterior: xr.DataArray) -> np.ndarray:
+    """Read one truth value per fitted target, in the posterior's coordinate order."""
+    dims = tuple(dim for dim in posterior.dims if dim not in {"chain", "draw"})
+    for sample_dim in ("chain", "draw"):
+        if sample_dim in truth.dims:
+            if truth.sizes[sample_dim] != 1:
+                raise ValueError(f"{truth.name}: recovery requires a single simulated truth.")
+            truth = truth.squeeze(sample_dim, drop=True)
+    if set(truth.dims) != set(dims):
+        raise ValueError(f"{truth.name}: truth dimensions {truth.dims} differ from fitted dimensions {dims}.")
+    for dim in dims:
+        if truth.sizes[dim] != posterior.sizes[dim]:
+            raise ValueError(f"{truth.name}: truth and fit differ in size along {dim}.")
+        if dim in truth.indexes and dim in posterior.indexes:
+            if not truth.indexes[dim].is_unique or not posterior.indexes[dim].is_unique:
+                raise ValueError(f"{truth.name}: duplicate {dim} coordinates.")
+            truth = truth.sel({dim: posterior.coords[dim]})
+    return np.asarray(truth.transpose(*dims).values)
+
+
 def recovery_table(
     truth: xr.Dataset,
     posterior: xr.Dataset,
@@ -281,15 +301,14 @@ def recovery_table(
     for name in elementwise:
         dims = _dims_of(posterior, name)
         post = posterior[name]
-        true = truth[name]
+        true_values = _truth_values(truth[name], post)
         if dims == ():
             row = {"quantity": name, "index": "", "dimension": ""}
-            row.update(_score(post.values, float(np.asarray(true.values).ravel()[0]), name))
+            row.update(_score(post.values, float(true_values.item()), name))
             rows.append(row)
             continue
         dim = dims[0]
         size = post.sizes[dim]
-        true_values = np.asarray(true.values).reshape(-1, size)[0]
         # Label query-grid rows with their age only when the supplied ages line up
         # with the grid exactly. A partial match would silently mislabel rows, which
         # matters here because these labels are how a reader locates a recovery
@@ -326,18 +345,19 @@ def aggregate_table(truth: xr.Dataset, posterior: xr.Dataset) -> pd.DataFrame:
         dim = dims[0]
         post = posterior[name]
         stacked = post.stack(sample=("chain", "draw")).transpose(dim, "sample").values
-        true_values = np.asarray(truth[name].values).reshape(-1, post.sizes[dim])[0]
+        true_values = _truth_values(truth[name], post)
         kind = interval_kind_for_target(name)
-        lo = np.empty(stacked.shape[0])
-        hi = np.empty(stacked.shape[0])
-        for i in range(stacked.shape[0]):
-            lo[i], hi[i] = intervals.interval_1d(stacked[i], OUTER_PROB, kind)
-        posterior_mean = stacked.mean(axis=1)
-        covered = (true_values >= lo) & (true_values <= hi)
-        finite = np.isfinite(true_values) & np.isfinite(posterior_mean)
+        valid = np.isfinite(true_values) & np.isfinite(stacked).all(axis=1)
+        assessed = stacked[valid]
+        expected = true_values[valid]
+        posterior_mean = assessed.mean(axis=1)
+        covered = []
+        for row, value in zip(assessed, expected, strict=True):
+            lo, hi = intervals.interval_1d(row, OUTER_PROB, kind)
+            covered.append(lo <= value <= hi)
         correlation = (
-            float(np.corrcoef(true_values[finite], posterior_mean[finite])[0, 1])
-            if finite.sum() > 2 and np.std(true_values[finite]) > 0
+            float(np.corrcoef(expected, posterior_mean)[0, 1])
+            if len(expected) > 2 and np.std(expected) > 0 and np.std(posterior_mean) > 0
             else float("nan")
         )
         rows.append(
@@ -345,13 +365,12 @@ def aggregate_table(truth: xr.Dataset, posterior: xr.Dataset) -> pd.DataFrame:
                 "quantity": name,
                 "dimension": dim,
                 "n_elements": int(stacked.shape[0]),
-                "coverage_ci89": float(covered.mean()),
+                "n_assessed": len(expected),
+                "coverage_ci89": float(np.mean(covered)) if covered else float("nan"),
                 "truth_vs_posterior_mean_correlation": correlation,
-                "mean_abs_error": float(
-                    np.mean(np.abs(posterior_mean[finite] - true_values[finite]))
-                ),
-                "truth_sd": float(np.std(true_values[finite])),
-                "posterior_mean_sd": float(np.std(posterior_mean[finite])),
+                "mean_abs_error": float(np.mean(np.abs(posterior_mean - expected))) if covered else float("nan"),
+                "truth_sd": float(np.std(expected)) if covered else float("nan"),
+                "posterior_mean_sd": float(np.std(posterior_mean)) if covered else float("nan"),
                 "interval_kind": kind,
             }
         )
@@ -387,6 +406,8 @@ def summarise(
     label only describes containment at these selected truths, not general
     identification. Record the sampling tier for pooled-row checks.
     """
+    if table.empty:
+        raise ValueError("No shared scalar, study or query-age targets to score.")
     gate = diagnostics_gate(fit_dir)
     converged, max_rhat, min_ess = gate
     checked = table.dropna(subset=["within_ci89"])
@@ -411,6 +432,8 @@ def summarise(
         verdict = "UNVERIFIED (no recorded diagnostics; not assessed)"
     elif converged is False:
         verdict = "NON-CONVERGED (not assessed)"
+    elif len(checked) < len(table):
+        verdict = f"INCOMPLETE ({len(checked)} of {len(table)} targets scored)"
     elif outside_quantities:
         verdict = "not recovered: " + ", ".join(outside_quantities)
         if not clean_pass:
@@ -504,7 +527,7 @@ def pooled_row(summaries: list[dict[str, Any]]) -> dict[str, Any]:
             ),
         }
 
-    assessed = [s for s in summaries if s.get("converged") is True]
+    assessed = [s for s in summaries if s.get("converged") is True and s["n_targets"] > 0]
     n_targets = sum(s["n_targets"] for s in assessed)
     n_within = sum(s["n_within_ci89"] for s in assessed)
     pooled_caveats = sorted(
@@ -528,9 +551,10 @@ def pooled_row(summaries: list[dict[str, Any]]) -> dict[str, Any]:
         "n_targets": n_targets,
         "n_within_ci89": n_within,
         "coverage_ci89": (n_within / n_targets) if n_targets else float("nan"),
-        "coverage_ci50": float(
-            np.mean([s["coverage_ci50"] for s in assessed])
-        ) if assessed else float("nan"),
+        "coverage_ci50": (
+            sum(s["coverage_ci50"] * s["n_targets"] for s in assessed) / n_targets
+            if n_targets else float("nan")
+        ),
         "max_abs_z": max((s["max_abs_z"] for s in assessed), default=float("nan")),
         "worst_quantity": "",
         "quantities_outside_ci89": ", ".join(
@@ -559,7 +583,7 @@ def compare_replicate(
     When definitions are supplied, derive total spread separately for truth and
     fit only if their query-age grids match exactly. ``query_ages`` overrides the
     fitted grid and, without a separate truth definition, the truth grid too.
-    Mismatched grids omit this derived target rather than compare different ages.
+    For different grids, score ordinary query variables only at shared ages.
     """
     if not os.path.isfile(trace_path):
         raise FileNotFoundError(f"No recovery trace at {trace_path}.")
@@ -602,6 +626,18 @@ def compare_replicate(
         elementwise, aggregate = target_variables(posterior_full, truth)
         wanted = elementwise + aggregate
         posterior = posterior_full[wanted].load().compute() if wanted else posterior_full[[]]
+    if definition is not None and "query_id" in posterior.dims:
+        # Graphs store query positions as 0, 1, ... . Those positions can
+        # refer to different ages in a cross-definition refit.
+        truth = truth.assign_coords(query_id=truth_ages)
+        posterior = posterior.assign_coords(query_id=fit_ages)
+        query_ages = fit_ages[np.isin(fit_ages, truth_ages)]
+        if query_ages.size:
+            truth = truth.sel(query_id=query_ages)
+            posterior = posterior.sel(query_id=query_ages)
+        else:
+            truth = truth.drop_dims("query_id")
+            posterior = posterior.drop_dims("query_id")
     table = recovery_table(truth, posterior, query_ages=query_ages)
     aggregates = aggregate_table(truth, posterior)
     summary = summarise(table, fit_dir, label=label, truth_source=truth_source)

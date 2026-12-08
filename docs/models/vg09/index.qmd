@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (OpenAI Codex/GPT-5, revised with Claude Code/Opus 5 and Claude Code/Fable 5).
@@ -492,7 +492,7 @@ render_dispersion_scope()
 
 ![How the dispersion parameter for words understood changes with age, with uncertainty intervals. **Population-level**.](posterior_kappa_u.png){#fig-kappa-u .lightbox fig-align="left"}
 
-Lower $\kappa$ means **greater** residual variability relative to the mean; higher $\kappa$ means less. The direction is easy to misread, so the headline table above restates it as a variance inflation factor, where a larger number means a wider spread. Because this model carries a child random intercept on understood, this $\kappa$ is what remains once a child's own level is known.
+The comprehension concentration describes variation around the expected count for a child with a given intercept.
 
 ## Posterior predictions -- words spoken
 
@@ -515,7 +515,7 @@ posterior_summary_s = pd.read_csv("posterior_summary_s.csv")
 posterior_summary_s
 ```
 
-This is also the table in which the two estimands most visibly part company. In a model with no child effect on the production ratio the population and subject-marginal medians nearly coincide; here they do not, because $q$ enters through a sigmoid and the between-child scale on it is large. Compare the `Ey_population_median` and `Ey_subject_marginal_median` columns directly: the difference between them is not error, it is what the extra hierarchy is telling you about the median child.
+For each age, `Ey_population_median` gives the posterior median expected count with study and child effects set to zero. The `Ey_subject_marginal_median` column also allows the child effects on comprehension and spoken share to vary. An observed score includes further assessment variation, shown in the predictive count columns.
 
 ### Posterior predictive PMF
 
