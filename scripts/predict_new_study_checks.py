@@ -22,8 +22,9 @@ recovers the fitted per-study offsets with the profile estimator.
 
 ``profile`` estimates the study offset on comprehension within age bands, within
 visits, and separately for children with one and two visits. It reads
-comprehension only, so it also accepts a frame with no spoken count, such as
-``us_03``, whose expressive count is spoken and signed words together. Several bandings
+comprehension only, so it also accepts an external study with no spoken count.
+For profile runs, supply ``--study`` when the frame lacks a study identifier.
+Several bandings
 may be given; the first is the primary one and the rest are there to show how
 much the band-to-band spread depends on where the cuts fall. For each banding
 it reports the spread (largest minus smallest band offset) and a likelihood
@@ -35,7 +36,8 @@ in the whole-frame one. For children with two visits it reports the offset at ea
 the change between them, which is the within-child test of whether the
 departure grows as a child ages.
 
-``null`` simulates studies from the model with the frame's own ages, children
+``null`` can use a training study's visit design because it replaces every observed
+count with a simulated value. It simulates studies from the model with the frame's ages, children
 and visit structure -- one posterior draw as the truth, a study offset drawn at
 the fitted between-study scale, child effects shared across a child's visits,
 counts drawn on the model reference scale without added form censoring -- and
@@ -325,11 +327,12 @@ def run_controls(args, root):
 
 
 def run_profile(args, root):
-    # The profile reads comprehension only, so it can score a study with no
-    # spoken count, such as us_03 since its ingestion (#415 item 2.5).
     model_keys = args.models.split(",")
     n_trials = min(MODEL_REGISTRY[key].n_trials for key in model_keys)
-    frame, counts = pns.load_frame(args.frame, require_spoken=False, n_trials=n_trials)
+    frame, counts = pns.load_frame(
+        args.frame, require_spoken=False, n_trials=n_trials, study=args.study,
+        external_fits={key: pns._model_dir(key, root) for key in model_keys},
+    )
     odir = _out_dir(root, args.label)
     rng = np.random.default_rng(args.seed)
     records, fine, contributing = [], [], {}
@@ -700,6 +703,7 @@ def main() -> None:
 
     p = sub.add_parser("profile")
     p.add_argument("--frame", required=True)
+    p.add_argument("--study", help="source study identifier, required when absent from the CSV")
     p.add_argument("--models", default="vg02,vg09,vg10,vg19,vg20,vg22")
     p.add_argument(
         "--bands",

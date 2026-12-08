@@ -5,10 +5,11 @@
 Usage:
 
     uv run python scripts/predict_new_study.py --frame <csv> --model vg20 \
-        [--label us_03] [--draws 2000] [--out <dir>]
+        [--study <study-id>] [--label <output-name>] [--draws 2000] [--out <dir>]
 
 The published posterior of ``--model`` is used to predict every administration
-in ``--frame``, which must **not** be a study the model was fitted on. Three
+in ``--frame``. The study must be absent from the fit. Supply its identifier
+with ``--study`` if the CSV lacks a ``study`` column. Three
 things are scored, in increasing order of what they test:
 
 1. **Marginal prediction.** Each administration is predicted for an unseen child
@@ -60,6 +61,7 @@ import pandas as pd
 from scipy.special import expit, logsumexp
 from scipy.stats import betabinom
 
+from vocab_growth.analysis_frames import analysis_frame_hash, build_analysis_frame
 from vocab_growth.comparisons_provenance import fit_manifest_fingerprint
 from vocab_growth.data_utils import validate_subject_ids
 from vocab_growth.environment import output_root, set_output_root
@@ -642,8 +644,32 @@ def within_child(
     return pd.concat(out, ignore_index=True), lpd
 
 
+def _external_study_check(study: str, model_key: str, model_dir: str) -> str:
+    """Check membership in this fit, including when an archived fit is requested."""
+    manifest = Path(model_dir) / "fit_manifest.json"
+    if not manifest.is_file():
+        raise ValueError(f"{model_key}: the fit manifest is missing. Training study membership is unknown.")
+    data = json.loads(manifest.read_text(encoding="utf-8")).get("data", {})
+    counts = data.get("source_row_counts")
+    if (isinstance(counts, dict) and counts
+            and all(type(n) is int and n >= 0 for n in counts.values())
+            and sum(counts.values()) == data.get("rows") and data["rows"] > 0):
+        studies = [name for name, n in counts.items() if n > 0]
+        source = "fit_manifest.data.source_row_counts"
+    else:
+        frame, _ = build_analysis_frame(model_key, MODEL_REGISTRY[model_key])
+        if analysis_frame_hash(frame) != data.get("analysis_frame_hash"):
+            raise ValueError(f"{model_key}: cannot verify training studies against this fit's analysis frame.")
+        studies = frame["study"].unique()
+        source = "verified analysis frame"
+    if study.casefold() in {str(name).strip().casefold() for name in studies}:
+        raise ValueError(f"{model_key} was fitted on study {study!r}. Its data cannot score external predictions.")
+    return source
+
+
 def load_frame(
-    path: str, *, require_spoken: bool = True, n_trials: int | None = None
+    path: str, *, require_spoken: bool = True, n_trials: int | None = None,
+    study: str | None = None, external_fits: dict[str, str] | None = None,
 ) -> tuple[pd.DataFrame, dict]:
     """Read complete observations for the requested outcomes on this form.
 
@@ -655,8 +681,27 @@ def load_frame(
     n_trials also bounds every count that can enter the fitted count likelihood.
     """
     frame = pd.read_csv(path)
-    if "study" in frame and frame["study"].nunique(dropna=False) > 1:
-        raise ValueError("Supply one study per file. The prediction draws one shared study effect.")
+    study = study.strip() if study else None
+    supplied_study = study
+    if "study" in frame:
+        labels = frame["study"].astype("string").str.strip().replace("", pd.NA)
+        if labels.str.casefold().nunique(dropna=False) > 1:
+            raise ValueError("Supply one study per file. The prediction draws one shared study effect.")
+        if labels.notna().any():
+            study = str(labels.dropna().iloc[0])
+            if supplied_study and supplied_study.casefold() != study.casefold():
+                raise ValueError(f"--study {supplied_study!r} conflicts with the CSV study {study!r}.")
+    provenance = {}
+    if external_fits:
+        if not study:
+            raise ValueError("Supply --study with the source study identifier when the CSV has no study identifier.")
+        provenance = {
+            "study": study,
+            "study_id_source": "--study" if supplied_study else "CSV study column",
+            "training_studies_checked": {
+                key: _external_study_check(study, key, directory) for key, directory in external_fits.items()
+            },
+        }
     has_spoken = "spoken" in frame and bool(frame["spoken"].notna().any())
     if require_spoken and not has_spoken:
         raise ValueError(
@@ -691,6 +736,7 @@ def load_frame(
     if "timepoint" not in kept:
         kept["timepoint"] = "t1"
     counts = {
+        **provenance,
         "rows_in_file": int(len(frame)),
         "rows_dropped_exceeding_form": int(over_form),
         "rows_dropped_missing_outcome": incomplete,
@@ -732,6 +778,7 @@ def load_posterior(model_key: str, root: str, *, allow_stale: bool = False):
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--frame", required=True, help="CSV of the unseen study")
+    ap.add_argument("--study", help="source study identifier, required when absent from the CSV")
     ap.add_argument("--model", default="vg20", choices=[
         key for key, definition in MODEL_REGISTRY.items() if supports_new_study_prediction(definition)
     ])
@@ -748,7 +795,8 @@ def main() -> None:
     n_trials = definition.n_trials
 
     kept, counts = load_frame(
-        args.frame, require_spoken=definition.model_type is ModelType.BIVARIATE, n_trials=n_trials
+        args.frame, require_spoken=definition.model_type is ModelType.BIVARIATE, n_trials=n_trials,
+        study=args.study, external_fits={args.model: _model_dir(args.model, root)},
     )
     print(
         f"[frame] {args.frame}: {counts['rows_in_file']} rows; dropped "

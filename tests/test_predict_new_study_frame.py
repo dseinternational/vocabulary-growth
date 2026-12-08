@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -166,6 +167,42 @@ def _flat_test_trace():
     return xr.Dataset(curves)
 
 
+def _fit_directory(tmp_path, key="vg20", **data):
+    directory = Path(pns._model_dir(key, str(tmp_path)))
+    directory.mkdir(parents=True)
+    (directory / "fit_manifest.json").write_text(json.dumps({"data": data}), encoding="utf-8")
+    return str(directory)
+
+
+def test_registry_study_cannot_score_external_predictions(tmp_path, require_prepared_data):
+    frame, _ = pns.build_analysis_frame("vg20", pns.MODEL_REGISTRY["vg20"])
+    assert "us_03" in set(frame["study"])
+    mdir = _fit_directory(tmp_path, analysis_frame_hash=pns.analysis_frame_hash(frame))
+    raw = str(REPO / "data" / "vocab_data_us_03.csv")
+    checks = _script("predict_new_study_checks.py")
+    with pytest.raises(ValueError, match="fitted on study 'us_03'"):
+        checks.run_profile(SimpleNamespace(models="vg20", frame=raw, study="us_03"), str(tmp_path))
+    with pytest.raises(ValueError, match="Supply --study"):
+        pns.load_frame(raw, external_fits={"vg20": mdir})
+    (Path(mdir) / "fit_manifest.json").write_text('{"data": {"analysis_frame_hash": "different"}}')
+    with pytest.raises(ValueError, match="cannot verify training studies"):
+        pns.load_frame(raw, study="unseen-study", external_fits={"vg20": mdir})
+
+
+def test_external_identity_uses_the_requested_fit_and_checks_all_models(tmp_path):
+    rows = {**PRODUCED_ONLY, "study": ["Example"] * 4}
+    path = _write(tmp_path, rows)
+    old = _fit_directory(tmp_path, rows=3, source_row_counts={"other": 3})
+    new = _fit_directory(tmp_path, key="vg22", rows=8, source_row_counts={"EXAMPLE": 8})
+    _, counts = pns.load_frame(path, require_spoken=False, external_fits={"vg20": old})
+    assert counts["study"] == "Example" and counts["study_id_source"] == "CSV study column"
+    assert counts["training_studies_checked"] == {"vg20": "fit_manifest.data.source_row_counts"}
+    with pytest.raises(ValueError, match="vg22 was fitted on study 'Example'"):
+        pns.load_frame(path, require_spoken=False, external_fits={"vg20": old, "vg22": new})
+    with pytest.raises(ValueError, match="conflicts with the CSV"):
+        pns.load_frame(path, study="different", external_fits={"vg20": old})
+
+
 def test_rerun_without_visit_pairs_removes_old_paired_scores(tmp_path, monkeypatch):
     checks = _script("predict_new_study_checks.py")
     output = Path(checks._out_dir(str(tmp_path), "sample"))
@@ -176,13 +213,17 @@ def test_rerun_without_visit_pairs_removes_old_paired_scores(tmp_path, monkeypat
         path.write_text("obsolete")
     frame = _write(tmp_path, {"subject_id": ["a"], "age": [24], "understood": [3], "spoken": [1],
                               "survey_vocab_max": [396]})
-    monkeypatch.setattr(sys, "argv", ["predict_new_study.py", "--frame", frame, "--label", "sample"])
+    mdir = _fit_directory(tmp_path, rows=3, source_row_counts={"training-study": 3})
+    monkeypatch.setattr(sys, "argv", ["predict_new_study.py", "--frame", frame, "--label", "sample",
+                                      "--study", "new-study"])
     monkeypatch.setattr(pns, "set_output_root", lambda *args: None)
     monkeypatch.setattr(pns, "output_root", lambda: str(tmp_path))
     monkeypatch.setattr(pns, "load_posterior", lambda *args, **kwargs: (
-        str(tmp_path), _flat_test_trace(), np.array([12., 36.]), 2
+        mdir, _flat_test_trace(), np.array([12., 36.]), 2
     ))
     pns.main()
+    manifest = json.loads((output / "oos_manifest_vg20.json").read_text())
+    assert manifest["study"] == "new-study" and manifest["study_id_source"] == "--study"
     assert all(not path.exists() for path in old)
     checks.run_collate(SimpleNamespace(label="sample", reference="vg20"), str(tmp_path))
     assert not summary.exists()
