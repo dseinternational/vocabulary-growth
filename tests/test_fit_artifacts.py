@@ -434,6 +434,29 @@ def test_trace_without_complete_state_is_not_resumable(tmp_path):
     assert any("fit_manifest.json" in error for error in errors)
 
 
+@pytest.mark.parametrize("filename", ["fit_state.json", "fit_manifest.json"])
+def test_empty_metadata_cannot_validate_a_fit(tmp_path, filename):
+    directory = tmp_path / "fit"
+    _write_complete_output(directory)
+    (directory / filename).write_text("{}", encoding="utf-8")
+    errors = validate_fit_output(str(directory), expected_definition=VG01)
+    assert errors
+
+
+@pytest.mark.parametrize("field,value", [("draws", float("nan")), ("chains", float("inf")), ("target_accept", True)])
+def test_invalid_sampling_effort_cannot_meet_a_named_tier(tmp_path, field, value):
+    directory = tmp_path / "fit"
+    _write_complete_output(directory)
+    path = directory / "fit_manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    expected = manifest["sampling"]["parameters"].copy()
+    manifest["sampling"]["parameters"][field] = value
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    assert any(field in error for error in validate_fit_output(
+        str(directory), expected_sampling_parameters=expected
+    ))
+
+
 def test_terminal_fit_state_preserves_last_running_stage(tmp_path):
     output_dir = tmp_path / "fit"
     write_fit_state(
@@ -644,25 +667,14 @@ def test_a_substituted_first_stage_that_loads_the_data_is_accepted(
 
 
 def test_every_stage_factory_names_its_first_stage_the_way_the_pipeline_requires():
-    """The contract, checked against the engines that expose a stage factory.
-
-    The other engines build their stage lists inline inside their fit functions,
-    which cannot be called without fitting; those are covered by the two engines
-    here plus `tests/test_recovery_spec.py`, which asserts the same equality for
-    every recovery-capable model.
-    """
+    """Every registered model prepares its frame before writing its manifest."""
     from vocab_growth.models import catalogue
     from vocab_growth.models.definitions import MODEL_REGISTRY
 
-    checked = 0
     for key, definition in MODEL_REGISTRY.items():
         engine = catalogue.get(key).engine
-        if engine.stages is None:
-            continue
         first = engine.resolve("stages")(definition)[0][0]
         assert first == PREPARE_STAGE_NAME, f"{key} ({engine.name}): {first!r}"
-        checked += 1
-    assert checked >= 2, f"only {checked} models exercised this contract"
 
 
 def test_the_staging_root_does_not_repeat_the_model_label(tmp_path):

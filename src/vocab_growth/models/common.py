@@ -77,6 +77,7 @@ from vocab_growth.fit_artifacts import (
     create_staging_root,
     diagnostics_assessable,
     diagnostics_scan_completed,
+    fit_write_lock,
     git_metadata,
     is_reporting_quality_config,
     model_of_record_replacement_refusal,
@@ -2447,19 +2448,20 @@ def run_fit_pipeline(
             config_name=definition.config_name,
             sampling_config_name=config,
         )
-        refusal = model_of_record_replacement_refusal(
-            canonical_reporting.output_dir,
-            sampling_config_name=config,
-            current_implementation=current_implementation,
-        )
-        if refusal is not None:
-            # Raised inside the try, so the completed fit is retained under
-            # failed/ rather than discarded with the staging root.
-            raise RuntimeError(refusal)
-        promote_staged_fit(
-            context.reporting.output_dir,
-            canonical_reporting.output_dir,
-        )
+        with fit_write_lock(canonical_reporting.output_dir):
+            refusal = model_of_record_replacement_refusal(
+                canonical_reporting.output_dir,
+                sampling_config_name=config,
+                current_implementation=current_implementation,
+            )
+            if refusal is not None:
+                # Raised inside the try, so the completed fit is retained under
+                # failed/ rather than discarded with the staging root.
+                raise RuntimeError(refusal)
+            promote_staged_fit(
+                context.reporting.output_dir,
+                canonical_reporting.output_dir,
+            )
         context.reporting.output_root_dir = output_root
     except BaseException as exc:
         if os.path.isdir(context.reporting.output_dir):
@@ -2488,6 +2490,48 @@ def run_fit_pipeline(
     return context
 
 
+def univariate_stages(
+    definition: UnivariateModelDefinition,
+) -> list[tuple[str, Callable[[ModelFitContext], None]]]:
+    """Stages used to fit this model or resume it from a retained trace."""
+    y_col = definition.outcome.value
+    outcome_label = definition.outcome_label
+
+    return [
+        ("Prepare data", lambda ctx: prepare_univariate_data(ctx, definition)),
+        (
+            "Priors and hyperparameters",
+            lambda ctx: configure_univariate_priors(ctx, definition),
+        ),
+        (
+            "Model definition and initialisation",
+            lambda ctx: build_model(ctx, definition),
+        ),
+        (
+            "Prior predictive checks",
+            lambda ctx: prior_predictive_checks(
+                ctx, outcome_col=y_col, outcome_label=outcome_label
+            ),
+        ),
+        ("Posterior sampling", sample),
+        ("Diagnostics", diagnostics),
+        (
+            "Posterior predictions",
+            lambda ctx: sample_posterior_predictive(ctx, definition),
+        ),
+        ("Posterior summary", posterior_summary),
+        (
+            "Plots",
+            lambda ctx: run_standard_plots(
+                ctx,
+                outcome_label=outcome_label,
+                quantity=reporting_ages.quantity_for_outcome(definition.outcome),
+            ),
+        ),
+        ("Report", report),
+    ]
+
+
 def fit_single_outcome_model(
     config: str,
     definition: UnivariateModelDefinition,
@@ -2495,43 +2539,4 @@ def fit_single_outcome_model(
     """
     Shared fit pipeline for single-outcome models (VG01-VG04).
     """
-    y_col = definition.outcome.value
-    outcome_label = definition.outcome_label
-
-    return run_fit_pipeline(
-        config,
-        definition,
-        stages=[
-            ("Prepare data", lambda ctx: prepare_univariate_data(ctx, definition)),
-            (
-                "Priors and hyperparameters",
-                lambda ctx: configure_univariate_priors(ctx, definition),
-            ),
-            (
-                "Model definition and initialisation",
-                lambda ctx: build_model(ctx, definition),
-            ),
-            (
-                "Prior predictive checks",
-                lambda ctx: prior_predictive_checks(
-                    ctx, outcome_col=y_col, outcome_label=outcome_label
-                ),
-            ),
-            ("Posterior sampling", sample),
-            ("Diagnostics", diagnostics),
-            (
-                "Posterior predictions",
-                lambda ctx: sample_posterior_predictive(ctx, definition),
-            ),
-            ("Posterior summary", posterior_summary),
-            (
-                "Plots",
-                lambda ctx: run_standard_plots(
-                    ctx,
-                    outcome_label=outcome_label,
-                    quantity=reporting_ages.quantity_for_outcome(definition.outcome),
-                ),
-            ),
-            ("Report", report),
-        ],
-    )
+    return run_fit_pipeline(config, definition, stages=univariate_stages(definition))

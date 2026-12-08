@@ -639,6 +639,7 @@ name = "dse-vocab-growth"
 source = { editable = "." }
 dependencies = [
     { name = "dse-research-utils", extra = ["columnar", "graphs", "io", "jax", "notebook", "viz"] },
+    { name = "filelock" },
 ]
 
 [package.dev-dependencies]
@@ -658,7 +659,10 @@ typecheck = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "dse-research-utils", extras = ["columnar", "graphs", "io", "jax", "notebook", "viz"], git = "https://github.com/dseinternational/research.git?subdirectory=src%2Fpython&tag=v0.19.4" }]
+requires-dist = [
+    { name = "dse-research-utils", extras = ["columnar", "graphs", "io", "jax", "notebook", "viz"], git = "https://github.com/dseinternational/research.git?subdirectory=src%2Fpython&tag=v0.19.4" },
+    { name = "filelock" },
+]
 
 [package.metadata.requires-dev]
 dev = [

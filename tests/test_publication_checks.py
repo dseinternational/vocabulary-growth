@@ -13,6 +13,7 @@ from __future__ import annotations
 import functools
 import http.server
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import quote
 
@@ -231,26 +232,41 @@ def test_verify_published_can_be_driven_through_an_injected_transport():
 
 @pytest.fixture
 def upload_report(tmp_path, monkeypatch):
-    from vocab_growth.storage import ValidatedFitOutput
+    from filelock import Timeout
+
+    from vocab_growth.fit_artifacts import fit_write_lock
+    from vocab_growth.storage import validate_fit_for_upload
+
+    directory = tmp_path / "models" / "example"
+    directory.mkdir(parents=True)
 
     names = ["figures/psi (dev).png", "tables/a+b.csv", "figures/café.png", "tables/50%20.csv", "assets/index.html"]
     for name in names:
-        path = tmp_path / name
+        path = directory / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("asset", encoding="utf-8")
     # A literal percent sign in a filename is `%25` in an href, so the file
     # named `50%20.csv` is linked as `50%2520.csv`. The uploader still sends,
     # and the HTTP check still encodes, the raw name.
-    (tmp_path / "index.html").write_text(
+    (directory / "index.html").write_text(
         "".join(
             f'<a href="{name.replace("%", "%25")}">asset</a>' for name in names
         ),
         encoding="utf-8",
     )
-    (tmp_path / "trace.nc").write_bytes(b"excluded")
+    (directory / "trace.nc").write_bytes(b"trace")
+    (directory / "trace.nc.compacting").write_bytes(b"partial trace")
+    (directory / "fit_state.json").write_text('{"state":"complete"}')
+    (directory / "fit_manifest.json").write_text('{"sampling":{"configuration_name":"rep"}}')
+    output = validate_fit_for_upload(str(directory), {"expected_sampling_config_name": "rep"})
     sent, requested = [], []
 
+    def assert_fit_locked():
+        with pytest.raises(Timeout), fit_write_lock(str(directory)).acquire(timeout=0):
+            pytest.fail("Another fit writer acquired the lock during publication.")
+
     def upload_blob(name, data, **kwargs):
+        assert_fit_locked()
         sent.append(name)
         assert data.read()
 
@@ -260,10 +276,11 @@ def upload_report(tmp_path, monkeypatch):
     monkeypatch.setenv("DSERESEARCH_BLOB_CONTAINER_URL", "https://acct.blob.core.windows.net/reports")
 
     def fetch_status(url, timeout):
+        assert_fit_locked()
         requested.append(url)
         return 200
 
-    return ValidatedFitOutput(str(tmp_path)), names, sent, requested, fetch_status
+    return output, names, sent, requested, fetch_status
 
 
 def test_upload_matches_raw_names_and_requests_encoded_urls(upload_report):
@@ -276,9 +293,43 @@ def test_upload_matches_raw_names_and_requests_encoded_urls(upload_report):
     # The entry page is requested first, deliberately: a publication whose own
     # page is unreachable is not worth checking asset by asset.
     assert requested == [report, *(prefix + quote(name, safe="/") for name in sorted(names))]
-    assert len(sent) == len(names) + 1
-    assert not any(name.endswith("trace.nc") for name in sent)
+    assert len(sent) == len(names) + 3  # page, manifest and fit state
+    assert not any(name.endswith(("trace.nc", ".nc.compacting")) for name in sent)
     assert report.endswith("/index.html") and not report.endswith("/assets/index.html")
+
+
+def test_fit_changed_after_batch_preflight_refuses_upload_under_lock(upload_report, monkeypatch):
+    from filelock import Timeout
+
+    from vocab_growth import storage
+    from vocab_growth.fit_artifacts import (
+        FitValidationError,
+        fit_write_lock,
+        require_valid_fit,
+    )
+
+    output, _, sent, requested, _ = upload_report
+    (Path(output.output_dir) / "fit_manifest.json").write_text('{"sampling":{"configuration_name":"dev"}}')
+
+    def recheck(directory, **kwargs):
+        with pytest.raises(Timeout), fit_write_lock(directory).acquire(timeout=0):
+            pytest.fail("Another fit writer acquired the lock during revalidation.")
+        require_valid_fit(directory, **kwargs)
+
+    monkeypatch.setattr(storage, "require_valid_fit", recheck)
+    with pytest.raises(FitValidationError, match="Sampling configuration mismatch"):
+        storage.upload_to_blob_storage(output, "model")
+    assert not sent and not requested
+
+
+def test_explicit_trace_upload_still_excludes_compaction_files_and_caller_skips(upload_report):
+    from vocab_growth.storage import upload_to_blob_storage
+
+    output, _, sent, _, fetch_status = upload_report
+    (Path(output.output_dir) / "unused.svg").write_text("<svg/>")
+    upload_to_blob_storage(output, "model", include_traces=True, skip=lambda name: name == "unused.svg", fetch_status=fetch_status)
+    assert any(name.endswith("/trace.nc") for name in sent)
+    assert not any(name.endswith((".nc.compacting", "/unused.svg")) for name in sent)
 
 
 @pytest.mark.parametrize("skipped", ["figures/psi (dev).png", "tables/a+b.csv", "figures/café.png"])

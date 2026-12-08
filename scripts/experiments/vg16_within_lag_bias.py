@@ -30,20 +30,14 @@ from __future__ import annotations
 
 import argparse
 import os
-from dataclasses import asdict
 
-import dse_research_utils.statistics.models.sampling as sampling
 import numpy as np
 import xarray as xr
 from scipy.optimize import minimize_scalar
 from scipy.special import gammaln
 
 from vocab_growth import environment as env
-from vocab_growth.fit_artifacts import (
-    fit_validation_kwargs,
-    require_valid_fit,
-    source_data_hash,
-)
+from vocab_growth.fit_consumers import require_valid_rep_fit
 from vocab_growth.models.cross_lag import (
     iter_subject_age_waves,
     prev_wave_lag,
@@ -75,34 +69,9 @@ def rbetabinom(rng, n, p, kappa):
     return rng.binomial(np.maximum(n.astype(int), 0), theta)
 
 
-def require_valid_rep_fit(dirpath: str, definition) -> None:
-    """Refuse a stored fit that no longer matches the current registration.
-
-    Mirrors the validation ``scripts/regenerate_plots.py`` performs before it
-    reads a promoted trace: the fit must be valid for ``render`` against the
-    model's registered definition, the ``rep`` sampling configuration and the
-    current raw-data fingerprint. Raises ``FitValidationError`` otherwise.
-    """
-    require_valid_fit(
-        dirpath,
-        **fit_validation_kwargs(
-            "render",
-            expected_definition=definition,
-            expected_sampling_config_name="rep",
-            expected_sampling_parameters=asdict(
-                sampling.get_sampling_configuration("rep")
-            ),
-            current_source_data_hash=source_data_hash(env.DATA_DIR),
-        ),
-    )
-
-
 def load_truth(root):
     """Population trajectory, study effects and dispersion at VG16's posterior mean."""
     fit_dir = os.path.join(root, "models", VG16_DIR)
-    # Validate before opening: simulating from a pre-correction posterior under
-    # the corrected wave walk is the mismatch this guard refuses (issue #266,
-    # finding 7a).
     require_valid_rep_fit(fit_dir, VG16)
     t = xr.open_datatree(os.path.join(fit_dir, "trace.nc"))
     post, cd = t["posterior"].to_dataset(), t["constant_data"].to_dataset()

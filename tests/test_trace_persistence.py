@@ -84,6 +84,13 @@ def test_compact_keeps_the_reporting_grid_and_free_scalars():
         assert keep not in dropped
 
 
+def test_observation_dimension_does_not_override_sampled_parameter_identity():
+    trace = _trace()
+    trace["posterior"]["offset"] = trace["posterior"]["f_obs"].copy()
+    trace["posterior"].attrs["sampled_parameters"] = json.dumps(["eta", "offset"])
+    assert "offset" not in plan_trace_persistence(trace, "minimal")["posterior"]
+
+
 def test_compact_drops_the_scaled_random_effect_but_keeps_its_raw_draw():
     # delta = tau * delta_raw, so the scaled copy is exactly recoverable.
     dropped = plan_trace_persistence(_trace(), "compact")["posterior"]

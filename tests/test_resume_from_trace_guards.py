@@ -27,6 +27,20 @@ CURRENT_FRAME = "sha256:frame-as-the-loader-builds-it-today"
 CURRENT_RAW = "sha256:raw-as-the-csvs-are-today"
 
 
+@pytest.mark.parametrize("key", ["vg01", "vg05", "vg14"])
+def test_resume_prepares_data_with_the_original_engine(monkeypatch, key):
+    from vocab_growth.models.catalogue import get
+
+    entry = get(key)
+    engine = entry.engine
+    module = importlib.import_module(engine.module)
+    prepared = []
+    monkeypatch.setattr(module, engine.prepare, lambda ctx, definition: prepared.append(definition))
+    stages = _MODULE._stages_for(key, entry.definition)
+    stages[0][1](None)
+    assert prepared == [entry.definition]
+
+
 @pytest.fixture
 def definition():
     from vocab_growth.models.definitions import MODEL_REGISTRY
@@ -160,7 +174,7 @@ def test_missing_sampling_parameters_are_refused(written_manifest, definition):
         _verify(directory, definition)
 
 
-def test_loader_preserves_original_sampling_provenance(tmp_path, monkeypatch):
+def test_loader_preserves_original_sampling_provenance(tmp_path):
     import json
     from dataclasses import asdict
     from types import SimpleNamespace
@@ -173,14 +187,14 @@ def test_loader_preserves_original_sampling_provenance(tmp_path, monkeypatch):
     path = tmp_path / _MODULE.FIT_MANIFEST_FILENAME
     path.write_text(json.dumps({"code": {"commit": "new"}, "runtime": {"host": "new"}}), encoding="utf-8")
     trace = xr.DataTree.from_dict({"posterior": xr.Dataset({"x": (("chain", "draw"), [[1.]])})})
-    monkeypatch.setattr(_MODULE.xr, "open_datatree", lambda _: trace)
     loaded = []
     context = SimpleNamespace(model=SimpleNamespace(free_RVs=[SimpleNamespace(name="x")], coords={}),
                               reporting=SimpleNamespace(output_dir=str(tmp_path)), set_trace=loaded.append)
-    _MODULE._loader_stage("unused.nc", retained, implementation_change_reason="Reporting correction only")(context)
+    _MODULE._loader_stage(trace, tmp_path / "retained", retained, implementation_change_reason="Reporting correction only")(context)
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert loaded == [trace]
     assert asdict(context.sampling) == sampling
+    assert saved["artefacts"]["resumed_from"]["retained_dir"] == str(tmp_path / "retained")
     assert saved["sampling"] == retained["sampling"]
     assert saved["code"] == {"commit": "new"}
     assert saved["runtime"] == {"host": "new"}
@@ -213,3 +227,102 @@ def test_reviewed_resume_only_relaxes_code_identity(written_manifest, definition
         with pytest.raises(ValueError, match="implementation|prepared analysis frame"):
             _MODULE._verify(directory, MODEL_KEY, definition, CONFIG,
                             implementation_change_reason="Reviewed reporting-only change")
+
+
+@pytest.mark.parametrize("tier", ["compact", "minimal"])
+def test_snapshot_rejects_reduced_source_before_opening_trace(
+    tmp_path, written_manifest, definition, monkeypatch, tier
+):
+    import json
+
+    source = Path(written_manifest())
+    path = source / _MODULE.FIT_MANIFEST_FILENAME
+    manifest = json.loads(path.read_text())
+    manifest["artefacts"] = {"trace": {"persistence": tier}}
+    path.write_text(json.dumps(manifest))
+    (source / "trace.nc").write_bytes(b"must not try to read this")
+    root = tmp_path / "output"
+    monkeypatch.setattr(_MODULE.env, "output_root", lambda: str(root))
+    with pytest.raises(_MODULE.FitValidationError, match="needs a trace saved in full"):
+        with _MODULE._snapshot(source, MODEL_KEY, definition, CONFIG):
+            pytest.fail("a reduced trace was accepted")
+    assert not list(root.iterdir())
+
+
+@pytest.mark.parametrize("change", ["manifest", "trace"])
+def test_snapshot_refuses_replacement_during_verification(
+    tmp_path, written_manifest, definition, monkeypatch, change
+):
+    source = Path(written_manifest())
+    (source / "trace.nc").write_bytes(b"first")
+    root = tmp_path / "output"
+    monkeypatch.setattr(_MODULE.env, "output_root", lambda: str(root))
+    verify = _MODULE._verify
+
+    def replace_after_verification(*args, **kwargs):
+        result = verify(*args, **kwargs)
+        if change == "manifest":
+            (source / _MODULE.FIT_MANIFEST_FILENAME).write_text("{}")
+        else:
+            replacement = source / "replacement.nc"
+            replacement.write_bytes(b"second")
+            replacement.replace(source / "trace.nc")
+        return result
+
+    monkeypatch.setattr(_MODULE, "_verify", replace_after_verification)
+    with pytest.raises(ValueError, match="retained (fit|trace) changed"):
+        with _MODULE._snapshot(source, MODEL_KEY, definition, CONFIG):
+            pytest.fail("a trace from a different fit was accepted")
+    assert not list(root.iterdir())
+
+
+@pytest.mark.parametrize("copy_trace", [False, True])
+def test_resume_runs_prior_checks_and_keeps_verified_trace_during_promotion(
+    tmp_path, written_manifest, monkeypatch, copy_trace
+):
+    import errno
+    import json
+    from types import SimpleNamespace
+
+    import xarray as xr
+
+    source = Path(written_manifest())
+    root = tmp_path / "output"
+    trace = xr.DataTree.from_dict({"posterior": xr.Dataset({"x": ("draw", [17.])})})
+    trace.to_netcdf(source / "trace.nc")
+    if copy_trace:
+        def different_volumes(*args):
+            raise OSError(errno.EXDEV, "cross-device link")
+        monkeypatch.setattr(_MODULE.os, "link", different_volumes)
+    monkeypatch.setattr(_MODULE.env, "set_output_root", lambda _: None)
+    monkeypatch.setattr(_MODULE.env, "output_root", lambda: str(root))
+    monkeypatch.setattr(_MODULE.setup, "init_script", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["resume", MODEL_KEY, str(source)])
+    stages_run = []
+    monkeypatch.setattr(_MODULE, "_stages_for", lambda *args: [
+        ("Prior predictive checks", lambda _: stages_run.append("prior")),
+        (_MODULE.SAMPLING_STAGE_NAME, lambda _: pytest.fail("drew new samples")),
+    ])
+
+    def pipeline(config, definition, *, stages):
+        # Another process promotes a new directory after validation and before
+        # the pipeline's first posterior read.
+        source.rename(tmp_path / "archived")
+        source.mkdir()
+        xr.DataTree.from_dict({"posterior": xr.Dataset({"x": ("draw", [99.])})}).to_netcdf(
+            source / "trace.nc"
+        )
+        path = root / _MODULE.FIT_MANIFEST_FILENAME
+        path.write_text("{}")
+        loaded = []
+        context = SimpleNamespace(model=SimpleNamespace(free_RVs=[], coords={}),
+                                  reporting=SimpleNamespace(output_dir=root), set_trace=loaded.append)
+        for _, stage in stages:
+            stage(context)
+        assert loaded[0]["posterior"]["x"].item() == 17.
+        assert json.loads(path.read_text())["artefacts"]["resumed_from"]["retained_dir"] == str(source)
+
+    monkeypatch.setattr(_MODULE, "run_fit_pipeline", pipeline)
+    assert _MODULE.main() == 0
+    assert stages_run == ["prior"]
+    assert not list(root.glob(".resume-*"))

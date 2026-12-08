@@ -26,6 +26,7 @@ from vocab_growth.fit_artifacts import (
     configured_nutpie_backend,
     configured_trace_persistence,
     fit_validation_kwargs,
+    fit_write_lock,
     require_valid_fit,
     set_nutpie_backend,
     set_trace_persistence,
@@ -63,6 +64,11 @@ def _fit_selected_models(selected, config: str):
 
 
 def _render_output(output_dir: str, model_id: str | None = None, *, force: bool = False) -> None:
+    with fit_write_lock(output_dir):
+        _render_locked(output_dir, model_id, force=force)
+
+
+def _render_locked(output_dir: str, model_id: str | None, *, force: bool) -> None:
     """Render a promoted fit using the current report template and shared includes.
 
     The caller validates compatibility before rendering. Refresh the source template

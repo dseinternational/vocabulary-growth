@@ -34,6 +34,8 @@ $outRoot = 'D:\output\vocabulary-growth'
 
 A model is skipped only when its lifecycle is complete and its definition, prepared data, sampling effort, implementation and source revision pass resume validation. The effort check ignores `cores`, and an adequately sampled high-tuning fit can satisfy a `rep` request.
 
+Resume needs a full retained trace. It regenerates the prior predictive checks and posterior reports in the new fit directory. It links the retained trace into a temporary directory under the output root, or copies it there when linking is unavailable. A copy needs space for one extra trace until the pipeline finishes.
+
 For a retained trace that needs its summaries rebuilt, `scripts/resume_from_trace.py` checks the definition, prepared frame, sampling metadata and implementation identity. A reporting-only correction or a registered convergence exception changes the package signature even when the sampled model is unchanged. After reviewing the complete code difference, record the reason for reusing those samples:
 
 ```bash
@@ -139,7 +141,7 @@ To inspect possible savings on existing traces:
 uv run python scripts/compact_traces.py --dry-run
 ```
 
-Review the selected files and required exclusions before running without `--dry-run`. Compaction needs room for a replacement beside the original and records the new tier in the manifest. It will not rewrite a fit during promotion.
+Review the selected files and required exclusions before running without `--dry-run`. Compaction needs room on the fit volume for a reduced trace and a copy of the other fit files. It promotes the reduced trace and its updated manifest together. Fitting, compaction, rendering and plot regeneration take the same per-model lock when they write to that directory.
 
 ### Surviving an OOM: precautions before launching the memory-heavy models
 

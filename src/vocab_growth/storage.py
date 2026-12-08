@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from vocab_growth.fit_artifacts import require_valid_fit
+from vocab_growth.fit_artifacts import fit_write_lock, require_valid_fit
 from vocab_growth.publication_checks import (
     check_uploaded_assets,
     describe_failures,
@@ -24,18 +24,19 @@ DEFAULT_PROJECT = "vocabulary-growth"
 
 @dataclass(frozen=True)
 class ValidatedFitOutput:
-    """Path token returned only after publication validation succeeds."""
+    """A fit that passed batch preflight and the checks to repeat at upload."""
 
     output_dir: str
+    validation_kwargs: dict[str, Any]
 
 
 def validate_fit_for_upload(
     output_dir: str,
     validation_kwargs: dict[str, Any],
 ) -> ValidatedFitOutput:
-    """Validate once before a batch uploads any model output."""
+    """Check one fit before a batch uploads any model output."""
     require_valid_fit(output_dir, **validation_kwargs)
-    return ValidatedFitOutput(output_dir=output_dir)
+    return ValidatedFitOutput(output_dir=output_dir, validation_kwargs=validation_kwargs.copy())
 
 
 def upload_to_blob_storage(
@@ -53,7 +54,8 @@ def upload_to_blob_storage(
     ----------
     include_traces : bool
         If True, include NetCDF trace files (.nc). Traces contain observation-level
-        data and identifiers. Keep False for public report uploads.
+        data and identifiers. Keep False for public report uploads. Partial
+        traces left by interrupted compaction are always excluded.
     skip : callable, optional
         Predicate called with each file's POSIX-style path relative to
         ``output_dir``; return True to skip uploading that file. Use to exclude
@@ -95,16 +97,23 @@ def upload_to_blob_storage(
         ],
     )
 
-    result = upload_directory_to_blob_storage(
-        output_dir,
-        model_label,
-        project=DEFAULT_PROJECT,
-        include_traces=include_traces,
-        skip=skip,
-    )
+    def skip_file(name: str) -> bool:
+        # Earlier compactors wrote the replacement beside the live trace.
+        # An interruption could leave this partial NetCDF file in the fit.
+        return name.endswith(".nc.compacting") or (skip is not None and skip(name))
 
-    if result.report_url is None:
-        raise RuntimeError(f"No index.html report was uploaded for {model_label}.")
+    with fit_write_lock(output_dir):
+        require_valid_fit(output_dir, **validated_output.validation_kwargs)
+        result = upload_directory_to_blob_storage(
+            output_dir, model_label, project=DEFAULT_PROJECT,
+            include_traces=include_traces, skip=skip_file,
+        )
+        if result.report_url is None:
+            raise RuntimeError(f"No index.html report was uploaded for {model_label}.")
+        verified = (
+            _verify_report_upload(output_dir, model_label, result, fetch_status=fetch_status)
+            if verify else None
+        )
 
     rows = [
         ("Files uploaded", result.uploaded_files),
@@ -114,15 +123,8 @@ def upload_to_blob_storage(
         ("Prefix", result.prefix_url),
         ("Report URL", result.report_url),
     ]
-    if verify:
-        rows.append(
-            (
-                "Verified",
-                _verify_report_upload(
-                    output_dir, model_label, result, fetch_status=fetch_status
-                ),
-            )
-        )
+    if verified is not None:
+        rows.append(("Verified", verified))
     key_value_table(f"Upload complete — {model_label}", rows)
     return result.report_url
 

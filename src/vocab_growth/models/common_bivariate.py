@@ -15,6 +15,7 @@ See vocab_growth.models for the suffix convention.
 
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import dse_research_utils.math.constants as math_constants
@@ -2920,6 +2921,39 @@ def run_bivariate_joint_plots(
 # ============================================================
 
 
+def bivariate_stages(
+    definition: BivariateModelDefinition,
+) -> list[tuple[str, Callable[[BivariateContext], None]]]:
+    """Stages used to fit this model or resume it from a retained trace."""
+    return [
+        ("Prepare data", lambda ctx: prepare_bivariate_data(ctx, definition)),
+        (
+            "Priors and hyperparameters",
+            lambda ctx: configure_bivariate_priors(ctx, definition),
+        ),
+        (
+            "Model definition and initialisation",
+            lambda ctx: build_model(ctx, definition),
+        ),
+        (
+            "Prior predictive checks",
+            lambda ctx: prior_predictive_checks(ctx, definition),
+        ),
+        ("Posterior sampling", sample),
+        ("Diagnostics", lambda ctx: diagnostics(ctx, definition)),
+        (
+            "Posterior predictions",
+            lambda ctx: sample_posterior_predictive(ctx, definition),
+        ),
+        ("Posterior summary", posterior_summary),
+        (
+            "Plots",
+            lambda ctx: run_bivariate_joint_plots(ctx, definition),
+        ),
+        ("Report", report),
+    ]
+
+
 def fit_bivariate_model(
     config: str,
     definition: BivariateModelDefinition,
@@ -2931,34 +2965,4 @@ def fit_bivariate_model(
     :func:`vocab_growth.models.common_bivariate_re.fit_bivariate_re_model`, which
     reuses this module's prior, predictive, summary and plot stages.
     """
-    return run_fit_pipeline(
-        config,
-        definition,
-        stages=[
-            ("Prepare data", lambda ctx: prepare_bivariate_data(ctx, definition)),
-            (
-                "Priors and hyperparameters",
-                lambda ctx: configure_bivariate_priors(ctx, definition),
-            ),
-            (
-                "Model definition and initialisation",
-                lambda ctx: build_model(ctx, definition),
-            ),
-            (
-                "Prior predictive checks",
-                lambda ctx: prior_predictive_checks(ctx, definition),
-            ),
-            ("Posterior sampling", sample),
-            ("Diagnostics", lambda ctx: diagnostics(ctx, definition)),
-            (
-                "Posterior predictions",
-                lambda ctx: sample_posterior_predictive(ctx, definition),
-            ),
-            ("Posterior summary", posterior_summary),
-            (
-                "Plots",
-                lambda ctx: run_bivariate_joint_plots(ctx, definition),
-            ),
-            ("Report", report),
-        ],
-    )
+    return run_fit_pipeline(config, definition, stages=bivariate_stages(definition))

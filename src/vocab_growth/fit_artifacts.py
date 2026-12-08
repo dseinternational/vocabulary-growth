@@ -18,7 +18,7 @@ import os
 import shutil
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, is_dataclass
 from datetime import UTC, datetime
 from enum import Enum, StrEnum
@@ -28,6 +28,7 @@ from typing import Any, Literal
 from dse_research_utils.metadata.provenance import git_snapshot
 from dse_research_utils.storage.directories import promote_directory
 from dse_research_utils.storage.files import atomic_write
+from filelock import FileLock
 
 # `fit_identity` defers its own import of this module to call time, so this is
 # a one-way edge rather than a cycle.
@@ -86,7 +87,7 @@ def read_json(path: str | os.PathLike[str]) -> dict[str, Any]:
     try:
         with open(path, encoding="utf-8") as source:
             payload = json.load(source)
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise FitValidationError(f"Could not read {path}: {exc}") from exc
     if not isinstance(payload, dict):
         raise FitValidationError(f"Expected a JSON object in {path}.")
@@ -249,10 +250,12 @@ def _sampling_parameter_errors(
     for field in sorted(minimum_fields):
         recorded_value = recorded_payload.get(field)
         expected_value = expected_payload.get(field)
-        if not isinstance(recorded_value, (int, float)) or not isinstance(
-            expected_value, (int, float)
-        ):
-            errors.append(f"Sampling parameter {field!r} is missing or non-numeric.")
+        if field == "target_accept":
+            valid = all(type(v) in (int, float) and 0 < v < 1 for v in (recorded_value, expected_value))
+        else:
+            valid = all(type(v) is int and v >= 0 for v in (recorded_value, expected_value))
+        if not valid:
+            errors.append(f"Sampling parameter {field!r} is missing or invalid.")
         elif recorded_value < expected_value:
             errors.append(
                 f"Sampling parameter {field!r} is {recorded_value!r}; "
@@ -634,13 +637,18 @@ def validate_fit_output(
     try:
         state = read_json(state_path)
     except FitValidationError as exc:
-        state = {}
         errors.append(str(exc))
-    if state and state.get("state") != "complete":
-        errors.append(f"Fit state is {state.get('state')!r}, not 'complete'.")
+    else:
+        if state.get("state") != "complete":
+            errors.append(f"Fit state is {state.get('state')!r}, not 'complete'.")
 
     try:
         manifest = read_json(manifest_path)
+        if not manifest:
+            raise FitValidationError(f"{FIT_MANIFEST_FILENAME} is empty.")
+        for section in ("model", "sampling", "data", "code", "artefacts"):
+            if section in manifest and not isinstance(manifest[section], dict):
+                raise FitValidationError(f"{FIT_MANIFEST_FILENAME} section {section!r} must be an object.")
     except FitValidationError as exc:
         manifest = {}
         errors.append(str(exc))
@@ -652,7 +660,8 @@ def validate_fit_output(
         errors.append(f"{CONVERGENCE_FAILURE_FILENAME} is present.")
     diagnostics = None
     if require_convergence_evidence or require_clean_convergence:
-        if (manifest.get("model", {}).get("definition") or {}).get("singleton_marginalisation") is not None:
+        recorded_definition = manifest.get("model", {}).get("definition")
+        if isinstance(recorded_definition, dict) and recorded_definition.get("singleton_marginalisation") is not None:
             errors.append("Experimental singleton quadrature is not validated for publication; use the explicit child-effect model.")
         try:
             diagnostics = read_json(os.path.join(output_dir, DIAGNOSTICS_SUMMARY_FILENAME))
@@ -781,9 +790,16 @@ def validate_fit_output(
         if retained is not None:
             # On a second resume, intermediate manifests describe discarded
             # reporting runs. The deepest retained manifest records sampling.
-            while isinstance(retained, dict) and (retained.get("artefacts") or {}).get("retained_sampling_manifest") is not None:
-                retained = retained["artefacts"]["retained_sampling_manifest"]
-            if not isinstance(retained, dict) or (retained.get("code") or {}).get("dirty") is not False:
+            while isinstance(retained, dict):
+                artefacts = retained.get("artefacts", {})
+                if not isinstance(artefacts, dict):
+                    retained = None
+                    break
+                if "retained_sampling_manifest" not in artefacts:
+                    break
+                retained = artefacts["retained_sampling_manifest"]
+            sampled_code = retained.get("code") if isinstance(retained, dict) else None
+            if not isinstance(sampled_code, dict) or sampled_code.get("dirty") is not False:
                 errors.append("The retained trace was sampled from a dirty or unverifiable checkout.")
 
     if require_reporting_quality:
@@ -831,6 +847,14 @@ def create_staging_root(output_root: str, tag: str) -> str:
 #: Serialise promotion renames within one process, including report-cache sync.
 #: Separate processes writing the same destination would need a process lock.
 PROMOTION_LOCK = threading.Lock()
+
+
+def fit_write_lock(output_dir: str) -> FileLock:
+    """Serialise writers to one model directory across processes."""
+    fit = Path(output_dir).absolute()
+    directory = fit.parent.parent / ".locks"
+    directory.mkdir(parents=True, exist_ok=True)
+    return FileLock(directory / f"{fit.name}.lock")
 
 
 def promotion_path(path: str) -> Path:
@@ -1268,7 +1292,8 @@ def sampled_variable_names(model: Any) -> list[str]:
 
 
 def plan_trace_persistence(
-    trace: Any, persistence: TracePersistence | str = TracePersistence.FULL
+    trace: Any, persistence: TracePersistence | str = TracePersistence.FULL,
+    *, sampled_parameters: Iterable[str] = (),
 ) -> dict[str, list[str]]:
     """Return ``{group: [variable, ...]}`` that ``persistence`` would not persist.
 
@@ -1299,6 +1324,9 @@ def plan_trace_persistence(
         names = _droppable_variables(
             dataset, drop_derived_effects=group == "posterior"
         )
+        if group == "posterior":
+            sampled = set(sampled_parameters).union(read_sampled_parameters_attr(trace) or ())
+            names = [name for name in names if name not in sampled]
         if names:
             plan[group] = names
     return plan

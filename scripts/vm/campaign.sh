@@ -23,7 +23,7 @@
 # Successful steps are skipped on rerun: success leaves <step>.ok under the state
 # directory and a rerun skips it, so `run` after an interruption resumes. A
 # failed step leaves <step>.failed and its log; delete nothing to retry, just
-# rerun. Stage P's page re-renders are the exception and run on every pass.
+# rerun. Stage P checks the pages, figure cache and report on every pass.
 # Steps are keyed to the tag, so a new tag starts a new campaign.
 
 set -uo pipefail
@@ -63,7 +63,11 @@ require_clean() {
 # step NAME COMMAND...: run once; success leaves NAME.ok and is skipped on rerun.
 step() {
     local name=$1; shift
-    if [[ -f $STATE/$name.ok ]]; then log "SKIP  $name"; return 0; fi
+    case $name in
+        P-render-*|P-sync|P-prepare-figures)
+            [[ ${PLAN_ONLY:-0} == 1 ]] || rm -f "$STATE/$name.ok" ;;
+        *) if [[ -f $STATE/$name.ok ]]; then log "SKIP  $name"; return 0; fi ;;
+    esac
     if [[ ${PLAN_ONLY:-0} == 1 ]]; then echo "todo  $name :: $*"; return 0; fi
     require_clean
     log "START $name :: $*"
@@ -309,12 +313,11 @@ stage_P() {
     # unchanged that day.
     for model in vg10 vg11 vg12 vg13 vg14 vg15 vg20 vg21 vg22 vg24 vg26; do
         specs+=("P-render-$model::${PY[*]} scripts/fit_model.py $model --config rep --render-only")
-        [[ ${PLAN_ONLY:-0} == 1 ]] || rm -f "$STATE/P-render-$model.ok"
     done
-    serial "${specs[@]}" \
-        "P-sync::${PY[*]} scripts/sync_report_figures.py --config rep --allow-caveats" \
-        "P-prepare-figures::${PY[*]} scripts/prepare_report_figures.py" \
-        "P-render-report::quarto render docs/report"
+    serial "${specs[@]}" || return 1
+    step P-sync "${PY[@]}" scripts/sync_report_figures.py --config rep --allow-caveats || return 1
+    step P-prepare-figures "${PY[@]}" scripts/prepare_report_figures.py || return 1
+    step P-render-report "${PY[@]}" scripts/render_reports.py docs/report
 }
 
 usage() { sed -n '5,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -324,8 +327,12 @@ run_stages() {
     for stage in "$@"; do
         [[ $stage =~ ^[ABCDP]$ ]] || die "unknown stage $stage"
         log "===== stage $stage ($TAG) ====="
-        "stage_$stage" || rc=1
-        log "===== stage $stage $([[ $rc == 0 ]] && echo complete || echo 'finished with failed steps') ====="
+        if "stage_$stage"; then
+            log "===== stage $stage complete ====="
+        else
+            rc=1
+            log "===== stage $stage finished with failed steps ====="
+        fi
     done
     return "$rc"
 }

@@ -87,10 +87,35 @@ def test_stage_p_rerenders_every_page_that_reads_a_comparison():
     }
     assert set(rendered) == reading, sorted(set(rendered) ^ reading)
     # After the robustness matrices those pages read, before the figure sync.
-    assert CAMPAIGN.index('"P-sens-') < CAMPAIGN.index('"P-render-') < CAMPAIGN.index('"P-sync::')
-    # On every pass, not once: a table a retried step writes after a page's
-    # first re-render must still reach it.
-    assert 'rm -f "$STATE/P-render-$model.ok"' in CAMPAIGN, "stage P's re-renders must not be skipped on rerun"
+    assert CAMPAIGN.index('"P-sens-') < CAMPAIGN.index('"P-render-') < CAMPAIGN.index("    step P-sync ")
+
+
+@pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None, reason="requires POSIX bash")
+def test_stage_p_rechecks_book_inputs_and_stops_after_failed_sync(tmp_path):
+    """Exercise two campaign passes without running fits or rendering a book."""
+    functions = CAMPAIGN[CAMPAIGN.index("log() {"):CAMPAIGN.index("command=${1:-}")]
+    harness = """
+STATE=$1
+mkdir -p "$STATE/logs"
+PY=(mock_python)
+DRIVER=(true)
+require_clean() { return 0; }
+mock_python() {
+    echo "$*" >> "$STATE/calls"
+    [[ $1 != scripts/sync_report_figures.py || ${FAIL_SYNC:-0} == 0 ]]
+}
+stage_P || exit 1
+FAIL_SYNC=1
+stage_P && exit 2
+exit 0
+"""
+    result = subprocess.run(["bash", "-c", functions + harness, "test", str(tmp_path)],
+                            text=True, capture_output=True, check=False)
+    assert result.returncode == 0, result.stderr
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert sum("sync_report_figures.py" in c for c in calls) == 2
+    assert sum("scripts/render_reports.py docs/report" in c for c in calls) == 1
+    assert sum("scripts/fit_model.py vg20 " in c for c in calls) == 2
 
 
 def test_stage_p_profiles_us03_comprehension_against_refitted_models():

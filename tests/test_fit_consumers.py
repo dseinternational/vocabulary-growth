@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+from dataclasses import replace
 
 import pytest
 
@@ -56,6 +57,19 @@ def test_a_clean_fit_is_read_without_complaint(tmp_path, monkeypatch):
         )
         == []
     )
+
+
+def test_historical_rep_analysis_checks_sampling_and_prepared_frame(tmp_path, monkeypatch):
+    _stub_validation(monkeypatch, [])
+    checked = {}
+    monkeypatch.setattr(fit_consumers, "require_valid_fit", lambda path, **kwargs: checked.update(kwargs))
+    definition = MODEL_REGISTRY["vg16"]
+    fit_consumers.require_valid_rep_fit(_fit_dir(tmp_path), definition)
+    assert checked["expected_definition"] == definition
+    assert checked["expected_sampling_config_name"] == "rep"
+    assert checked["expected_sampling_parameters"]["chains"] > 0
+    assert checked["expected_source_data_hash"] == "sha256:src"
+    assert checked["expected_analysis_frame_hash"] == "sha256:frame"
 
 
 def test_a_stale_fit_is_refused_by_name(tmp_path, monkeypatch):
@@ -103,6 +117,9 @@ def test_the_frame_hash_is_computed_once_per_model(monkeypatch):
     for _ in range(4):
         fit_consumers._current_frame_hash("vg16", definition)
     assert calls == ["vg16"]
+    variant = replace(definition, config_name="variant")
+    fit_consumers._current_frame_hash("vg16", variant)
+    assert calls == ["vg16", "vg16"]
 
 
 # --- Directory-addressed consumers -------------------------------------------
