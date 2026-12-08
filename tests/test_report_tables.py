@@ -9,6 +9,9 @@ strings. The fixtures are tiny hand-written CSVs in the artefacts' schemas, so
 the tests pin the formatting without touching the figure cache.
 """
 
+import re
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -165,3 +168,49 @@ def test_summary_table_formats_ranges_medians_and_means(tmp_path):
 def test_summary_table_is_pending_without_the_artefact(tmp_path):
     out = rt.summary_table(tmp_path / "nope.csv", "Study")
     assert out.loc[0, "note"] == rt.PENDING_NOTE
+
+
+def test_count_table_and_prose_use_only_reported_ages():
+    frame = pd.DataFrame({"age_months": [18, 24, 30], "Ey_median": [4.5, 20.2, np.nan]})
+    assert rt.summary_value_at_age(frame, 24, "Ey_median") == 20.2
+    for age in (12, 20, 30, 36):
+        assert rt.summary_value_at_age(frame, age, "Ey_median") is None
+    table = rt.format_counts(frame.iloc[:1])
+    assert table.to_dict("records") == [{"Age (mo)": 18, "Expected": 4}]
+    assert rt.format_counts(frame.iloc[:0]) is None
+
+
+def test_report_prose_rejects_duplicate_age_rows():
+    frame = pd.DataFrame({"age_months": [24, 24], "Ey_median": [10.0, 90.0]})
+    with pytest.raises(ValueError, match="more than one row at age 24"):
+        rt.summary_value_at_age(frame, 24, "Ey_median")
+
+
+def test_methods_chapter_reports_synced_caveats_and_missing_evidence(tmp_path, monkeypatch, capsys):
+    chapter = Path(__file__).parents[1] / "docs" / "report" / "methods-models.qmd"
+    cells = re.findall(r"```\{python\}\n(.*?)```", chapter.read_text(encoding="utf8"), re.S)
+    cell = next(source for source in cells if "render_synced_convergence" in source)
+    monkeypatch.chdir(tmp_path)
+    figures = tmp_path / "figures"
+    figures.mkdir()
+    exec(cell, {})
+    output = capsys.readouterr().out
+    assert "diagnostics table is unavailable" in output and "caveat table is unavailable" in output
+
+    diagnostics = figures / "convergence_diagnostics.csv"
+    caveats = figures / "convergence_caveats.csv"
+    diagnostics.write_text("model,divergences,max_rhat,min_ess,min_bfmi,soft_caveats\n")
+    caveats.write_text("model,caveat,consequence\n")
+    exec(cell, {})
+    output = capsys.readouterr().out
+    assert "lists no fits" in output and "contains no entries" in output
+    assert "cleared" not in output
+
+    with diagnostics.open("a") as dest:
+        dest.write("VG11,2,1.002,540,0.45,divergences\n")
+    with caveats.open("a") as dest:
+        dest.write("VG11,Two divergences,Inspect affected quantities\n")
+    exec(cell, {})
+    output = capsys.readouterr().out
+    assert "tbl-synced-diagnostics" in output and "tbl-synced-caveats" in output
+    assert "VG11" in output and "Two divergences" in output and "Inspect affected quantities" in output

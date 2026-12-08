@@ -6,10 +6,9 @@
 The Quarto chapters call these from ``#| output: asis`` cells. A table is emitted
 as Markdown rather than returned as a DataFrame so that the pandas index never
 renders, the size can be set per format (a styled div for HTML, a LaTeX size
-group for PDF), and the caption carries the cross-reference label. The builders
-read the CSV artefacts the ``descriptives`` stage of
-``scripts/prepare_report_figures.py`` writes into
-the report's figure cache and return display-ready frames of strings.
+group for PDF), and the caption carries the cross-reference label. The table
+builders format posterior summaries and the descriptive tables written by
+``scripts/prepare_report_figures.py``.
 """
 
 from pathlib import Path
@@ -177,3 +176,67 @@ def td_forms_alignment_table(table_path, spread_path):
     )
     wide.columns.name = None
     return wide.reset_index().rename(columns={"age": "Age (months)"})
+
+
+_COUNT_COLS = {
+    "age_months": "Age (mo)",
+    "Ey_median": "Expected",
+    "Ey_ci50_lo": "Expected 50% lo",
+    "Ey_ci50_hi": "Expected 50% hi",
+    "Ey_ci_lo": "Expected 89% lo",
+    "Ey_ci_hi": "Expected 89% hi",
+    "Y_ci_lo": "Individual 89% lo",
+    "Y_ci_hi": "Individual 89% hi",
+}
+
+
+def format_counts(df):
+    """Select and label reference expected counts and predictive intervals."""
+    if df is None or df.empty:
+        return None
+    cols = [c for c in _COUNT_COLS if c in df.columns]
+    out = df[cols].rename(columns=_COUNT_COLS)
+    num = out.select_dtypes("number").columns
+    out[num] = out[num].round(0).astype("Int64", errors="ignore")
+    return out
+
+
+def summary_value_at_age(frame, age, column):
+    """Return the reported value for an age. Repeated ages make the summary ambiguous."""
+    if frame is None or "age_months" not in frame or column not in frame:
+        return None
+    values = frame.loc[frame["age_months"].eq(age), column]
+    if len(values) > 1:
+        raise ValueError(f"The summary reports more than one row at age {age} for {column}.")
+    return None if values.empty or pd.isna(values.iloc[0]) else values.iloc[0]
+
+
+def render_synced_convergence(directory):
+    """Display the achieved diagnostics and caveats exported by figure sync."""
+    root = Path(directory)
+    diagnostics_path = root / "convergence_diagnostics.csv"
+    if diagnostics_path.exists():
+        diagnostics = pd.read_csv(diagnostics_path, keep_default_na=False)
+        if diagnostics.empty:
+            print("_The synced diagnostics table lists no fits._\n")
+        else:
+            labels = {
+                "model": "Model", "divergences": "Divergences", "max_rhat": "Max R-hat",
+                "min_ess": "Min ESS", "min_bfmi": "Min BFMI", "soft_caveats": "Flags",
+            }
+            print_small_table(diagnostics[list(labels)].rename(columns=labels),
+                              "Sampling diagnostics for the synced fits.", "tbl-synced-diagnostics")
+    else:
+        print("_The synced diagnostics table is unavailable._\n")
+
+    caveats_path = root / "convergence_caveats.csv"
+    if not caveats_path.exists():
+        print("_The synced caveat table is unavailable._")
+        return
+    caveats = pd.read_csv(caveats_path, keep_default_na=False)
+    if caveats.empty:
+        print("_The synced caveat table contains no entries._")
+        return
+    labels = {"model": "Model", "caveat": "Caveat", "consequence": "Consequence"}
+    print_small_table(caveats[list(labels)].rename(columns=labels),
+                      "Recorded convergence caveats and their consequences.", "tbl-synced-caveats")

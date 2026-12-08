@@ -24,7 +24,7 @@ things are scored, in increasing order of what they test:
    the studies it did see. A new study landing inside that spread is the
    direct test of the reference-child estimand.
 
-3. **Within-child prediction.** For children with two visits, the first visit is
+3. **Within-child prediction.** For children with a recorded t1 and a later t2, the first visit is
    conditioned on and the second predicted. This is the only test here of the
    between-child scales and of the correlation between a child's comprehension
    standing and their conversion of comprehension into speech, which the fitted
@@ -52,6 +52,7 @@ import hashlib
 import json
 import os
 from datetime import UTC, datetime
+from pathlib import Path
 
 import arviz as az
 import numpy as np
@@ -60,13 +61,15 @@ from scipy.special import expit, logsumexp
 from scipy.stats import betabinom
 
 from vocab_growth.comparisons_provenance import fit_manifest_fingerprint
+from vocab_growth.data_utils import validate_subject_ids
 from vocab_growth.environment import output_root, set_output_root
 from vocab_growth.fit_consumers import (
     add_allow_stale_argument,
     require_current_fit,
 )
-from vocab_growth.models.catalogue import CATALOGUE
-from vocab_growth.models.definitions import MODEL_REGISTRY
+from vocab_growth.models.build_utils import require_valid_counts
+from vocab_growth.models.definitions import MODEL_REGISTRY, ModelType, Outcome
+from vocab_growth.models.observation_arrays import sex_contrast_codes
 from vocab_growth.models.subject_effects import slope_reference_age
 from vocab_growth.predictive_mixtures import conditioned_resample, importance_weights
 
@@ -89,6 +92,10 @@ def _interp_draws(
     x_plot: np.ndarray, values: np.ndarray, ages: np.ndarray
 ) -> np.ndarray:
     """Interpolate ``values`` (draws x plot_id) onto ``ages``; returns draws x n."""
+    if not np.all(np.isfinite(ages) & (ages >= x_plot[0]) & (ages <= x_plot[-1])):
+        raise ValueError(
+            f"Prediction ages must lie on the fitted grid ({x_plot[0]:g} to {x_plot[-1]:g} months)."
+        )
     out = np.empty((values.shape[0], ages.size), dtype=float)
     for i in range(values.shape[0]):
         out[i] = np.interp(ages, x_plot, values[i])
@@ -120,7 +127,8 @@ def child_structure(posterior, definition) -> str:
     ``slope``   -- VG19: an independent 2x2 (intercept, slope) block per outcome.
     ``constant``-- VG09/VG10/VG16/VG20: a time-constant pair, correlated only if
                    the model estimates ``rho_uq``.
-    ``none``    -- VG01/VG02 and the other univariate models: no child effects.
+    ``univariate`` -- one time-constant child effect on the outcome.
+    ``none``    -- no child effects.
 
     Detected from the trace by the names each construction emits, matching
     ``common_bivariate._child_slope_block`` and ``_unseen_child_factor_deltas``.
@@ -130,6 +138,8 @@ def child_structure(posterior, definition) -> str:
         return "factor"
     if {"tau_subj_u_0", "tau_subj_u_1", "tau_subj_u_rho"} <= set(v):
         return "slope"
+    if "tau_subject" in v:
+        return "univariate"
     if "tau_subj_u" in v:
         return "constant"
     return "none"
@@ -157,6 +167,10 @@ def draw_child_params(posterior, definition, structure, draws, rng, shape):
     d = draws
     exp = (Ellipsis,) + (None,) * (len(shape) - 1)
 
+    if structure == "univariate":
+        out[..., 0] = rng.standard_normal(shape) * _flat(posterior, "tau_subject")[d][exp]
+        return out
+
     if structure == "factor":
         # b = L z, with L the fitted loadings and z a fresh standard normal per
         # child; indices 0,1 are the understood intercept and slope and 2,3 the
@@ -178,7 +192,7 @@ def draw_child_params(posterior, definition, structure, draws, rng, shape):
         return out
 
     t_su = _flat(posterior, "tau_subj_u")[d][exp]
-    t_sq = _flat(posterior, "tau_subj_q")[d][exp]
+    t_sq = _flat(posterior, "tau_subj_q")[d][exp] if "tau_subj_q" in posterior.data_vars else 0.0
     rho = _rho(posterior, d)[exp]
     zu = rng.standard_normal(shape)
     zq = rng.standard_normal(shape)
@@ -254,6 +268,21 @@ def engine_profile(posterior) -> dict:
     }
 
 
+def _curve_draws(post, x_plot, frame, draws, profile, key):
+    """Interpolate a fitted curve and include the row's sex contrast on each logit."""
+    values = _flat(post, profile[key])[draws]
+    curve = _interp_draws(x_plot, values, frame["age"].to_numpy(dtype=float))
+    if key not in ("f", "h") or "sex" not in frame:
+        return curve
+    coefficient = "beta_sex_q" if key == "h" else (
+        "beta_sex_u" if profile["f"] == "f_u_plot" else "beta_sex"
+    )
+    if coefficient in post.data_vars:
+        contrast = sex_contrast_codes(frame, allow_unknown=True)
+        curve += _flat(post, coefficient)[draws, None] * contrast
+    return curve
+
+
 def _study_draw(posterior, name, draws, rng, shape):
     """Study offsets at the fitted between-study scale, leading axis the draws."""
     if name is None:
@@ -268,8 +297,8 @@ def marginal_prediction(post, x_plot, frame, draws, rng, n_trials, definition):
     structure = child_structure(post, definition)
     ref = child_ref_age(structure, definition)
     ages = frame["age"].to_numpy(dtype=float)
-    f_u = _interp_draws(x_plot, _flat(post, prof["f"])[draws], ages)
-    k_u = _interp_draws(x_plot, _flat(post, prof["ku"])[draws], ages)
+    f_u = _curve_draws(post, x_plot, frame, draws, prof, "f")
+    k_u = _curve_draws(post, x_plot, frame, draws, prof, "ku")
     n_draw = f_u.shape[0]
     codes, _ = pd.factorize(frame["subject_id"])
     n_child = int(codes.max()) + 1
@@ -284,8 +313,8 @@ def marginal_prediction(post, x_plot, frame, draws, rng, n_trials, definition):
 
     series = [("understood", y_u, frame["understood"].to_numpy())]
     if prof["bivariate"]:
-        h = _interp_draws(x_plot, _flat(post, prof["h"])[draws], ages)
-        k_s = _interp_draws(x_plot, _flat(post, prof["ks"])[draws], ages)
+        h = _curve_draws(post, x_plot, frame, draws, prof, "h")
+        k_s = _curve_draws(post, x_plot, frame, draws, prof, "ks")
         q = expit(
             h + _study_draw(post, prof["tau_q"], draws, rng, (n_draw, 1)) + dq_child
         )
@@ -353,12 +382,16 @@ def study_offset(post, x_plot, frame, draws, n_trials, definition, n_nodes=25):
     the child effect integrated out by Gauss-Hermite quadrature, which handles a
     zero count as the ordinary Beta-Binomial event it is.
 
-    Two approximations, both deliberate. The child effect is integrated as a
+    The child effect is integrated as a
     single Gaussian at its marginal scale for the frame's median age; for a
     slope or factor model that scale is age-varying, so this is inexact for
     them. And every row is integrated independently, so two visits of one child
     are treated as two children. That independence approximation can change the
-    point estimate and understate its uncertainty on a frame with repeat visits. The reference for that sampling error is the
+    point estimate and understate its uncertainty on a frame with repeat visits.
+    The speech profile also averages the child conversion effect over its prior
+    distribution. When comprehension and conversion are correlated, it omits
+    the information the observed comprehension count gives about conversion.
+    The reference for sampling error is the
     simulation in ``predict_new_study_checks.py null``, which carries the
     frame's own visit structure, not the interval reported here.
     """
@@ -366,8 +399,8 @@ def study_offset(post, x_plot, frame, draws, n_trials, definition, n_nodes=25):
     structure = child_structure(post, definition)
     ref = child_ref_age(structure, definition)
     ages = frame["age"].to_numpy(dtype=float)
-    f_u = _interp_draws(x_plot, _flat(post, prof["f"])[draws], ages).mean(axis=0)
-    k_u = _interp_draws(x_plot, _flat(post, prof["ku"])[draws], ages).mean(axis=0)
+    f_u = _curve_draws(post, x_plot, frame, draws, prof, "f").mean(axis=0)
+    k_u = _curve_draws(post, x_plot, frame, draws, prof, "ku").mean(axis=0)
 
     rng0 = np.random.default_rng(0)
     probe = draw_child_params(
@@ -399,12 +432,13 @@ def study_offset(post, x_plot, frame, draws, n_trials, definition, n_nodes=25):
 
     y_u = frame["understood"].to_numpy(dtype=np.int64)
     trials_u = np.full(y_u.size, n_trials, dtype=np.int64)
-    jobs = [("understood", f_u, k_u, y_u, trials_u, t_su, prof["tau_u"], "delta_u")]
+    fitted_u = "delta_u" if prof["bivariate"] else "delta"
+    jobs = [("understood", f_u, k_u, y_u, trials_u, t_su, prof["tau_u"], fitted_u)]
     # A comprehension-only frame (``load_frame(require_spoken=False)``) has no
     # spoken count, so it has no production-ratio offset to profile.
-    if prof["bivariate"] and "spoken" in frame:
-        h = _interp_draws(x_plot, _flat(post, prof["h"])[draws], ages).mean(axis=0)
-        k_s = _interp_draws(x_plot, _flat(post, prof["ks"])[draws], ages).mean(axis=0)
+    if prof["bivariate"] and "spoken" in frame and np.any(y_u > 0):
+        h = _curve_draws(post, x_plot, frame, draws, prof, "h").mean(axis=0)
+        k_s = _curve_draws(post, x_plot, frame, draws, prof, "ks").mean(axis=0)
         ok = y_u > 0
         jobs.append(
             (
@@ -454,6 +488,18 @@ def _normalised(logw):
     return w / w.sum(axis=2, keepdims=True)
 
 
+def paired_visits(frame: pd.DataFrame) -> pd.DataFrame:
+    """Select one t1 and one t2, allowing ages rounded to the same month."""
+    if "timepoint" not in frame:
+        return frame.iloc[:0]
+    visits = frame.loc[frame["timepoint"].isin(["t1", "t2"])].sort_values(
+        ["subject_id", "age", "timepoint"]
+    )
+    return visits.groupby("subject_id").filter(
+        lambda group: list(group["timepoint"]) == ["t1", "t2"]
+    )
+
+
 def within_child(
     post, x_plot, frame, draws, rng, n_trials, definition, n_candidates=160, chunk=250
 ):
@@ -474,12 +520,7 @@ def within_child(
         return pd.DataFrame(), pd.DataFrame()
     ref = child_ref_age(structure, definition)
 
-    pairs = (
-        frame[frame["timepoint"].isin(["t1", "t2"])]
-        .sort_values(["subject_id", "age"])
-        .groupby("subject_id")
-        .filter(lambda g: len(g) == 2)
-    )
+    pairs = paired_visits(frame)
     if pairs.empty:
         return pd.DataFrame(), pd.DataFrame()
     first = pairs.groupby("subject_id").first().reset_index()
@@ -491,12 +532,11 @@ def within_child(
     y_s1 = first["spoken"].to_numpy()[None, :, None]
     y_u2 = second["understood"].to_numpy()[None, :, None]
     y_s2 = second["spoken"].to_numpy()[None, :, None]
-    curves = {k: _flat(post, prof[k]) for k in ("f", "h", "ku", "ks")}
 
     nd, nc, nk = len(draws), len(first), n_candidates
     interpolated = {
-        (key, visit): _interp_draws(x_plot, curve[draws], ages)
-        for key, curve in curves.items() for visit, ages in ((1, a1), (2, a2))
+        (key, visit): _curve_draws(post, x_plot, visits, draws, prof, key)
+        for key in ("f", "h", "ku", "ks") for visit, visits in ((1, first), (2, second))
     }
     sample_u = np.empty((nd, nc), dtype=np.int64)
     sample_s = np.empty((nd, nc), dtype=np.int64)
@@ -602,43 +642,52 @@ def within_child(
     return pd.concat(out, ignore_index=True), lpd
 
 
-def load_frame(path: str, *, require_spoken: bool = True) -> tuple[pd.DataFrame, dict]:
-    """Read an external frame and apply the two admissibility rules.
+def load_frame(
+    path: str, *, require_spoken: bool = True, n_trials: int | None = None
+) -> tuple[pd.DataFrame, dict]:
+    """Read complete observations for the requested outcomes on this form.
 
-    Rows whose comprehension count exceeds the form are dropped (they are the
-    source's own flagged errors), and so are rows missing either outcome. The
-    fitted Down syndrome pool carries 448 spoken-only rows on a fallback
-    likelihood; a frame holding any would otherwise be compared against NaN,
-    which silently reads as a miss and deflates every coverage figure. Scoring
-    the fallback branch is separate work.
-
-    A frame with no spoken count is refused unless ``require_spoken`` is false.
-    ``us_03`` is one: its expressive count is a union of spoken and signed
-    words, recorded as ``produced``, and must not be scored as speech. With
-    ``require_spoken=False`` such a frame is read for comprehension alone: rows
-    need only an understood count, and the frame carries no ``spoken`` column,
-    so nothing downstream can score one by mistake. A frame that does have
-    spoken counts is read as before.
+    Paired speech scoring needs a whole spoken count within comprehension.
+    A comprehension-only analysis keeps all usable comprehension counts,
+    including those without speech. A produced union cannot substitute for speech.
+    Use raw counts on the fitted reference scale. A shorter form constrains the
+    observed counts. It does not rescale them or censor predictions. When supplied,
+    n_trials also bounds every count that can enter the fitted count likelihood.
     """
     frame = pd.read_csv(path)
+    if "study" in frame and frame["study"].nunique(dropna=False) > 1:
+        raise ValueError("Supply one study per file. The prediction draws one shared study effect.")
     has_spoken = "spoken" in frame and bool(frame["spoken"].notna().any())
-    if not has_spoken and require_spoken:
+    if require_spoken and not has_spoken:
         raise ValueError(
             f"{path} has no spoken count, so its rows cannot be scored for speech. "
-            "Only predict_new_study_checks.py's comprehension profile reads such a frame."
+            "Comprehension-only scoring remains available."
         )
-    kept = frame[frame["understood"] <= frame["survey_vocab_max"]].copy()
-    over_form = len(frame) - len(kept)
-    complete = kept["understood"].notna()
-    if has_spoken:
-        complete &= kept["spoken"].notna()
-    else:
+    exceeding = frame["understood"] > frame["survey_vocab_max"]
+    over_form = int(exceeding.sum())
+    kept = frame.loc[~exceeding].copy()
+    outcomes = ["understood", "spoken"] if require_spoken else ["understood"]
+    if not require_spoken:
         kept = kept.drop(columns="spoken", errors="ignore")
+    complete = kept[outcomes].notna().all(axis=1)
     incomplete = int((~complete).sum())
-    kept = kept[complete].copy()
-    kept["understood"] = kept["understood"].astype(np.int64)
-    if has_spoken:
-        kept["spoken"] = kept["spoken"].astype(np.int64)
+    kept = kept.loc[complete].copy()
+    if kept.empty:
+        raise ValueError("The frame has no complete rows within the form ceiling.")
+    validate_subject_ids(kept)
+    if not np.isfinite(kept["survey_vocab_max"]).all():
+        raise ValueError("Every scored row needs a finite form ceiling.")
+    count_limit = n_trials if n_trials is not None else kept["survey_vocab_max"].max()
+    for outcome in outcomes:
+        require_valid_counts(kept[outcome].to_numpy(), outcome, count_limit)
+        kept[outcome] = kept[outcome].astype(np.int64)
+    if require_spoken and (kept["spoken"] > kept["understood"]).any():
+        raise ValueError("A paired speech count cannot exceed the understood count.")
+    if "sex" in kept:
+        # Resolve a child's sex across visits before taking any visit or age subset.
+        study = kept["study"] if "study" in kept else ""
+        codes = sex_contrast_codes(kept.assign(study=study), allow_unknown=True)
+        kept["sex"] = pd.Series(codes, index=kept.index).map({0.5: "F", -0.5: "M"})
     if "timepoint" not in kept:
         kept["timepoint"] = "t1"
     counts = {
@@ -647,13 +696,23 @@ def load_frame(path: str, *, require_spoken: bool = True) -> tuple[pd.DataFrame,
         "rows_dropped_missing_outcome": incomplete,
         "rows_scored": int(len(kept)),
         "children": int(kept["subject_id"].nunique()),
-        "outcomes_scored": ["understood", "spoken"] if has_spoken else ["understood"],
+        "outcomes_scored": outcomes,
     }
     return kept.reset_index(drop=True), counts
 
 
+def supports_new_study_prediction(definition) -> bool:
+    """The scorer implements comprehension alone and the nested speech likelihood."""
+    if definition.model_type is ModelType.UNIVARIATE:
+        return definition.outcome is Outcome.UNDERSTOOD
+    return definition.model_type is ModelType.BIVARIATE and not definition.use_cross_lag
+
+
 def load_posterior(model_key: str, root: str, *, allow_stale: bool = False):
     """The model of record's posterior, its plot grid and its total draw count."""
+    if not supports_new_study_prediction(MODEL_REGISTRY[model_key]):
+        raise ValueError(f"{model_key}: the scorer requires a comprehension model or a nested "
+                         "comprehension and speech model without a cross-lag.")
     mdir = _model_dir(model_key, root)
     # Out-of-sample coverage is a claim about a fit predicting an unseen study.
     # If the fit's own frame has moved, the claim is about a model that no
@@ -673,7 +732,9 @@ def load_posterior(model_key: str, root: str, *, allow_stale: bool = False):
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--frame", required=True, help="CSV of the unseen study")
-    ap.add_argument("--model", default="vg20")
+    ap.add_argument("--model", default="vg20", choices=[
+        key for key, definition in MODEL_REGISTRY.items() if supports_new_study_prediction(definition)
+    ])
     ap.add_argument("--label", default=None, help="name for the output directory")
     ap.add_argument("--draws", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=20260903)
@@ -681,14 +742,14 @@ def main() -> None:
     add_allow_stale_argument(ap)
     args = ap.parse_args()
 
-    if args.model not in CATALOGUE:
-        raise SystemExit(f"unknown model {args.model!r}")
     set_output_root(args.out)
     root = output_root()
     definition = MODEL_REGISTRY[args.model]
     n_trials = definition.n_trials
 
-    kept, counts = load_frame(args.frame)
+    kept, counts = load_frame(
+        args.frame, require_spoken=definition.model_type is ModelType.BIVARIATE, n_trials=n_trials
+    )
     print(
         f"[frame] {args.frame}: {counts['rows_in_file']} rows; dropped "
         f"{counts['rows_dropped_exceeding_form']} exceeding the form and "
@@ -729,18 +790,16 @@ def main() -> None:
     off.to_csv(os.path.join(odir, f"oos_study_offset_{args.model}.csv"), index=False)
 
     cond, lpd = within_child(post, x_plot, kept, draws, rng, n_trials, definition)
-    if not cond.empty:
-        cond.to_csv(
-            os.path.join(odir, f"oos_within_child_{args.model}.csv"), index=False
-        )
-        cond_cov = _coverage_table(cond, "outcome")
-        cond_cov.to_csv(
-            os.path.join(odir, f"oos_within_child_coverage_{args.model}.csv"),
-            index=False,
-        )
-        lpd.to_csv(
-            os.path.join(odir, f"oos_within_child_lpd_{args.model}.csv"), index=False
-        )
+    cond_cov = _coverage_table(cond, "outcome") if not cond.empty else pd.DataFrame()
+    for stem, table in (
+        ("oos_within_child", cond), ("oos_within_child_coverage", cond_cov), ("oos_within_child_lpd", lpd)
+    ):
+        path = Path(odir) / f"{stem}_{args.model}.csv"
+        if table.empty:
+            # Collation discovers these model-specific tables by filename.
+            path.unlink(missing_ok=True)
+        else:
+            table.to_csv(path, index=False)
 
     manifest = {
         "generated_at_utc": datetime.now(UTC).isoformat(),

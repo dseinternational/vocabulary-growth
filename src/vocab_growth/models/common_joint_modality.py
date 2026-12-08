@@ -47,7 +47,7 @@ import vocab_growth.environment as local_env
 import vocab_growth.intervals as intervals
 import vocab_growth.posterior_analysis as posterior_analysis
 import vocab_growth.reporting_ages as reporting_ages
-from vocab_growth.administration_loo import LikelihoodFactor
+from vocab_growth.administration_loo import JOINT_FACTORS
 from vocab_growth.cross_tab_sources import (
     ES01_STUDY_ID,
     NZ01_STUDY_ID,
@@ -1590,7 +1590,8 @@ def build_model_graph(
                 pm.math.maximum(1 - rg - qg + pi_both, 0.0),
                 dims=f"{grid}_id",
             )
-            # data-identified union and independence union (out of understood)
+            # Both unions are proportions of the full inventory. Multiplying
+            # by pug converts from the share of understood words.
             pm.Deterministic(
                 f"p_any_{grid}", pug * (rg + qg - pi_both), dims=f"{grid}_id"
             )
@@ -1758,13 +1759,7 @@ def diagnostics(context: JointContext, definition: JointModelDefinition):
             # `psi`, this model's headline association, and the per-outcome
             # scores above omit them entirely -- so before this the LOO never
             # scored the quantity the model exists to estimate.
-            administration_factors=(
-                LikelihoodFactor("y_u_obs", "obs_u_mask"),
-                LikelihoodFactor("y_s_obs", "obs_s_mask"),
-                LikelihoodFactor("y_sign_obs", "obs_sign_mask"),
-                LikelihoodFactor("cells_obs", "obs_cells_mask"),
-                LikelihoodFactor("nz_prod_cells_obs", "obs_prod_mask"),
-            ),
+            administration_factors=JOINT_FACTORS,
         )
         return
 

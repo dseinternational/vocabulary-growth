@@ -179,3 +179,4 @@ Keep data decisions, analysis evidence and completed run records when later work
 | [202610221200](202610221200-documentation-review.md)                             | Repository documentation and source-comment review           | Documentation review record                 |
 | [202611111800](202611111800-fast-math-and-separately-compiled-fits.md)           | Fast-math and separately compiled fits                       | Dated analysis                              |
 | [202612021536](202612021536-ty-type-checking.md)                                 | Type checking with ty                                        | Implementation record                       |
+| [202612081100](202612081100-repository-review.md)                                | Review of fit handling, statistical comparisons and reports  | Methodological correction record            |

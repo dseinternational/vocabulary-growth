@@ -215,6 +215,19 @@ def test_priors_table_carries_the_factor_block(tmp_path, capsys):
     assert "arcsine" not in out
 
 
+@pytest.mark.parametrize("rank", [1, 2])
+def test_factor_sensitivity_prior_matches_the_loading_dimension(rank):
+    spec = {**_VG22_DEFINITION["subject_factor"], "rank": rank}
+    _, rows = report_cells._factor_rows({**_VG22_DEFINITION, "subject_factor": spec}, set())
+    text = " ".join(" ".join(row) for row in rows)
+    assert "uniform on $(-1, 1)$" not in text
+    if rank == 1:
+        assert "by construction at rank 1" in text
+        assert "The other five implied correlations" not in text
+    else:
+        assert "arcsine on $(-1, 1)$ at rank 2" in text
+
+
 def test_the_factor_block_replaces_the_parent_child_intercept_rows(tmp_path, capsys):
     """`tau_subj_u` is a deterministic here, equal to the level scale.
 
@@ -927,7 +940,7 @@ def test_non_hierarchical_fits_do_not_get_that_explanation(tmp_path, capsys):
 def test_dropped_degenerate_observations_are_disclosed(tmp_path, capsys):
     row = {**_CLEAN_ROW, "n_dropped_degenerate": 12}
     report_cells.render_loo_section(str(_loo_fit(tmp_path, [row])))
-    assert "12 observation(s) were excluded as degenerate" in capsys.readouterr().out
+    assert "exclude 12 pointwise contributions" in capsys.readouterr().out
 
 
 # A three-outcome table, as every joint/trivariate engine writes: one row per
@@ -946,6 +959,19 @@ def test_single_outcome_loo_keeps_the_administration_label(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "so this is leave-one-administration-out" in out
     assert "leave-one-likelihood-term-out" not in out
+
+
+@pytest.mark.parametrize("label", [
+    "words spoken (conditional on observed understood history)",
+    "words spoken (conditional on the child's observed sign history)",
+    "words spoken",  # Older summary written from the trace.
+])
+def test_conditional_spoken_loo_does_not_become_an_administration_score(tmp_path, capsys, label):
+    fit = _loo_fit(tmp_path, [{**_CLEAN_ROW, "outcome": label}])
+    report_cells.render_loo_section(str(fit))
+    text = capsys.readouterr().out
+    assert f"**{label}** likelihood term" in text
+    assert "leave-one-administration-out" not in text
 
 
 def test_multi_outcome_loo_is_not_labelled_leave_one_administration_out(
@@ -970,8 +996,7 @@ def test_multi_outcome_loo_is_not_labelled_leave_one_administration_out(
     assert "not independent held-out units" in out
     # Still usable for model comparison -- the finding is about the label, not
     # about the number, and a reader must not be sent away from a valid check.
-    assert "Comparing models on these per-outcome numbers is still sound" in out
-    assert "must not be read as whole-administration predictive accuracy" in out
+    assert "same observations with the same conditioning information" in out
     # This fixture carries no administration row, so the section must say so
     # rather than leave the conditional rows reading as the whole story.
     assert "no administration-level row" in out
@@ -1164,19 +1189,19 @@ def test_headline_dispersion_uses_the_draw_wise_contrast(tmp_path, capsys):
     out = capsys.readouterr().out
     # kappa is marginal count dispersion, not a between-child quantity.
     assert "Spread between children" not in out
-    assert "Spread across same-age administrations" in out
-    assert "widens with age" in out
-    assert "P(widens) = 0.99" in out
-    assert "ratio ×3.30 (2.10 – 4.80)" in out
+    assert "Variance inflation across administrations" in out
+    assert "P(older factor > younger factor) = 0.99" in out
+    assert "older/younger ratio 3.30 (2.10 to 4.80)" in out
 
 
-def test_headline_dispersion_with_unresolved_direction_says_so(tmp_path, capsys):
-    trend = {**_TREND, "p_widens": [0.62]}
+def test_headline_dispersion_does_not_call_equal_factors_narrowing(tmp_path, capsys):
+    trend = dict(_TREND, vif_old_median=[12.0], vif_ratio_median=[1.0],
+                 vif_ratio_ci_lo=[1.0], vif_ratio_ci_hi=[1.0], p_widens=[0.0])
     _write_kappa(str(tmp_path), trend=trend)
     report_cells.render_headline_quantities(str(tmp_path))
     out = capsys.readouterr().out
-    assert "does not change clearly" in out
-    assert "widens with age" not in out
+    assert "narrows" not in out
+    assert "older/younger ratio 1.00 (1.00 to 1.00)" in out
 
 
 def test_headline_dispersion_without_trend_table_is_hedged(tmp_path, capsys):
@@ -1184,7 +1209,7 @@ def test_headline_dispersion_without_trend_table_is_hedged(tmp_path, capsys):
     report_cells.render_headline_quantities(str(tmp_path))
     out = capsys.readouterr().out
     assert "Spread between children" not in out
-    assert "read off the median curve; refit for a draw-wise contrast" in out
+    assert "endpoint medians only" in out
 
 
 def test_headline_dispersion_is_labelled_residual_with_child_effects(tmp_path, capsys):
@@ -1198,8 +1223,8 @@ def test_headline_dispersion_is_labelled_residual_with_child_effects(tmp_path, c
     )
     report_cells.render_headline_quantities(str(tmp_path))
     out = capsys.readouterr().out
-    assert "Within-child spread between same-age administrations" in out
-    assert "Spread across same-age administrations" not in out
+    assert "Residual variance inflation after child effects" in out
+    assert "Variance inflation across administrations" not in out
 
 
 def test_headline_dispersion_labels_are_per_outcome(tmp_path, capsys):
@@ -1218,10 +1243,10 @@ def test_headline_dispersion_labels_are_per_outcome(tmp_path, capsys):
     report_cells.render_headline_quantities(str(tmp_path))
     out = capsys.readouterr().out
     assert (
-        "Within-child spread between same-age administrations, words understood"
+        "Residual variance inflation after child effects, words understood"
         in out
     )
-    assert "Spread across same-age administrations, words spoken" in out
+    assert "Variance inflation across administrations, words spoken" in out
 
 
 # --------------------------------------------------------------------------
@@ -1368,9 +1393,9 @@ def test_expectations_table_prefers_population_and_single_child_columns(tmp_path
     report_cells.render_expectations_table("s", directory=str(fit))
     out = capsys.readouterr().out
     assert "| 12 | 11 | 4–20 | 0–40 | 50% | 70% | 90% | 30 |" in out
-    assert "Half of children" in out and "Nine in ten children" in out
-    assert "**population-level** median" in out
-    assert "**single-child** ranges" in out
+    assert "50% predictive interval" in out and "89% predictive interval" in out
+    assert "posterior median of the reference curve" in out
+    assert "possible scores on one assessment" in out
     # 36 months has no nearby observations and is the last row: beyond the data.
     assert "| 36† |" in out
     assert "† Ages above 24 months" in out
@@ -1388,7 +1413,7 @@ def test_expectations_table_falls_back_when_the_engine_writes_no_predictive_colu
     out = capsys.readouterr().out
     assert "| 18 | 10 | 8–12 | 5–15 |" in out
     assert "50% interval" in out and "89% interval" in out
-    assert "no single-child predictive columns" in out
+    assert "no predictive intervals for an individual assessment" in out
     assert "P(no words)" not in out
 
 

@@ -1,7 +1,7 @@
 # Model report house style
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08.
 
 Each `docs/models/vgNN/index.qmd` is copied into a fit's output directory and rendered there. The template explains the model; the fit supplies its numbers. This guide replaces the former template-review checklist, which is retained in Git history.
 
@@ -65,6 +65,6 @@ A curve of production ratio against comprehension can trace the reference child'
 
 Match the LOO description to the likelihood term held out. For a multi-outcome model, holding out a spoken likelihood term while retaining observed comprehension is a conditional assessment. It is not a forecast of every outcome for a new child. Aggregating terms by administration does not by itself remove outcome information used in denominators or lag predictors.
 
-VG15's standard LOO excludes the composition likelihoods that identify $\psi$. That score therefore cannot validate the sign-speech association. Lagged models also require checks that prevent the held-out outcome from entering another row's predictor. Use the dedicated child-held-out or forward-scoring procedures for the questions they were designed to answer.
+VG15's per-outcome scores exclude the counts of words in each speech and signing category that inform $\psi$. Its combined administration score includes those counts when the fit supplies the composition likelihoods. That score assesses prediction of the joint observations. It cannot isolate the accuracy of $\psi$. VG16 and VG25 report a single conditional spoken score because an earlier count can enter a later row's lag predictor. Use the dedicated child-held-out or forward-scoring procedures for the questions they were designed to answer.
 
 See the [model inventory](README.md), [prior guide](PRIORS.md) and [critical-review programme](../runbooks/critical-review.md) for model roles, assumptions and release checks.

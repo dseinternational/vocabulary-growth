@@ -165,7 +165,7 @@ def test_milestone_table_flags_unreached_and_below_support():
         [10.0, 50.0, 120.0],   # never reaches 400
         [500.0, 600.0, 700.0],  # already > 400 at age 8 → unidentified
     ])
-    tbl = comparison.milestone_table(W, ages, targets=[400])
+    tbl = comparison.milestone_table(W, ages, targets=iter([400]))
     row = tbl.iloc[0]
     assert row["prop_reaching"] == 0.0
     assert row["age_median"] is None
@@ -800,6 +800,16 @@ def _weighted_fixture():
         "age": [12.0] * 10 + [60.0] * 10,
     })
     return ages, n_draw, offsets, frame
+
+
+def test_study_weights_still_normalise_far_from_all_observations():
+    _, _, _, frame = _weighted_fixture()
+    # At 36 months both studies are 24 months away. Each raw weight rounds to
+    # zero with this bandwidth, but the relative weights are exactly equal.
+    weights = comparison.administration_weights(frame, np.array([36., 90.]), bandwidth=0.1)
+    np.testing.assert_allclose(weights, [[.5, .5], [0., 1.]])
+    with pytest.raises(ValueError, match="bandwidth"):
+        comparison.administration_weights(frame, np.array([36.]), bandwidth=0.)
 
 
 def test_univariate_weighted_child_follows_the_studies_present_at_each_age(tmp_path):

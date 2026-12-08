@@ -94,21 +94,9 @@ def _write_csv(filename: str, header: list[str], rows: list[list[Any]]) -> str:
 def _write_convergence_records(model_sources: list[tuple[str, str]]) -> None:
     """Record each synced model's achieved diagnostics and soft-tier caveats.
 
-    Emitted as CSV rather than left for the report to read from each fit's
-    ``diagnostics_summary.json``, because :data:`COPY_EXTS` deliberately syncs only
-    figures and summary tables — a JSON reader in the report would silently render
-    "pending" forever. Widening the allowlist would instead push the fit manifest
-    and lifecycle state into the cache, which the report has no use for.
-
-    Written on every sync, not only under ``--allow-caveats``, and always
-    rewritten — including to a header-only file when nothing is caveated. A stale
-    table left by an earlier run would otherwise keep asserting caveats against
-    fits that no longer carry them, or vanish and let a caveated fit render as
-    clean. Appendix B reads these files, so "no file" and "no caveats" must stay
-    distinguishable.
-
-    The rendered mark is what makes ``--allow-caveats`` honest rather than a way to
-    bypass the check, so this is deliberately not conditional on the flag.
+    The statistical models chapter reads these two CSV files from the figure
+    cache. Write their headers even when the current sync has no rows, so an
+    earlier run's caveats cannot be attributed to the current fits.
     """
     diagnostics: list[list[Any]] = []
     caveats: list[list[Any]] = []
@@ -248,11 +236,9 @@ def main() -> None:
         "--allow-caveats",
         action="store_true",
         help=(
-            "Sync reporting-quality fits that cleared the hard convergence tier "
-            "but carry soft-tier caveats (divergences, energy BFMI < 0.3). Every "
-            "other publication check still applies. The caveats are written to "
-            "convergence_caveats.csv in the figure cache and rendered by "
-            "Appendix B, so they travel with the numbers."
+            "Allow reporting fits with disclosed sampling caveats or a matching "
+            "registered R-hat exception. The statistical models chapter reads "
+            "the caveats from convergence_caveats.csv in the figure cache."
         ),
     )
     args = parser.parse_args()

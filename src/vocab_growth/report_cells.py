@@ -698,7 +698,7 @@ def _factor_rows(
 
     # The first anchor row is e_0, so the second row's first coordinate is
     # exactly the level correlation. Its prior needs no approximation.
-    if not present or "rho_uq_raw" in present:
+    if rank >= 2 and (not present or "rho_uq_raw" in present):
         eta = float(spec.get("rho_uq_eta", 2.0))
         lo = float(stats.beta.ppf(0.05, eta, eta)) * 2.0 - 1.0
         hi = float(stats.beta.ppf(0.95, eta, eta)) * 2.0 - 1.0
@@ -759,16 +759,21 @@ def _factor_rows(
         )
         covered.append("subject_factor_z")
 
-    if rows:
-        rows.append(
-            (
-                "The other five implied correlations",
-                "induced by the loading directions, uniform on $(-1, 1)$",
-                "$\\rho_{uq}$ is designed above; the remaining five are whatever "
-                "the unit-row geometry induces, which is the $\\mathrm{LKJ}(1)$ "
-                "marginal — flat rather than extreme, and not separately chosen",
-            )
+    if rows and rank >= 2:
+        # A remaining unconstrained direction has a uniform angle in two
+        # dimensions. Its projection has an arcsine distribution. For a
+        # direction uniform on the three-dimensional sphere the projection
+        # is uniform. Fixing the sign of the last anchor preserves these
+        # marginal distributions.
+        induced = (
+            "arcsine on $(-1, 1)$ at rank 2"
+            if rank == 2 else "uniform on $(-1, 1)$ at rank 3"
         )
+        rows.append((
+            "The other five implied correlations",
+            induced,
+            "These correlations follow from the loading directions and are not separately chosen.",
+        ))
     return covered, rows
 
 
@@ -1196,17 +1201,9 @@ def render_headline_quantities(directory: str = ".") -> None:
             )
         )
 
-    # "Between administrations", not "between children": the Beta-Binomial
-    # kappa is count dispersion at an age. Where the outcome's mean carries no
-    # child effect it is marginal — it mixes between-child, between-study and
-    # occasion variation; where the mean is fully conditioned on child effects
-    # it is the residual within-child spread, and labelling it as the spread
-    # across (different children's) administrations would hand it tau_subject's
-    # job. Neither is a between-child quantity (#234, #240). The check is per
-    # outcome because the conditioning is: the nested spoken mean is p_u * q,
-    # so its kappa is within-child only when both sides carry a child effect
-    # (VG08 carries one on understood alone, and its kappa_s keeps the
-    # marginal-style label as the conservative reading).
+    # The exported factor holds the denominator fixed and uses Binomial
+    # variance at the fitted mean as its baseline. A child effect can account
+    # for some variation separately on one outcome but not on another.
     present = fitted_parameters(directory)
     child_scales_for_suffix = {
         None: {"tau_subject"},
@@ -1220,50 +1217,35 @@ def render_headline_quantities(directory: str = ".") -> None:
         if kappa is None or "vif_median" not in kappa:
             continue
         label_stem = (
-            "Within-child spread between same-age administrations"
+            "Residual variance inflation after child effects"
             if child_scales_for_suffix[suffix] <= present
-            else "Spread across same-age administrations"
+            else "Variance inflation across administrations"
         )
         label = f"{label_stem}, {_OUTCOME_LABELS[suffix]}"
         trend = _read(directory, f"{stem}_trend")
         if trend is not None and "p_widens" in trend:
             info = trend.iloc[0]
-            p_widens = float(info["p_widens"])
-            if p_widens >= 0.95:
-                direction = "widens"
-            elif p_widens <= 0.05:
-                direction = "narrows"
-            else:
-                direction = "does not change clearly"
             rows.append(
                 (
                     label,
-                    f"{direction} with age "
-                    f"({info['vif_young_median']:.0f}× the Binomial variance at "
+                    f"{info['vif_young_median']:.1f}× at "
                     f"{info['age_young_months']:.0f} months, "
-                    f"{info['vif_old_median']:.0f}× at "
-                    f"{info['age_old_months']:.0f})",
-                    f"ratio ×{info['vif_ratio_median']:.2f} "
-                    f"({info['vif_ratio_ci_lo']:.2f} – "
-                    f"{info['vif_ratio_ci_hi']:.2f}); "
-                    f"P(widens) = {p_widens:.2f}",
+                    f"{info['vif_old_median']:.1f}× at "
+                    f"{info['age_old_months']:.0f} months",
+                    f"older/younger ratio {info['vif_ratio_median']:.2f} "
+                    f"({info['vif_ratio_ci_lo']:.2f} to "
+                    f"{info['vif_ratio_ci_hi']:.2f}), "
+                    f"P(older factor > younger factor) = {info['p_widens']:.2f}",
                 )
             )
         else:
-            # A fit predating the draw-wise endpoint contrast: the direction is
-            # a comparison of two plug-in medians and carries no uncertainty.
             first, last = kappa.iloc[0], kappa.iloc[-1]
-            direction = (
-                "widens" if last["vif_median"] > first["vif_median"] else "narrows"
-            )
             rows.append(
                 (
                     label,
-                    f"{direction} with age "
-                    f"({first['vif_median']:.0f}× the Binomial variance at "
-                    f"{first['age_months']:.0f} months, "
-                    f"{last['vif_median']:.0f}× at {last['age_months']:.0f})",
-                    "read off the median curve; refit for a draw-wise contrast",
+                    f"{first['vif_median']:.1f}× at {first['age_months']:.0f} months, "
+                    f"{last['vif_median']:.1f}× at {last['age_months']:.0f} months",
+                    "endpoint medians only",
                 )
             )
 
@@ -1277,12 +1259,10 @@ def render_headline_quantities(directory: str = ".") -> None:
         print(f"| {label} | {estimate} | {interval} |")
     print()
     print(
-        ": Computed at render time from this fit's own summary tables, so these "
-        "figures cannot drift from the model they describe. Where a draw-wise "
-        "summary exists (peak age, dispersion ratio) its posterior interval is "
-        "shown; crossing ages are still read off the median curve rather than "
-        "being posterior medians of the crossing, and rate intervals are on the "
-        "quantity at the stated age."
+        ": Rates and gaps use the interval at the stated age. The crossing age "
+        "comes from the median curve. Variance inflation compares count variance "
+        "with Binomial variance at the same mean and fixed reference denominator. "
+        "The spread in word counts also depends on the mean and denominator."
     )
 
 
@@ -1550,8 +1530,8 @@ def _held_out_check_sentence(manifest: dict) -> str:
 def render_loo_section(directory: str = ".") -> None:
     """Render stored leave-one-out scores and their importance-sampling diagnostics.
 
-    A single table row is treated as administration-level LOO. Multi-row tables
-    distinguish per-outcome likelihood terms from a summed administration score.
+    The outcome label distinguishes a single-outcome model (``all``) from a
+    multi-outcome model reporting only its conditional spoken score.
     Nested expressive terms condition on observed comprehension; holding out one
     term is therefore a different prediction question from holding out all
     factors of an administration. Composition terms only enter the latter.
@@ -1581,9 +1561,9 @@ def render_loo_section(directory: str = ".") -> None:
         return
 
     parameters = fitted_parameters(directory)
-    # One row means one unnamed likelihood over administration rows; more than
-    # one means the engine computed a separate LOO per outcome likelihood, which
-    # is a different held-out unit and has to be described as one.
+    # Lagged models and single-outcome models both report one row. Only the
+    # latter holds out every observed outcome for that administration.
+    labels = set(table.get("outcome", pd.Series(dtype=str)).astype(str))
     scale_sentences = (
         "`elpd_loo` is that estimate on the log scale: **higher is better**, "
         "and it is only meaningful when compared with another model fitted to "
@@ -1591,7 +1571,17 @@ def render_loo_section(directory: str = ".") -> None:
         "`p_loo` is the effective number of parameters, a measure of how much "
         "flexibility the fit is using.\n"
     )
-    if len(table) <= 1:
+    if len(table) == 1 and not labels:
+        print("This summary does not name its held-out unit. " + scale_sentences)
+    elif len(table) == 1 and labels.isdisjoint({"all", ADMINISTRATION_LABEL}):
+        label = next(iter(labels))
+        print(
+            f"This row scores the **{label}** likelihood term. "
+            "The model retains the other observed outcomes and any observed history "
+            "used as predictors. A score for a complete administration or for a later "
+            "assessment of the same child answers a different question. " + scale_sentences
+        )
+    elif len(table) == 1:
         print(
             "Leave-one-out cross-validation estimates how well this model would "
             "predict an observation it had not seen. An observation here is a single "
@@ -1605,9 +1595,7 @@ def render_loo_section(directory: str = ".") -> None:
     else:
         # `emit_loo_summary` writes the label into an `outcome` column -- the
         # name predates there being anything in the table that is not one.
-        has_administration_row = ADMINISTRATION_LABEL in set(
-            table.get("outcome", pd.Series(dtype=str)).astype(str)
-        )
+        has_administration_row = ADMINISTRATION_LABEL in labels
         print(
             "Leave-one-out cross-validation estimates how well this model would "
             "predict an observation it had not seen. This model carries a separate "
@@ -1625,10 +1613,9 @@ def render_loo_section(directory: str = ".") -> None:
             "And on a paired row, holding out the understood term leaves that "
             "same observed comprehension count in the spoken term's denominator, "
             "so the held-out value has not left the conditioning set and the two "
-            "rows are not independent held-out units. Comparing models on these "
-            "per-outcome numbers is still sound — every model is scored on the "
-            "same conditional units, computed the same way — but they must not be "
-            "read as whole-administration predictive accuracy. " + scale_sentences
+            "rows are not independent held-out units. Compare per-outcome scores only "
+            "when both models score the same observations with the same conditioning "
+            "information. " + scale_sentences
         )
         if has_administration_row:
             print(
@@ -1646,9 +1633,8 @@ def render_loo_section(directory: str = ".") -> None:
             )
         else:
             print(
-                "This fit carries **no administration-level row**: it was made "
-                "before that score was computed (issue #266, finding 4), so the "
-                "conditional rows above are all it has. A refit produces one.\n"
+                "This summary has **no administration-level row**. It reports only the "
+                "conditional outcome scores.\n"
             )
         if {"psi", "conc"} <= parameters:
             # The joint sign/speech engine is the only one that adds
@@ -1753,10 +1739,9 @@ def render_loo_section(directory: str = ".") -> None:
     if dropped:
         print()
         print(
-            f"{dropped} observation(s) were excluded as degenerate — their "
-            "pointwise log-likelihood is constant across draws, contributing "
-            "nothing to the estimate. The exclusion is deterministic, so the "
-            "per-outcome values stay comparable across models."
+            f"The scores exclude {dropped} pointwise contributions across the table. "
+            "The same administration can contribute to more than one score. "
+            "Check that the retained observations match before comparing models."
         )
 
 
@@ -1970,8 +1955,8 @@ def render_expectations_table(
     population = expected == "Ey_population_median"
     inner = (_first_present(columns, ["Y_ci50_lo"]), _first_present(columns, ["Y_ci50_hi"]))
     outer = (_first_present(columns, ["Y_ci_lo"]), _first_present(columns, ["Y_ci_hi"]))
-    subject_marginal = all(inner) and all(outer)
-    if not subject_marginal:
+    predictive = all(inner) and all(outer)
+    if not predictive:
         # The joint modality engine writes no predictive count columns for its
         # per-outcome tables; fall back to the expected-count interval and say so.
         inner = (
@@ -2001,9 +1986,9 @@ def render_expectations_table(
 
     header = ["Age (months)", f"Expected {label}"]
     if all(inner):
-        header.append("Half of children" if subject_marginal else "50% interval")
+        header.append("50% predictive interval" if predictive else "50% interval")
     if all(outer):
-        header.append("Nine in ten children" if subject_marginal else "89% interval")
+        header.append("89% predictive interval" if predictive else "89% interval")
     for k, _ in threshold_columns:
         header.append("P(no words)" if k == 0 else f"P(≤{k} words)")
     if n_obs_by_age:
@@ -2036,22 +2021,21 @@ def render_expectations_table(
     caption = [": "]
     if population:
         caption.append(
-            f"Expected {label} is the **population-level** median — the typical child in the "
-            "average study, with study and child effects at zero. "
+            f"Expected {label} is the posterior median of the reference curve, "
+            "with study and child effects set to zero. "
         )
     else:
         caption.append(f"Expected {label} is the median of the fitted trajectory. ")
-    if subject_marginal:
+    if predictive:
         caption.append(
-            "The two ranges are **single-child** ranges: where half, and where nine in ten, "
-            "of individual children of that age are expected to fall, counting both how much "
-            "children differ and the uncertainty in the curve. "
+            "The predictive intervals describe possible scores on one assessment "
+            "under the model's prediction conditions. They include uncertainty in "
+            "the fitted curve and variation in observed counts. "
         )
     elif all(outer):
         caption.append(
-            "This engine writes no single-child predictive columns for this outcome, so the "
-            "ranges are 50% and 89% intervals on the *expected* count — uncertainty about the "
-            "curve, not the spread of children, and narrower than a single-child range would be. "
+            "The intervals describe uncertainty in the expected count. "
+            "This table has no predictive intervals for an individual assessment. "
         )
     if threshold_columns:
         caption.append(
@@ -2586,7 +2570,8 @@ def render_dispersion_scope(directory: str = ".") -> None:
             "item pool, the rest conditional on each child's own understood count. Their "
             "concentrations alone cannot rank the variability of their counts. Count variance "
             "also depends on the denominator and the mean. The findings table reports "
-            "changes within each outcome across age as a variance inflation factor."
+            "variance inflation at the youngest and oldest reported ages. For each outcome, "
+            "it calculates the factor at the fixed reference denominator."
         )
         print()
 

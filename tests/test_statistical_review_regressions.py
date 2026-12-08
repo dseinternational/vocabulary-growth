@@ -500,3 +500,22 @@ def test_sex_group_replication_draws_comprehension_then_speech(monkeypatch):
     np.testing.assert_array_equal(calls[1][0][:, 2], [810, 810])
     np.testing.assert_array_equal(replicated["spoken"][:, 2], [202, 202])
     assert result.prediction_target.str.contains("joint counts").all()
+
+
+def test_matched_regression_uses_the_pair_as_the_unit_of_uncertainty():
+    analysis = script("compare_matched_designs.py")
+    source = pd.read_csv(Path(__file__).parents[1] / analysis.DEFAULT_SOURCE)
+    first = analysis.regression_table(source).iloc[0]
+    # For a group-only fit, each group's estimated log odds is the log of its
+    # total successes divided by total failures. Differentiate both logs and
+    # subtract their contributions within each matched pair.
+    ds, td = analysis.matched_pairs(source)
+    def log_odds_influence(group):
+        successes = group.spoken
+        failures = group.understood - successes
+        return successes / successes.sum() - failures / failures.sum()
+    paired = log_odds_influence(ds) - log_odds_influence(td)
+    n_pairs = len(paired)
+    finite_sample = (n_pairs / (n_pairs - 1)) * ((len(source) - 1) / (len(source) - 2))
+    assert first.n_pairs == n_pairs
+    assert first.se_cluster_pair == pytest.approx(np.sqrt(finite_sample * (paired**2).sum()), abs=5e-5)

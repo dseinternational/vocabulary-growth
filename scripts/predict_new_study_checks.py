@@ -60,6 +60,7 @@ import importlib.util
 import json
 import os
 from datetime import UTC, datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -114,7 +115,7 @@ def offset_profile(post, x_plot, frame, draws, n_trials, definition, schemes, ma
     # same in every band, so the band likelihoods nest in the whole-frame one
     # and the ratio is a proper statistic; for a slope or factor structure it
     # is not, and the ratio is withheld rather than reported as if it were.
-    nested = pns.child_structure(post, definition) in ("constant", "none")
+    nested = pns.child_structure(post, definition) in ("constant", "univariate", "none")
     est, lo, hi, ll_whole = _offset(post, x_plot, frame, draws, n_trials, definition)
     out.update({"whole": est, "whole_lo": lo, "whole_hi": hi})
     for scheme in schemes:
@@ -122,6 +123,10 @@ def offset_profile(post, x_plot, frame, draws, n_trials, definition, schemes, ma
         ests, ll_sum = [], 0.0
         for b_lo, b_hi in bands:
             g = frame[(frame["age"] >= b_lo) & (frame["age"] < b_hi)]
+            if g.empty:
+                out[f"band[{_band_label(b_lo, b_hi)}]"] = np.nan
+                out[f"n[{_band_label(b_lo, b_hi)}]"] = 0
+                continue
             e, _, _, ll = _offset(post, x_plot, g, draws, n_trials, definition)
             out[f"band[{_band_label(b_lo, b_hi)}]"] = e
             out[f"n[{_band_label(b_lo, b_hi)}]"] = int(len(g))
@@ -130,6 +135,10 @@ def offset_profile(post, x_plot, frame, draws, n_trials, definition, schemes, ma
         inside = np.logical_or.reduce([
             (frame["age"] >= lo) & (frame["age"] < hi) for lo, hi in bands
         ])
+        if not ests:
+            out[f"spread[{scheme}]"] = np.nan
+            out[f"lr[{scheme}]"] = np.nan
+            continue
         if not inside.all():
             # The whole-frame likelihood is not comparable when rows fall outside
             # every band; profile the banded rows jointly instead.
@@ -144,7 +153,7 @@ def offset_profile(post, x_plot, frame, draws, n_trials, definition, schemes, ma
         )
 
     visits = frame.groupby("subject_id").size()
-    paired = frame[frame["subject_id"].isin(visits[visits == 2].index)]
+    paired = pns.paired_visits(frame)
     single = frame[frame["subject_id"].isin(visits[visits == 1].index)]
     if max_age is not None:
         single = single[single["age"] < max_age]
@@ -318,11 +327,13 @@ def run_controls(args, root):
 def run_profile(args, root):
     # The profile reads comprehension only, so it can score a study with no
     # spoken count, such as us_03 since its ingestion (#415 item 2.5).
-    frame, counts = pns.load_frame(args.frame, require_spoken=False)
+    model_keys = args.models.split(",")
+    n_trials = min(MODEL_REGISTRY[key].n_trials for key in model_keys)
+    frame, counts = pns.load_frame(args.frame, require_spoken=False, n_trials=n_trials)
     odir = _out_dir(root, args.label)
     rng = np.random.default_rng(args.seed)
     records, fine, contributing = [], [], {}
-    for key in args.models.split(","):
+    for key in model_keys:
         definition = MODEL_REGISTRY[key]
         mdir, post, x_plot, total = pns.load_posterior(key, root)
         contributing[key] = mdir
@@ -375,12 +386,11 @@ def simulate_study(post, x_plot, frame, definition, truth_draw, rng, n_trials):
     n_child = int(codes.max()) + 1
     d = np.array([truth_draw])
     curve = {
-        k: np.interp(ages, x_plot, pns._flat(post, prof[k])[truth_draw])
+        k: pns._curve_draws(post, x_plot, frame, d, prof, k)[0]
         for k in ("f", "h", "ku", "ks")
     }
-    tau_u = float(pns._flat(post, prof["tau_u"])[truth_draw])
-    tau_q = float(pns._flat(post, prof["tau_q"])[truth_draw])
-    offset_u, offset_q = rng.normal(0.0, tau_u), rng.normal(0.0, tau_q)
+    offset_u, offset_q = (float(pns._study_draw(post, prof[name], d, rng, (1,))[0])
+                          for name in ("tau_u", "tau_q"))
     params = pns.draw_child_params(post, definition, structure, d, rng, (1, n_child))[0]
     du, dq = pns.child_deltas(params[codes], ages, ref)
     p = expit(curve["f"] + offset_u + du)
@@ -398,7 +408,7 @@ def simulate_study(post, x_plot, frame, definition, truth_draw, rng, n_trials):
 def run_null(args, root):
     definition = MODEL_REGISTRY[args.model]
     n_trials = definition.n_trials
-    frame, counts = pns.load_frame(args.frame)
+    frame, counts = pns.load_frame(args.frame, n_trials=n_trials)
     mdir, post, x_plot, total = pns.load_posterior(args.model, root)
     if not pns.engine_profile(post)["bivariate"]:
         raise SystemExit("the null simulation needs a bivariate model")
@@ -417,6 +427,7 @@ def run_null(args, root):
         u = marg[marg["outcome"] == "understood"]
         s = marg[marg["outcome"] == "spoken_given_observed_understood"]
         off = pns.study_offset(post, x_plot, sim, draws, n_trials, definition)
+        estimated = off.set_index("quantity")["estimated_offset"]
         rec = {
             "replicate": rep,
             "truth_draw": truth,
@@ -429,8 +440,8 @@ def run_null(args, root):
             "cover50_s": round(float(s["in50"].mean()), 3),
             "cover89_s": round(float(s["in89"].mean()), 3),
             "median_pit_s": round(float(s["pit"].median()), 3),
-            "estimated_offset_u": float(off.loc[0, "estimated_offset"]),
-            "estimated_offset_q": float(off.loc[1, "estimated_offset"]),
+            "estimated_offset_u": float(estimated["understood"]),
+            "estimated_offset_q": float(estimated.get("production_ratio", np.nan)),
         }
         rec.update(
             offset_profile(
@@ -553,7 +564,8 @@ def run_collate(args, root):
         s = cov[cov["outcome"] == "spoken_given_observed_understood"]
         if len(s):
             row["marginal_cover89_spoken_given_understood"] = s.iloc[0]["cover89"]
-            row["offset_production_ratio"] = off.loc[1, "estimated_offset"]
+            observed = off.loc[off["quantity"] == "production_ratio", "estimated_offset"]
+            row["offset_production_ratio"] = observed.iat[0] if len(observed) else np.nan
         wpath = path.replace("oos_coverage_", "oos_within_child_coverage_")
         if os.path.exists(wpath):
             w = pd.read_csv(wpath)
@@ -580,6 +592,7 @@ def run_collate(args, root):
 
     ref_path = os.path.join(odir, f"oos_within_child_lpd_{args.reference}.csv")
     if not os.path.exists(ref_path):
+        Path(odir, "oos_lpd_comparison.csv").unlink(missing_ok=True)
         return
     ref = pd.read_csv(ref_path)
     diffs = []
@@ -616,7 +629,7 @@ def run_collate(args, root):
             on="subject_id",
             suffixes=("_u", "_s"),
         )
-        t1["ratio_t1"] = t1["observed_t1_s"] / t1["observed_t1_u"].clip(lower=1)
+        t1["ratio_t1"] = t1["observed_t1_s"] / t1["observed_t1_u"].where(t1["observed_t1_u"] > 0)
         lpd = lpd.merge(t1[["subject_id", "ratio_t1"]], on="subject_id")
         gain = lpd["lpd_understood_given_both"] - lpd["lpd_understood_given_understood"]
         for label, mask in (
@@ -634,7 +647,7 @@ def run_collate(args, root):
                     "total": round(float(g.sum()), 2),
                     "per_child": round(float(g.mean()), 4),
                     "se": round(float(se), 4),
-                    "z": round(float(g.mean() / se), 2) if se == se else float("nan"),
+                    "z": round(float(g.mean() / se), 2) if se > 0 else float("nan"),
                 }
             )
     diff = pd.DataFrame(diffs)

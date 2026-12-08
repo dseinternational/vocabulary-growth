@@ -14,7 +14,7 @@ Revised with assistance from OpenAI Codex/GPT-6. Earlier skeleton drafted by Cla
 
 Children of the same age can have different vocabulary counts. The middle estimate describes the centre of a predictive distribution. The range describes possible observed counts under the model, including variation between children and between assessments.
 
-A 50% predictive interval contains at least half the model's probability for a possible count. It does not promise that half of children in every classroom will fall inside it. A probability of one in 20 means 5% under the stated model and conditions.
+The model estimates the middle 50% of possible scores for one assessment. Because word counts are whole numbers, several children can have the same score at an interval boundary. The proportion inside the range can therefore differ from 50%. A particular classroom can also have a different mix of children from the study sample. A probability of one in 20 means 5% under the stated model and conditions.
 
 An interval around the reference curve describes uncertainty about that curve. It can be narrow even when the range of possible counts for a new child is wide. Use the predictive range when discussing a possible assessment.
 

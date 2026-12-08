@@ -11,11 +11,15 @@ intervals (ETI); the ``interval_kind`` argument threads the reporting config's
 kind through so the tables stay consistent with the plots and diagnostics.
 """
 
+from dataclasses import dataclass
+
 import numpy as np
 import pandas as pd
 from dse_research_utils.statistics.samples import sample_matrix
+from scipy.special import expit
 
 from vocab_growth import intervals
+from vocab_growth.models.build_utils import study_slope_reference_age
 
 
 def _extract_samples(array, dim, *, dtype=None):
@@ -36,6 +40,75 @@ def _extract_samples(array, dim, *, dtype=None):
 def extract_posterior(trace, name, dim):
     """Copy posterior samples into observation-by-sample order."""
     return _extract_samples(trace.posterior[name], dim)
+
+
+def administration_weights(frame, plot_ages, *, bandwidth=3.0):
+    """Study shares at each age, weighted by distance to observed administrations.
+
+    The Gaussian bandwidth is in months. The shares sum to one even far from
+    every observation, so they do not measure the amount of local data.
+    """
+    codes = np.asarray(frame["study_code"], dtype=int)
+    obs_ages = np.asarray(frame["age"], dtype=float)
+    if not np.isfinite(bandwidth) or bandwidth <= 0:
+        raise ValueError("The study-weight bandwidth must be finite and positive.")
+    log_kernel = -0.5 * ((np.asarray(plot_ages)[:, None] - obs_ages[None, :]) / bandwidth) ** 2
+    kernel = np.exp(log_kernel - log_kernel.max(axis=1, keepdims=True))
+    K = int(codes.max()) + 1
+    weights = np.stack([kernel[:, codes == k].sum(axis=1) for k in range(K)], axis=1)
+    weights /= weights.sum(axis=1, keepdims=True)
+    return weights
+
+
+@dataclass(frozen=True)
+class StudyAgeSlopes:
+    years_from_reference: np.ndarray
+    understood: np.ndarray
+    spoken_ratio: np.ndarray
+
+
+def study_age_slopes(trace, definition, ages):
+    """Read the study-specific yearly logit changes and their fitted reference age."""
+    if getattr(definition, "study_age_slope_sigma", None) is None:
+        if "delta_u_slope" in trace.posterior or "delta_q_slope" in trace.posterior:
+            raise ValueError("Study-slope predictions require the fitted definition's reference age.")
+        return None
+    reference = study_slope_reference_age(definition.gp_anchor_age_months, definition.slope_anchors)
+    return StudyAgeSlopes(
+        (ages - reference) / 12.0,
+        extract_posterior(trace, "delta_u_slope", "study_id"),
+        extract_posterior(trace, "delta_q_slope", "study_id"),
+    )
+
+
+def study_curves(f_u, h, delta_u, delta_q, study, slopes):
+    """Understood and spoken proportions for one study, with child effects at zero."""
+    understood_logit = f_u + delta_u[study]
+    ratio_logit = h + delta_q[study]
+    if slopes is not None:
+        years = slopes.years_from_reference[:, None]
+        understood_logit += years * slopes.understood[study]
+        ratio_logit += years * slopes.spoken_ratio[study]
+    understood = expit(understood_logit)
+    return understood, understood * expit(ratio_logit)
+
+
+def weighted_population_curves(f_u_plot, h_plot, delta_u, delta_q, weights, *, slopes=None):
+    """Administration-weighted ``(p_u, p_s)`` draws over the plot grid, ``(n_plot, S)`` each.
+
+    Sum one study at a time to limit the working arrays to ages by draws.
+    """
+    n_plot, n_samples = f_u_plot.shape
+    p_u = np.zeros((n_plot, n_samples))
+    p_s = np.zeros((n_plot, n_samples))
+    for k in range(weights.shape[1]):
+        w = weights[:, k][:, None]
+        if not np.any(w):
+            continue
+        pu_k, ps_k = study_curves(f_u_plot, h_plot, delta_u, delta_q, k, slopes)
+        p_u += w * pu_k
+        p_s += w * ps_k
+    return p_u, p_s
 
 
 def extract_posterior_predictive(trace, name, dim):

@@ -326,3 +326,60 @@ def test_study_fans_are_skipped_without_study_effects(tmp_path):
     assert common_bivariate.study_marginal_inputs(_Ctx()) is None
     assert common_bivariate.plot_study_fans(_Ctx(), n_trials=810, output_dir=str(tmp_path), filename="fans") is None
     assert not (tmp_path / "fans.png").exists()
+
+
+def test_study_fans_and_weighted_tables_use_the_fitted_age_slopes(tmp_path):
+    from types import SimpleNamespace
+
+    import matplotlib.pyplot as plt
+    import pandas as pd
+    import xarray as xr
+    from scipy.special import expit
+
+    ages = np.arange(12.0, 25.0)
+    plot_dims = ("chain", "draw", "plot_id")
+    study_dims = ("chain", "draw", "study_id")
+    zero = np.zeros((1, 3, 2))
+    slopes = np.tile([1.0, -1.0], (1, 3, 1))
+    posterior = xr.Dataset({
+        "f_u_plot": (plot_dims, np.zeros((1, 3, ages.size))),
+        "h_plot": (plot_dims, np.zeros((1, 3, ages.size))),
+        "delta_u": (study_dims, zero),
+        "delta_q": (study_dims, zero),
+        "delta_u_slope": (study_dims, slopes),
+        "delta_q_slope": (study_dims, -slopes),
+    })
+    frame = pd.DataFrame({
+        "study_code": [0, 0, 1, 1], "study": ["A", "A", "B", "B"],
+        "age": [12, 24, 12, 24], "understood": [12, 20, 15, 30], "spoken": [3, 6, 2, 8],
+    })
+    context = SimpleNamespace(
+        trace=xr.DataTree.from_dict({
+            "posterior": posterior, "constant_data": xr.Dataset({"X_plot": ("plot_id", ages)}),
+        }),
+        model_config=SimpleNamespace(slope_anchors=(10, 20)),
+        reporting=SimpleNamespace(ci_prob=0.89, interval_kind="eti", output_dir=tmp_path),
+        analysis_df=frame, dataframes={},
+    )
+    definition = SimpleNamespace(study_age_slope_sigma=0.5, gp_anchor_age_months=12, slope_anchors=(10, 20), ages_query=(24,))
+    fig = common_bivariate.plot_study_fans(context, 810, definition=definition)
+    try:
+        lines = {line.get_label(): line.get_ydata() for line in fig.axes[0].lines}
+        years = (ages - 12) / 12
+        np.testing.assert_allclose(lines["A"], 810 * expit(years))
+        np.testing.assert_allclose(lines["B"], 810 * expit(-years))
+    finally:
+        plt.close(fig)
+    tables = common_bivariate.write_weighted_monthly_summaries(context, 810, definition=definition)
+    # Both studies have the same spoken fraction because their two slopes
+    # swap signs. Any study mixture must therefore give this same curve.
+    expected = 810 * expit(years) * expit(-years)
+    np.testing.assert_allclose(tables["s"]["Ey_median"], expected)
+
+    from vocab_growth.comparison import load_population_trajectory_weighted
+
+    path = tmp_path / "slope-arm.nc"
+    context.trace.to_netcdf(path)
+    got_ages, _, spoken = load_population_trajectory_weighted(str(path), 810, frame, definition=definition)
+    np.testing.assert_equal(got_ages, ages)
+    np.testing.assert_allclose(spoken, np.broadcast_to(expected, spoken.shape))

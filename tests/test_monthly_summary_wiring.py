@@ -7,6 +7,7 @@ Helper-only tests would miss references to fields an engine does not supply.
 """
 
 import inspect
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -154,6 +155,30 @@ def test_joint_engine_scopes_n_obs_per_outcome():
     # It must select on the outcome column rather than handing over the frame.
     assert 'analysis_df[column].notna()' in source
     assert 'X_obs=context.analysis_df["age"]' not in source
+
+
+def test_weighted_monthly_tables_report_observations_per_outcome(tmp_path, monkeypatch):
+    frame = pd.DataFrame({
+        "age": [12.0, 12.0, 13.0],
+        "study_code": [0, 0, 0],
+        "understood": [20, np.nan, 25],
+        "spoken": [np.nan, 2, np.nan],
+    })
+    ages = np.array([12.0, 13.0])
+    logits = np.zeros((2, 4))
+    offsets = np.zeros((1, 4))
+    monkeypatch.setattr(
+        cb, "study_marginal_inputs",
+        lambda context, definition: (ages, logits, logits, offsets, offsets, frame, None),
+    )
+    context = SimpleNamespace(
+        analysis_df=frame,
+        reporting=SimpleNamespace(ci_prob=0.89, interval_kind="eti", output_dir=tmp_path),
+        dataframes={},
+    )
+    tables = cb.write_weighted_monthly_summaries(context, 810)
+    assert tables["u"]["n_obs"].tolist() == [1, 1]
+    assert tables["s"]["n_obs"].tolist() == [1, 0]
 
 # --------------------------------------------------------------------------
 # No engine may rely on the emitter's interval-kind default

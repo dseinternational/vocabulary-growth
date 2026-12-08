@@ -34,6 +34,7 @@ from vocab_growth.models.build_utils import (
     require_valid_counts,
     standardize_ages,
     standardize_anchor_ages,
+    study_slope_reference_age,
     validate_ell_bounds,
 )
 from vocab_growth.models.common import (
@@ -516,10 +517,8 @@ def build_model_graph(
     # Per-study age slopes (#240 item 5), measured in years from the GP anchor
     # age, or from the slope anchors' midpoint where the GP is not anchored.
     study_slope_sigma = getattr(definition, "study_age_slope_sigma", None)
-    study_slope_reference = (
-        float(definition.gp_anchor_age_months)
-        if definition.gp_anchor_age_months is not None
-        else float(np.mean(config.slope_anchors))
+    study_slope_reference = study_slope_reference_age(
+        definition.gp_anchor_age_months, config.slope_anchors
     )
 
     build_cfg: list[tuple[str, object]] = [

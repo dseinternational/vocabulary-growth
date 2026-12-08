@@ -368,7 +368,8 @@ def _draw_ppc_count_distribution(
     axis_max = n_trials if count_axis_max is None else count_axis_max
     label_off = axis_max * 0.19
     med_off = axis_max * 0.14
-    bins = np.arange(0, n_trials + bin_width + 1, bin_width)
+    # Centre bins on integer counts and end the last bin just past the ceiling.
+    bins = np.append(np.arange(0, n_trials + 1, bin_width), n_trials + 1) - 0.5
     centres = (bins[:-1] + bins[1:]) / 2
     draws = draws.astype(int)
 
@@ -408,7 +409,7 @@ def _draw_ppc_count_distribution(
     )
 
     # PMF histogram
-    ax.bar(centres, pmf_bins, width=bin_width, color=_PPC_HISTOGRAM_COLOUR, align="center")
+    ax.bar(centres, pmf_bins, width=np.diff(bins), color=_PPC_HISTOGRAM_COLOUR, align="center")
 
     # median
     ax.axvline(med, lw=2, ls="--", color=_PPC_MEDIAN_COLOUR)
@@ -423,7 +424,7 @@ def _draw_ppc_count_distribution(
     ax.set_title(f"{age:.1f} months")
     ax.set_ylim(0, ylim_max)
     ax.set_ylabel(f"Posterior predictive probability mass (bin width {bin_width})")
-    ax.set_xlim(0, axis_max)
+    ax.set_xlim(-0.5, axis_max + 0.5)
     tick_step = 100 if axis_max > 400 else 50
     ax.set_xticks(np.arange(0, axis_max + 1, tick_step))
 
@@ -1404,11 +1405,8 @@ def plot_posterior_kappa(
     if filename is not None and output_dir is not None:
         _save_png_svg(fig, output_dir, filename)
         _save_csv(df_kappa_plot, output_dir, filename)
-        # Draw-wise endpoint contrast, so the headline "spread widens/narrows"
-        # claim carries a posterior sign probability and an interval instead of
-        # a comparison of two plug-in medians (#234). The variance-inflation
-        # factor is computed per draw at the youngest and oldest (capped) grid
-        # ages, and the ratio old/young summarised across draws.
+        # Compare the older and younger variance inflation factors within each
+        # draw at the same denominator before summarising their ratio.
         vif_young = (n_trials + kappa_plot_samps[0, :]) / (
             1.0 + kappa_plot_samps[0, :]
         )

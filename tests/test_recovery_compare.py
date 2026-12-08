@@ -197,6 +197,25 @@ def test_aggregate_table_summarises_high_dimensional_effects():
     assert len(recovery_table(truth, posterior)) == 0
 
 
+def test_study_recovery_uses_study_labels_even_if_truth_is_reordered():
+    truth = _truth(delta=[-0.7, 0.4]).assign_coords(study_id=["B", "A"])
+    posterior = _posterior(delta=np.tile([0.4, -0.7], (10, 1))).assign_coords(study_id=["A", "B"])
+    scores = recovery_table(truth, posterior)
+    assert scores["within_ci89"].all()
+    assert scores["truth"].tolist() == [0.4, -0.7]
+
+
+def test_aggregate_recovery_discloses_missing_subjects():
+    truth = xr.Dataset({"delta_subject": ("subject_id", [np.nan, 2.0])})
+    posterior = xr.Dataset({"delta_subject": (
+        ("chain", "draw", "subject_id"), np.tile([np.nan, 2.0], (1, 20, 1)),
+    )})
+    result = aggregate_table(truth, posterior).iloc[0]
+    assert result["n_elements"] == 2
+    assert result["n_assessed"] == 1
+    assert result["coverage_ci89"] == 1.0
+
+
 def test_non_converged_fit_is_never_reported_as_recovered(tmp_path):
     _write_diagnostics(tmp_path, max_rhat=1.05, min_ess=120.0)
     table = pd.DataFrame(
@@ -355,6 +374,23 @@ def test_pooled_row_pools_one_tier_and_records_it():
     row = pooled_row([_summary("r01", None), _summary("r02", None)])
     assert row["replicate"] == "POOLED (2 of 2 replicates assessed)"
     assert row["sampling_configuration"] is None
+
+
+def test_pooled_inner_and_outer_coverage_use_the_same_target_denominator():
+    small = dict(_summary("r01", "rep"), n_targets=2, n_within_ci89=2, coverage_ci50=1.0)
+    large = dict(_summary("r02", "rep"), n_targets=8, n_within_ci89=4, coverage_ci50=0.25)
+    pooled = pooled_row([small, large])
+    assert pooled["coverage_ci50"] == pytest.approx(4 / 10)
+    assert pooled["coverage_ci89"] == pytest.approx(6 / 10)
+
+
+def test_missing_target_is_not_reported_as_recovered(tmp_path):
+    _write_gate_payload(tmp_path)
+    table = recovery_table(_truth(slope=np.nan), _posterior(slope=[0.1, 0.2]))
+    row = summarise(table, str(tmp_path), label="r01", truth_source="prior")
+    assert row["verdict"] == "INCOMPLETE (0 of 1 targets scored)"
+    assert row["n_targets"] == 0
+    assert "0 of 1 replicates assessed" in pooled_row([row])["replicate"]
 
 
 def test_pooled_row_counts_only_confirmed_converged_replicates():
@@ -519,6 +555,23 @@ def test_compare_replicate_scores_the_total_spread_from_a_stored_trace(tmp_path)
         query_ages=ages, definition=definition, truth_definition=moved,
     )
     assert "total_spread_words_query" not in set(other_grid["quantity"])
+    expected_ages = [f"{age:g}" for age in ages[:-1]]
+    assert other_grid.loc[other_grid["quantity"] == "p_query", "index"].tolist() == expected_ages
+    assert other_grid.loc[other_grid["quantity"] == "kappa_query", "index"].tolist() == expected_ages
+    assert "tau_subject" in set(other_grid["quantity"])
+
+    # Moving every truth age by one grid step means the first matched fitted
+    # age now corresponds to the first truth draw, not the second.
+    step = ages[1] - ages[0]
+    shifted = replace(definition, ages_query=tuple(ages + step))
+    shifted_grid, _, _ = compare_replicate(
+        truth, str(trace), str(fit_dir), label="r01", truth_source="posterior",
+        definition=definition, truth_definition=shifted,
+    )
+    matched = shifted_grid.loc[shifted_grid["quantity"] == "p_query"]
+    expected = [(age, p) for age, p in zip(ages + step, p_true, strict=True) if age in ages]
+    assert matched["index"].tolist() == [f"{age:g}" for age, _ in expected]
+    np.testing.assert_allclose(matched["truth"], [p for _, p in expected])
 
 
 def test_total_spread_is_not_derived_where_the_quadrature_does_not_apply():

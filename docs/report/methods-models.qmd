@@ -5,7 +5,7 @@ abstract: "*Statistical models provide a framework for expressing hypotheses, qu
 # Models {#sec-models}
 
 ::: {.callout-note}
-Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07.
+Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08.
 :::
 
 We estimate distributions of words understood, spoken and signed at monthly ages. These describe both expected counts and the spread around them. A mean alone cannot show how much children differ.
@@ -489,6 +489,16 @@ Reporting fits are checked for R-hat no greater than 1.01 and bulk and tail effe
 A study-owner-approved exception can permit a named parameter to exceed the R-hat threshold up to a recorded ceiling. It does not excuse an effective-sample-size shortfall. The current VG11 entry covers the GP length scale and one basis coefficient; the [2026-09-16 decision](../../notes/202609160500-vg11-length-scale-exception.md) records the evidence and limit. Use the fit's diagnostic record to see whether the exception was actually needed.
 
 Divergent transitions and energy BFMI below 0.3 are recorded as caveats. They can affect estimates as well as interval bounds, so disclosure does not establish that every quantity is reliable. Publication requires the applicable validation policy and an explicit account of unresolved problems.
+
+The following records describe the fits included in the most recent figure sync. A blank diagnostic means the sync supplied no value for that check.
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_tables import render_synced_convergence
+
+render_synced_convergence("figures")
+```
 
 ## Posterior predictive checks and calibration {#sec-predictive-calibration}
 

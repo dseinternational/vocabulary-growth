@@ -19,7 +19,8 @@ project:
 jupyter: python3
 
 execute:
-  freeze: auto
+  # Re-read the synced fit tables even when the manuscript text has not changed.
+  freeze: false
 
 date: now
 

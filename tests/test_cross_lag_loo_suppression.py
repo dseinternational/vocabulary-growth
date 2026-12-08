@@ -240,3 +240,35 @@ def test_a_model_without_a_lag_has_nothing_suppressed_in_a_backfill():
     backfill = _backfill_module()
     for model_id in ("VG10", "VG15", "VG24"):
         assert backfill.suppressed_outcomes(model_id) == set()
+
+def test_backfilled_score_uses_administration_label_and_refit_efficiency(tmp_path, monkeypatch):
+    import pandas as pd
+    import xarray as xr
+
+    backfill = _backfill_module()
+    variable = xr.DataArray([[[-1., -2.]]], dims=("chain", "draw", "row"),
+                            coords={"chain": [0], "draw": [0], "row": [0, 1]})
+    mask = xr.DataArray([True, True], dims="admin")
+    trace = xr.DataTree.from_dict({
+        "log_likelihood": xr.Dataset({"y_u_obs": variable, "y_s_obs": variable}),
+        "constant_data": xr.Dataset({"obs_u_mask": mask, "obs_s_mask": mask}),
+    })
+    (tmp_path / "trace.nc").touch()
+    captured = {}
+    monkeypatch.setattr(backfill, "require_current_fit", lambda *args, **kwargs: [])
+    monkeypatch.setattr(backfill.az, "from_netcdf", lambda _: trace)
+    monkeypatch.setattr(backfill, "reff_or_default", lambda *args, **kwargs: .4)
+    def loo(data, var_name, reff):
+        assert reff == .4
+        return data.log_likelihood[var_name].values.sum(), 0
+    def emit(scores, dropped, output, reff):
+        assert reff == .4
+        captured.update(scores)
+        return pd.DataFrame()
+    monkeypatch.setattr(backfill, "loo_dropping_degenerate", loo)
+    monkeypatch.setattr(backfill, "emit_loo_summary", emit)
+    assert backfill.emit_for("vg10", str(tmp_path))
+    assert captured[backfill.ADMINISTRATION_LABEL] == -6.
+    captured.clear()
+    assert backfill.emit_for("vg16", str(tmp_path))
+    assert captured == {"words spoken (conditional on observed understood history)": -3.}

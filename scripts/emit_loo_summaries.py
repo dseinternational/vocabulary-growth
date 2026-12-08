@@ -17,7 +17,6 @@ Usage::
 
 import argparse
 import os
-import re
 import sys
 
 import arviz as az
@@ -25,16 +24,27 @@ import arviz as az
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from vocab_growth import environment as env  # noqa: E402
+from vocab_growth.administration_loo import (  # noqa: E402
+    ADMINISTRATION_LABEL,
+    ADMINISTRATION_VAR,
+    BIVARIATE_FACTORS,
+    JOINT_FACTORS,
+    TRIVARIATE_FACTORS,
+    attach_administration_log_likelihood,
+)
+from vocab_growth.fit_artifacts import fit_write_lock  # noqa: E402
 from vocab_growth.fit_consumers import (  # noqa: E402
     add_allow_stale_argument,
     require_current_fit,
 )
-from vocab_growth.loo_policy import suppressed_outcomes  # noqa: E402, F401
+from vocab_growth.loo_policy import suppressed_outcomes  # noqa: E402
+from vocab_growth.loo_reff import reff_or_default  # noqa: E402
 from vocab_growth.models.common import (  # noqa: E402
     LOO_SUMMARY_FILENAME,
     emit_loo_summary,
     loo_dropping_degenerate,
 )
+from vocab_growth.models.definitions import MODEL_REGISTRY, ModelType  # noqa: E402
 from vocab_growth.reporting import heading  # noqa: E402
 
 # The labels the engines pass as ``loo_var_names``, keyed by the log-likelihood
@@ -44,42 +54,33 @@ OUTCOME_LABELS = {
     "y_u_obs": "words understood",
     "y_s_obs": "words spoken",
     "y_sign_obs": "words signed",
+    ADMINISTRATION_VAR: ADMINISTRATION_LABEL,
+    "y_obs": "all",
 }
 
-# Single-outcome models name their likelihood `y_obs`; the engine reports one
-# unlabelled block for them, which `emit_loo_summary` records as "all".
-SINGLE_OUTCOME = "y_obs"
+# Composition factors enter the combined administration score. The engines
+# do not report them as separate outcomes.
+FACTORS_BY_TYPE = {
+    ModelType.BIVARIATE: BIVARIATE_FACTORS,
+    ModelType.TRIVARIATE: TRIVARIATE_FACTORS,
+    ModelType.JOINT: JOINT_FACTORS,
+}
 
-# VG15 additionally stores four-cell and produced-cell likelihoods. The engine
-# does not include them in its LOO reporting -- a Dirichlet-Multinomial over
-# cells is a different estimand on a different set of rows, not the
-# per-observation Beta-Binomial the marginal terms are -- so neither do we.
-#
-# State the consequence rather than leaving it to be inferred (#266): these two
-# terms are the ones that identify the sign-speech association psi, so psi is
-# not scored by leave-one-out at all, in a refitted table or a backfilled one.
-# A cross-tabulation row still contributes its `y_u_obs` term, so the "words
-# understood" row holds out one of that row's two factors while its composition
-# factor stays in the conditioning set.
-EXCLUDED = {"cells_obs", "nz_prod_cells_obs"}
 
 def model_directories(output_root: str) -> dict[str, str]:
-    """Models of record, keyed by lower-case model id."""
-    found: dict[str, str] = {}
+    """Find canonical fit directories by their registered names."""
     models_dir = os.path.join(output_root, "models")
-    for name in sorted(os.listdir(models_dir)):
-        match = re.match(r"^(VG\d\d)-[a-z]", name)
-        if not match:
-            continue
-        model_id = match.group(1).lower()
-        # The shortest name for an id is the model of record; the longer ones
-        # are registered sensitivity variants and recovery replicates.
-        if model_id not in found or len(name) < len(found[model_id]):
-            found[model_id] = name
-    return {k: os.path.join(models_dir, v) for k, v in found.items()}
+    directories = {key: os.path.join(models_dir, f"{d.model_id}-{d.config_name}")
+                   for key, d in MODEL_REGISTRY.items()}
+    return {key: path for key, path in directories.items() if os.path.isdir(path)}
 
 
 def emit_for(model_id: str, directory: str, *, allow_stale: bool = False) -> bool:
+    with fit_write_lock(directory):
+        return _emit_for_locked(model_id, directory, allow_stale=allow_stale)
+
+
+def _emit_for_locked(model_id: str, directory: str, *, allow_stale: bool) -> bool:
     trace_path = os.path.join(directory, "trace.nc")
     if not os.path.isfile(trace_path):
         print(f"  {model_id}: no trace.nc — skipped")
@@ -105,11 +106,15 @@ def emit_for(model_id: str, directory: str, *, allow_stale: bool = False) -> boo
         return False
 
     suppressed = suppressed_outcomes(model_id)
-    available = [
-        str(name)
-        for name in idata.log_likelihood.data_vars
-        if str(name) not in EXCLUDED and str(name) not in suppressed
-    ]
+    definition = MODEL_REGISTRY[model_id.lower()]
+    factors = FACTORS_BY_TYPE.get(definition.model_type)
+    labels = OUTCOME_LABELS.copy()
+    if suppressed:
+        labels.pop(ADMINISTRATION_VAR)
+        history = "the child's observed sign" if getattr(definition, "use_sign_cross_lag", False) else "observed understood"
+        labels["y_s_obs"] = f"words spoken (conditional on {history} history)"
+    elif factors and not attach_administration_log_likelihood(idata, factors):
+        print(f"  {model_id}: missing likelihood factors or masks for the administration score")
     if suppressed:
         print(
             f"  {model_id}: not scoring {', '.join(sorted(suppressed))} — the "
@@ -120,22 +125,19 @@ def emit_for(model_id: str, directory: str, *, allow_stale: bool = False) -> boo
     loo_by_label: dict = {}
     dropped_by_label: dict[str, int] = {}
 
-    if available == [SINGLE_OUTCOME]:
-        loo, dropped = loo_dropping_degenerate(idata)
-        loo_by_label["all"] = loo
-        dropped_by_label["all"] = dropped
-    else:
-        for var_name in available:
-            label = OUTCOME_LABELS.get(var_name, var_name)
-            loo, dropped = loo_dropping_degenerate(idata, var_name=var_name)
-            loo_by_label[label] = loo
-            dropped_by_label[label] = dropped
+    reff = reff_or_default(idata, label=model_id)
+    for var_name, label in labels.items():
+        if var_name not in idata.log_likelihood.data_vars or var_name in suppressed:
+            continue
+        loo, dropped = loo_dropping_degenerate(idata, var_name=var_name, reff=reff)
+        loo_by_label[label] = loo
+        dropped_by_label[label] = dropped
 
     if not loo_by_label:
         print(f"  {model_id}: no usable log-likelihood variables — skipped")
         return False
 
-    frame = emit_loo_summary(loo_by_label, dropped_by_label, directory)
+    frame = emit_loo_summary(loo_by_label, dropped_by_label, directory, reff=reff)
     rows = ", ".join(
         f"{r.outcome} elpd {r.elpd_loo:,.1f} (SE {r.se:.1f})"
         for r in frame.itertuples()

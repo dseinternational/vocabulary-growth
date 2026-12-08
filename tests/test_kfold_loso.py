@@ -50,6 +50,72 @@ def test_non_integer_parent_uses_marginal_spoken_likelihood():
 
     assert actual == pytest.approx(expected)
 
+def test_later_speech_only_visits_do_not_score_as_perfect_comprehension():
+    frame = pd.DataFrame({"subject_code": [1, 1, 2], "understood": [4, np.nan, 3],
+                          "spoken": [2, 4, 1]})
+    draws = {name: (("chain", "draw", "obs_id"), np.full((1, 2, 3), value))
+             for name, value in {"p_u_obs": .3, "p_s_obs": .2, "q_obs": .5,
+                                 "kappa_u_obs": 10., "kappa_s_obs": 9.}.items()}
+    trace = xr.DataTree.from_dict({"posterior": xr.Dataset(draws)})
+    scores = holdout_subject_elpds(frame, trace, np.array([1, 2]),
+                                   row_mask=np.array([False, True, True]),
+                                   outcomes=("understood",))
+    assert set(scores) == {2}
+    assert scores[2] == pytest.approx(betabinom.logpmf(3, N_TRIALS, 3., 7.))
+
+
+def test_later_wave_writes_joint_scores_when_no_child_has_later_comprehension(tmp_path, monkeypatch):
+    # Only one child returns, and only speech is recorded on that visit.
+    frame = pd.DataFrame({
+        "subject_code": [0, 0, 1], "study_code": [0, 0, 0], "age": [18, 24, 18],
+        "understood": [12, np.nan, 15], "spoken": [4, 7, 6],
+    })
+    values = {"p_u_obs": .3, "p_s_obs": .2, "q_obs": .5, "kappa_u_obs": 10., "kappa_s_obs": 9.}
+    posterior = xr.Dataset({
+        name: (("chain", "draw", "obs_id"), np.full((1, 2, len(frame)), value))
+        for name, value in values.items()
+    })
+    trace = xr.DataTree.from_dict({"posterior": posterior})
+    monkeypatch.setattr(_MODULE, "OUT_DIR", str(tmp_path))
+    monkeypatch.setattr(_MODULE, "load_analysis_frame", lambda: frame)
+    monkeypatch.setattr(_MODULE, "fit_fold", lambda *args: (trace, len(frame), _fold_gate_payload()))
+    monkeypatch.setattr(_MODULE, "source_data_hash", lambda _: "test-pool")
+    _MODULE.main(K=2, models=("VG07", "VG08"), holdout_unit="later-waves")
+
+    def read(name):
+        return pd.read_csv(tmp_path / f"kfold_loso_{name}.csv")
+
+    joint = read("subject_elpds")
+    assert joint["subject_code"].tolist() == [0]
+    expected = betabinom.logpmf(7, N_TRIALS, .2 * 9., .8 * 9.)
+    np.testing.assert_allclose(joint[["VG07", "VG08"]], expected)
+    joint_summary = read("summary")
+    assert joint_summary["n_subjects"].eq(1).all()
+    assert joint_summary["se"].isna().all()
+    np.testing.assert_allclose(joint_summary["elpd_loso"], expected)
+    pair = read("compare").iloc[0]
+    assert pair["n_subjects"] == 1 and pair["elpd_diff_b_minus_a"] == pytest.approx(0)
+    assert pd.isna(pair["dse_paired"]) and pd.isna(pair["diff_over_dse"])
+
+    understood = read("understood_elpds")
+    assert understood.empty and list(understood) == ["subject_code", "VG07", "VG08"]
+    summary = read("understood_summary")
+    assert set(summary["model"]) == {"VG07", "VG08"} and summary["n_subjects"].eq(0).all()
+    assert summary[["elpd_loso", "mean_elpd_per_subject", "se"]].isna().all().all()
+    pair = read("understood_compare").iloc[0]
+    assert pair["n_subjects"] == 0
+    assert pair[["elpd_diff_b_minus_a", "dse_paired", "diff_over_dse"]].isna().all()
+
+
+def test_small_strata_fill_every_fold():
+    # Each child from a different study forms a separate stratum.
+    frame = pd.DataFrame({"subject_code": range(8), "study_code": range(8), "age": 24})
+    folds, _ = _MODULE.stratified_subject_folds(frame, K=3)
+    assert sorted(map(len, folds)) == [2, 3, 3]
+    assert sorted(np.concatenate(folds)) == list(range(8))
+    with pytest.raises(ValueError, match="between 2 and 8"):
+        _MODULE.stratified_subject_folds(frame, K=9)
+
 
 # --- Per-fold convergence diagnostics (issue #266, finding 7c) -----------------
 
