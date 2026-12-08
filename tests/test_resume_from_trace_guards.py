@@ -323,6 +323,11 @@ def test_resume_runs_prior_checks_and_keeps_verified_trace_during_promotion(
         assert json.loads(path.read_text())["artefacts"]["resumed_from"]["retained_dir"] == str(source)
 
     monkeypatch.setattr(_MODULE, "run_fit_pipeline", pipeline)
-    assert _MODULE.main() == 0
+    source.chmod(0o555)
+    try:
+        assert _MODULE.main() == 0
+    finally:
+        archived = tmp_path / "archived"
+        (archived if archived.exists() else source).chmod(0o755)
     assert stages_run == ["prior"]
     assert not list(root.glob(".resume-*"))

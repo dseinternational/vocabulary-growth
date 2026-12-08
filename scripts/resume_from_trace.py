@@ -177,8 +177,10 @@ def _snapshot(retained_dir, model_key, definition, config, *, implementation_cha
             original = os.fstat(handle.fileno())
             raw_manifest = source_manifest.read_bytes()
             (snapshot / FIT_MANIFEST_FILENAME).write_bytes(raw_manifest)
-            manifest = _verify(temporary, model_key, definition, config,
-                               implementation_change_reason=implementation_change_reason)
+            manifest = _verify(
+                temporary, model_key, definition, config,
+                implementation_change_reason=implementation_change_reason,
+            )
             require_full_trace(temporary, purpose=f"Resuming {source}")
             try:
                 os.link(source_trace, pinned)
@@ -190,9 +192,12 @@ def _snapshot(retained_dir, model_key, definition, config, *, implementation_cha
                 if not os.path.samestat(original, pinned.stat()):
                     raise ValueError("The retained trace changed while preparing to resume.")
             current = source_trace.stat()
-            if (source_manifest.read_bytes() != raw_manifest
-                    or not os.path.samestat(original, current)
-                    or (original.st_size, original.st_mtime_ns) != (current.st_size, current.st_mtime_ns)):
+            if (
+                source_manifest.read_bytes() != raw_manifest
+                or not os.path.samestat(original, current)
+                or original.st_size != current.st_size
+                or original.st_mtime_ns != current.st_mtime_ns
+            ):
                 raise ValueError("The retained fit changed while preparing to resume.")
 
         with xr.open_datatree(pinned) as trace:
