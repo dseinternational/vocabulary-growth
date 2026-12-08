@@ -169,10 +169,10 @@ def _weighted_population_trajectory(path, n_trials_, frame, *, bandwidth, defini
     weights = administration_weights(frame, ages, bandwidth=bandwidth)
     slopes = study_age_slopes(trace, _trajectory_definition(path, definition), ages)
     understood, spoken = weighted_population_curves(
-        extract_posterior(trace, "f_u_plot", "plot_id"),
-        extract_posterior(trace, "h_plot", "plot_id"),
-        extract_posterior(trace, "delta_u", "study_id"),
-        extract_posterior(trace, "delta_q", "study_id"),
+        extract_posterior(trace, "f_u_plot"),
+        extract_posterior(trace, "h_plot"),
+        extract_posterior(trace, "delta_u"),
+        extract_posterior(trace, "delta_q"),
         weights,
         slopes=slopes,
     )

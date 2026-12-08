@@ -37,9 +37,15 @@ def _extract_samples(array, dim, *, dtype=None):
     return np.array(matrix.values, dtype=dtype, copy=True)
 
 
-def extract_posterior(trace, name, dim):
-    """Copy posterior samples into observation-by-sample order."""
-    return _extract_samples(trace.posterior[name], dim)
+def extract_posterior(trace, name, dim=None):
+    """Copy draws in observation-by-sample order, including older dimension names."""
+    array = trace.posterior[name]
+    if dim is None:
+        axes = [axis for axis in array.dims if axis not in ("chain", "draw")]
+        if len(axes) != 1:
+            raise ValueError(f"{name}: expected one observation dimension, found {axes}.")
+        dim = axes[0]
+    return _extract_samples(array, dim)
 
 
 def administration_weights(frame, plot_ages, *, bandwidth=3.0):
@@ -76,8 +82,8 @@ def study_age_slopes(trace, definition, ages):
     reference = study_slope_reference_age(definition.gp_anchor_age_months, definition.slope_anchors)
     return StudyAgeSlopes(
         (ages - reference) / 12.0,
-        extract_posterior(trace, "delta_u_slope", "study_id"),
-        extract_posterior(trace, "delta_q_slope", "study_id"),
+        extract_posterior(trace, "delta_u_slope"),
+        extract_posterior(trace, "delta_q_slope"),
     )
 
 
