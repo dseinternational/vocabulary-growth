@@ -1,14 +1,14 @@
 # Vocabulary data - UK (7)
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-12-08.
 
 > [!NOTE]
 > Drafted by an LLM-based AI tool (Claude Code/Opus 5), from the deposit documentation, the upstream preparation record and the data (2026-08-11).
 
 **PACT-DS** — the feasibility randomised controlled trial "Feasibility of a Parent-Delivered Early Language Intervention for Children with Down Syndrome" (Burgoyne, Baxter, Hartwell, Pagnamenta & Stojanovik; UKRI Economic and Social Research Council grant ES/V016946/1, Universities of Reading and Manchester). Received as a UK Data Service archive deposit.
 
-**30 children with Down syndrome**, randomised to **intervention** (n = 15) or **waiting control** (n = 15), each assessed at three points: T1 baseline, T2 immediately after the 30-week intervention, and T3 four months later. Three children were lost to the project after T1 and one further child did not return the T2 parent survey, giving **30 + 26 + 27 = 83** assessment points at **34–95 months**, of which **82 are analysed** (one is withheld — see Known issues). The source adds repeated observations at school-entry ages, including signing recorded at 81 of its 83 points.
+**30 children with Down syndrome**, randomised to **intervention** (n = 15) or **waiting control** (n = 15), with assessments planned at three points: T1 baseline, T2 immediately after the 30-week intervention, and T3 four months later. Three children were lost to the project after T1 and one further child did not return the T2 parent survey, giving **30 + 26 + 27 = 83** assessment points at **34–95 months**, of which **82 are analysed** (one is withheld — see Known issues). All 83 assessments have a signing count. Parents reported at least one signed word at 81 assessments and none at two.
 
 ## Fields
 
@@ -70,7 +70,7 @@ Unlike `nz_01`, uk_07 records comprehension at every retained point. It is there
 
 The joint signing engine consumes those cells through `cross_tab_sources.load_uk07_four_cell`, alongside the other composition sources. The uk_07 and uk_02 age ranges overlap between 34 and 56 months. On the four-cell rows uk_07's marginal `spoken` and `signed` are suppressed, because the composition term already carries them; models using other engines read uk_07's marginals from `vocab_combined` as usual.
 
-The `include_uk07_cells` definition flag (default `True`) turns this off. Unlike `include_nz01_cells`, turning it off does **not** drop the study — uk_07's marginals stand on their own — so the flag changes which data inform the association while retaining the marginal observations. Refitting shared parameters can still change the marginal trajectories.
+Set `include_uk07_cells=False` to exclude these composition counts. The default is `True`. Unlike `include_nz01_cells`, turning it off does **not** drop the study — uk_07's marginals stand on their own — so the flag changes which data inform the association while retaining the marginal observations. Refitting shared parameters can still change the marginal trajectories.
 
 Two caveats bear on that contribution. uk_07 is a randomised trial sample, so the intervention may have affected growth across assessments; and the association has a study-specific offset but no age trend within a study. Age differences and study differences can therefore be difficult to separate.
 

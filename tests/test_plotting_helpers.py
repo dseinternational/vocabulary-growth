@@ -50,6 +50,17 @@ def test_plot_comprehension_production_gap_returns_figure_and_writes_files(tmp_p
         assert os.path.exists(os.path.join(str(tmp_path), f"gap.{ext}"))
 
 
+def test_predictive_histogram_shows_counts_at_the_checklist_ceiling():
+    fig = plot_posterior_predictive_count_distributions_by_query_age(
+        np.array([12]), np.full((1, 10), 810), n_trials=810, bin_width=5,
+    )
+    ax = fig.axes[0]
+    last_bin = ax.patches[-1]
+    left, right = ax.get_xlim()
+    assert last_bin.get_height() == 1.0
+    assert left <= last_bin.get_x() < 810 < last_bin.get_x() + last_bin.get_width() <= right
+
+
 def test_plot_posterior_predictive_pmf_does_not_fold_tails_into_endpoints(tmp_path):
     draws = np.array([0] * 5 + [1] * 495 + [2] * 495 + [10] * 5)
     plot_posterior_predictive_pmf(

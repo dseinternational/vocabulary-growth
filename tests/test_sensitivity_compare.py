@@ -10,7 +10,9 @@ integer labels rather than a selection mask.
 
 import json
 
+import numpy as np
 import pandas as pd
+import pytest
 
 from vocab_growth.sensitivity.compare import (
     compare_dirs,
@@ -359,6 +361,16 @@ def test_diagnostics_gate_falls_back_to_the_csv_and_says_so(tmp_path):
     assert gate.clean is None
     assert gate.source == "diagnostics.csv"
     assert any("diagnostics.csv" in caveat for caveat in gate.caveats)
+
+
+@pytest.mark.parametrize("column,value", [("r_hat", np.nan), ("ess_bulk", np.nan), ("ess_tail", np.inf)])
+def test_legacy_gate_rejects_a_missing_or_nonfinite_parameter_diagnostic(tmp_path, column, value):
+    rows = pd.DataFrame({"r_hat": [1.0, 1.0], "ess_bulk": [900.0, 900.0], "ess_tail": [900.0, 900.0]})
+    rows.loc[1, column] = value
+    rows.to_csv(tmp_path / "diagnostics.csv", index=False)
+    gate = diagnostics_gate(str(tmp_path))
+    assert gate.converged is False
+    assert any("could not be assessed" in caveat for caveat in gate.caveats)
 
 
 def test_summarise_reports_converged_with_caveats_rather_than_robust(tmp_path):

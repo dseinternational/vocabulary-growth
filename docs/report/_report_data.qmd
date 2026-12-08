@@ -15,8 +15,9 @@ import pandas as pd
 from dse_research_utils.report.data import ReportData
 from dse_research_utils.report.data import num as _num
 from dse_research_utils.report.data import show_or_pending as _show_or_pending
-from dse_research_utils.report.readers import nearest_row
+from vocab_growth.comparison import nearest_supported_row
 from vocab_growth.models.definitions import MODEL_REGISTRY
+from vocab_growth.report_tables import format_counts, summary_value_at_age
 
 FIG_ROOT = Path("figures")
 _DIR_BY_ID = {
@@ -53,8 +54,8 @@ def summary_value(model_id, summary, column):
 
 
 def val(model_id, summary, age_months, column):
-    """Single value from a summary at (or nearest to) an age, or None."""
-    return _report.value_at(model_id, summary, column, at=age_months, key="age_months")
+    """Value at a tabulated age, or None."""
+    return summary_value_at_age(load_summary(model_id, summary), age_months, column)
 
 
 def show_or_pending(df, what):
@@ -106,11 +107,11 @@ def zlist(df, fmt="{:+.2f}"):
 
 def comp_at(name, match_col, match_val, col):
     """Value of `col` in comparison CSV `name` at the row whose `match_col` is
-    nearest `match_val`, or None."""
+    nearest `match_val` within the tabulated range, or None."""
     df = comp_load(name)
     if df is None or match_col not in df or col not in df:
         return None
-    row = nearest_row(df, key=match_col, at=match_val)
+    row = nearest_supported_row(df, key=match_col, at=match_val)
     return None if row is None else row[col]
 
 
@@ -147,7 +148,7 @@ def comp_facts(name, *, grid_col="age_months", prefix="d", bare=False, **kwargs)
 
 
 def comp_row(name, grid_col, grid_val, *, prefix="d", bare=False):
-    """Row of a comparison table nearest a grid value, or None.
+    """Nearest row within the tabulated range, or None.
 
     `bare=True` renames the unprefixed `summarise_draws` columns onto `prefix`,
     matching `comp_facts`, so a single quantity per file reads like every other.
@@ -158,7 +159,7 @@ def comp_row(name, grid_col, grid_val, *, prefix="d", bare=False):
     if bare:
         df = df.rename(
             columns={c: f"{prefix}_{c}" for c in _BARE_COLS if c in df.columns})
-    return nearest_row(df, key=grid_col, at=grid_val)
+    return nearest_supported_row(df, key=grid_col, at=grid_val)
 
 
 def band(row, prefix="d", fmt="{:.1f}", unit=""):
@@ -218,8 +219,7 @@ def counts_at(model_id, summary, ages, key="age_months"):
     df = load_summary(model_id, summary)
     if df is None or key not in df.columns:
         return None
-    rows = sorted({int((df[key] - a).abs().argmin()) for a in ages})
-    return format_counts(df.iloc[rows])
+    return format_counts(df.loc[df[key].isin(ages)])
 
 
 def rows_at(model_id, summary, ages, columns, key="age_months"):
@@ -234,35 +234,10 @@ def rows_at(model_id, summary, ages, columns, key="age_months"):
     df = load_summary(model_id, summary)
     if df is None or key not in df.columns:
         return None
-    rows = sorted({int((df[key] - a).abs().argmin()) for a in ages})
     keep = {k: v for k, v in columns.items() if k in df.columns}
     if not keep:
         return None
-    return df.iloc[rows][list(keep)].rename(columns=keep).round(2)
-
-
-def caveats_table(models=None):
-    """The convergence caveats recorded for the fits a chapter relies on.
-
-    Returns None when the caveats file itself is absent — nothing is known —
-    and an explicit "none recorded" row when the file is present but names none
-    of these fits. The two cases must not read the same: a missing file is not
-    evidence that a fit sampled cleanly.
-    """
-    path = FIG_ROOT / "convergence_caveats.csv"
-    if not path.exists():
-        return None
-    df = pd.read_csv(path)
-    if models is not None:
-        df = df[df["model"].isin(list(models))]
-    if df.empty:
-        return pd.DataFrame([{
-            "Model": ", ".join(models) if models else "all",
-            "Caveat": "none recorded",
-            "Consequence": "these fits cleared both the hard and the soft convergence tiers.",
-        }])
-    return df.rename(columns={"model": "Model", "caveat": "Caveat",
-                              "consequence": "Consequence"}).reset_index(drop=True)
+    return df.loc[df[key].isin(ages), list(keep)].rename(columns=keep).round(2)
 
 
 def loo_table(models):
@@ -336,33 +311,6 @@ def dq_trend():
     if facts is None or facts["rises"] is None:
         return "—"
     return "grows" if facts["rises"] else "shrinks"
-
-
-# Columns to surface, in order, when present (posterior_summary_*.csv schema:
-# age_months; Ey_* = reference expected count; Y_* = predictive count;
-# ci50_* = inner 50% interval, ci_* = outer 89% interval).
-# The engines report a median with a 50% and an 89% equal-tailed interval
-# (ReportingConfiguration ci_prob=0.89, interval_kind="eti"; see vocab_growth.intervals).
-_COUNT_COLS = {
-    "age_months": "Age (mo)",
-    "Ey_median": "Expected",
-    "Ey_ci50_lo": "Expected 50% lo",
-    "Ey_ci50_hi": "Expected 50% hi",
-    "Ey_ci_lo": "Expected 89% lo",
-    "Ey_ci_hi": "Expected 89% hi",
-    "Y_ci_lo": "Individual 89% lo",
-    "Y_ci_hi": "Individual 89% hi",
-}
-
-
-def format_counts(df):
-    if df is None:
-        return None
-    cols = [c for c in _COUNT_COLS if c in df.columns]
-    out = df[cols].rename(columns=_COUNT_COLS)
-    num = out.select_dtypes("number").columns
-    out[num] = out[num].round(0).astype("Int64", errors="ignore")
-    return out
 
 
 def summary_num(model_id, summary, column, fmt="{:.0f}"):

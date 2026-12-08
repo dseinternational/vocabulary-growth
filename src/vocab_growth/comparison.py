@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 from dse_research_utils.report.readers import nearest_row
 from dse_research_utils.statistics.loo import as_dataset
+from scipy.special import expit
 
 from vocab_growth import environment as env
 from vocab_growth import intervals, reporting_ages
@@ -37,6 +38,12 @@ from vocab_growth.models.definitions import (
     subject_slope_spec,
 )
 from vocab_growth.models.subject_effects import SubjectEffectKind, slope_reference_age
+from vocab_growth.posterior_analysis import (
+    administration_weights,
+    extract_posterior,
+    study_age_slopes,
+    weighted_population_curves,
+)
 
 DEFAULT_MILESTONES = (25, 50, 100, 200, 400)
 DEFAULT_MIN_COVERAGE = 0.80
@@ -142,7 +149,7 @@ def load_population_trajectory_weighted(
     contribute administrations near each age. It is not a sample median or a
     curve averaged over child effects. The frame must be the fit's verified frame.
     """
-    ages, u, s = _weighted_population_trajectory(path, n_trials_, frame, bandwidth=bandwidth)
+    ages, u, s = _weighted_population_trajectory(path, n_trials_, frame, bandwidth=bandwidth, definition=definition)
     return _cap_loaded_trajectory(path, definition, ("understood", "spoken"), ages, u, s)
 
 
@@ -150,57 +157,26 @@ def load_weighted_outcome_trajectory(path, n_trials_, frame, outcome, *, bandwid
     """One weighted outcome, limited by its own cap rather than a joint cap."""
     if outcome not in {"understood", "spoken"}:
         raise ValueError(f"Unsupported weighted outcome {outcome!r}")
-    ages, u, s = _weighted_population_trajectory(path, n_trials_, frame, bandwidth=bandwidth)
+    ages, u, s = _weighted_population_trajectory(path, n_trials_, frame, bandwidth=bandwidth, definition=definition)
     return _cap_loaded_trajectory(path, definition, (outcome,), ages, u if outcome == "understood" else s)
 
 
-def _weighted_population_trajectory(path, n_trials_, frame, *, bandwidth):
-    """Raw weighted arrays; public callers apply the requested quantity's cap."""
-    d = az.from_netcdf(path)
-    post = _dataset(d, "posterior")
-    cdata = _dataset(d, "constant_data")
-    ages = np.asarray(cdata["X_plot"].values, dtype=float)
+def _weighted_population_trajectory(path, n_trials_, frame, *, bandwidth, definition):
+    """Compute study-weighted curves on the fitted grid before applying age limits."""
+    trace = az.from_netcdf(path)
+    ages = np.asarray(_dataset(trace, "constant_data")["X_plot"].values, dtype=float)
     order = np.argsort(ages)
-
-    def flat(name):
-        arr = post[name].values
-        return arr.reshape(arr.shape[0] * arr.shape[1], arr.shape[2])
-
-    f_u, h = flat("f_u_plot")[:, order], flat("h_plot")[:, order]  # (S, n_age)
-    d_u, d_q = flat("delta_u"), flat("delta_q")  # (S, K)
-    ages_sorted = ages[order]
-    weights = _study_weights(ages_sorted, frame, bandwidth)
-    K = weights.shape[1]
-
-    sig = lambda x: 1.0 / (1.0 + np.exp(-x))  # noqa: E731
-    U = np.zeros_like(f_u)
-    S = np.zeros_like(f_u)
-    for k in range(K):
-        w = weights[:, k][None, :]
-        if not np.any(w):
-            continue
-        pu_k = sig(f_u + d_u[:, k][:, None])
-        U += w * pu_k
-        S += w * pu_k * sig(h + d_q[:, k][:, None])
-    return ages_sorted, U * n_trials_, S * n_trials_
-
-
-def _study_weights(ages_sorted: np.ndarray, frame, bandwidth: float) -> np.ndarray:
-    """``(n_age, K)`` study weights at each plot age: a Gaussian kernel over
-    ``frame``'s administrations, normalised across studies at each age.
-
-    Shared by the joint and single-outcome weighted loaders so the
-    administration-weighted child means the same thing on both sides of a
-    contrast. More distant administrations receive smaller weights. If all
-    kernel values underflow to zero at an age, its weights remain zero.
-    """
-    codes = np.asarray(frame["study_code"], dtype=int)
-    obs_ages = np.asarray(frame["age"], dtype=float)
-    kernel = np.exp(-0.5 * ((ages_sorted[:, None] - obs_ages[None, :]) / bandwidth) ** 2)
-    K = int(codes.max()) + 1
-    weights = np.stack([kernel[:, codes == k].sum(axis=1) for k in range(K)], axis=1)
-    weights /= np.where(weights.sum(axis=1, keepdims=True) > 0, weights.sum(axis=1, keepdims=True), 1.0)
-    return weights
+    weights = administration_weights(frame, ages, bandwidth=bandwidth)
+    slopes = study_age_slopes(trace, _trajectory_definition(path, definition), ages)
+    understood, spoken = weighted_population_curves(
+        extract_posterior(trace, "f_u_plot"),
+        extract_posterior(trace, "h_plot"),
+        extract_posterior(trace, "delta_u"),
+        extract_posterior(trace, "delta_q"),
+        weights,
+        slopes=slopes,
+    )
+    return ages[order], understood[order].T * n_trials_, spoken[order].T * n_trials_
 
 
 #: Series the joint sign/speech engine (VG15) reports on the plot grid, as
@@ -296,7 +272,7 @@ def load_univariate_trajectory_weighted(
     f = flat("f_plot")[:, order]  # (S, n_age)
     d_s = flat("delta")  # (S, K)
     ages_sorted = ages[order]
-    weights = _study_weights(ages_sorted, frame, bandwidth)
+    weights = administration_weights(frame, ages_sorted, bandwidth=bandwidth)
     if weights.shape[1] > d_s.shape[1]:
         raise ValueError(
             f"{os.path.basename(os.path.dirname(path))}: the frame codes "
@@ -304,13 +280,12 @@ def load_univariate_trajectory_weighted(
             f"{d_s.shape[1]}; this is not the fit's own frame."
         )
 
-    sig = lambda x: 1.0 / (1.0 + np.exp(-x))  # noqa: E731
     W = np.zeros_like(f)
     for k in range(weights.shape[1]):
         w = weights[:, k][None, :]
         if not np.any(w):
             continue
-        W += w * sig(f + d_s[:, k][:, None])
+        W += w * expit(f + d_s[:, k][:, None])
     definition = _trajectory_definition(path, definition)
     return _cap_loaded_trajectory(path, definition, (definition.outcome,), ages_sorted, W * n_trials_)
 
@@ -387,7 +362,9 @@ def evaluate_at_ages(
 
     NaN where a target age is outside the grid.
     """
-    n_draw, n_age = Y.shape
+    _, n_age = Y.shape
+    if n_age == 1:
+        return np.where(target_ages == ages[0], Y[:, 0], np.nan)
     idx = np.searchsorted(ages, target_ages, side="right")
     idx = np.clip(idx, 1, n_age - 1)
     a_lo = ages[idx - 1]
@@ -492,7 +469,8 @@ def milestone_table(
     grid. Draws already above the target at its first age are excluded. Median
     ages and HDIs are conditional on the retained draws; report the share too.
     """
-    A = attainment_ages(W, ages, np.asarray(list(targets), dtype=float))
+    targets = list(targets)
+    A = attainment_ages(W, ages, np.asarray(targets, dtype=float))
     rows = []
     for j, target in enumerate(targets):
         a = A[:, j]
@@ -1504,20 +1482,10 @@ def value_at_level(
     """
     ages = np.asarray(ages, dtype=float)
     value = np.asarray(value, dtype=float)
-    rows = np.arange(value.shape[0])
     out = np.full((value.shape[0], len(levels)), np.nan)
     for k, level in enumerate(levels):
         at = first_crossing_age(level_curve, ages, float(level))
-        ok = np.isfinite(at)
-        if not ok.any():
-            continue
-        hi = np.clip(np.searchsorted(ages, at[ok], side="right"), 1, ages.size - 1)
-        lo = hi - 1
-        span = ages[hi] - ages[lo]
-        t = np.where(span > 0, (at[ok] - ages[lo]) / np.where(span > 0, span, 1.0), 0.0)
-        t = np.clip(t, 0.0, 1.0)
-        r = rows[ok]
-        out[ok, k] = value[r, lo] * (1.0 - t) + value[r, hi] * t
+        out[:, k] = evaluate_at_ages(value, ages, at)
     return out
 
 

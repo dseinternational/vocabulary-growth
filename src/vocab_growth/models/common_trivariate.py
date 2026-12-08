@@ -47,7 +47,7 @@ import vocab_growth.intervals as intervals
 import vocab_growth.plotting as plotting
 import vocab_growth.posterior_analysis as posterior_analysis
 import vocab_growth.reporting_ages as reporting_ages
-from vocab_growth.administration_loo import LikelihoodFactor
+from vocab_growth.administration_loo import TRIVARIATE_FACTORS
 from vocab_growth.fit_artifacts import save_trace
 from vocab_growth.models.build_reporting import BuildReport
 from vocab_growth.models.build_utils import (
@@ -1227,11 +1227,7 @@ def diagnostics(context: TrivariateContext):
         # (issue #266 finding 4). The spoken and signed likelihoods take the
         # same row's observed comprehension as their trial count, so the
         # per-outcome scores above are conditional on it.
-        administration_factors=(
-            LikelihoodFactor("y_u_obs", "obs_u_mask"),
-            LikelihoodFactor("y_s_obs", "obs_s_mask"),
-            LikelihoodFactor("y_sign_obs", "obs_sign_mask"),
-        ),
+        administration_factors=TRIVARIATE_FACTORS,
     )
 
 

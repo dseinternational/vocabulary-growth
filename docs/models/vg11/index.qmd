@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (OpenAI Codex/GPT-5, revised with Claude Code/Opus 5).
@@ -411,7 +411,7 @@ render_dispersion_scope()
 
 ![How the dispersion parameter changes with age, with uncertainty intervals.](posterior_kappa.png){#fig-posterior-kappa .lightbox fig-align="left"}
 
-Lower $\kappa$ means **greater** variability relative to the mean; higher $\kappa$ means less. The direction is easy to misread, so the findings table above restates it as a variance inflation factor, where a larger number means a wider spread. In this model $\kappa$ is a residual: differences between children that persist across ages have already been taken up by the child offset, so what remains here is the spread left at a given age once a child's own level is known.
+The child intercept accounts for persistent differences between children. The concentration describes variation around the expected count conditional on that intercept and the dataset effect.
 
 ## Expected vocabulary by month {#sec-monthly}
 

@@ -118,7 +118,11 @@ from vocab_growth.comparisons_provenance import (
     write_comparison_manifest,
 )
 from vocab_growth.fit_artifacts import source_data_hash
-from vocab_growth.fold_fits import fit_holdout_fold, fold_gate_fields
+from vocab_growth.fold_fits import (
+    assign_subject_folds,
+    fit_holdout_fold,
+    fold_gate_fields,
+)
 from vocab_growth.models.catalogue import engine_for_definition
 from vocab_growth.models.common_joint_modality import (
     CELL_COLUMNS,
@@ -227,16 +231,7 @@ def stratified_subject_folds(
     subj["stratum"] = (
         subj["study_code"].astype(str) + "_" + subj["n_waves"].apply(_bin)
     )
-    rng = np.random.default_rng(seed)
-    fold_of = np.zeros(len(subj), dtype=int)
-    for _stratum, group in subj.groupby("stratum"):
-        idxs = np.asarray(group.index.to_numpy(), dtype=np.int64).copy()
-        rng.shuffle(idxs)
-        for k, i in enumerate(idxs):
-            fold_of[i] = k % K
-    subj["fold"] = fold_of
-    folds = [subj.loc[subj["fold"] == k, "subject_code"].to_numpy() for k in range(K)]
-    return folds, subj
+    return assign_subject_folds(subj, K, seed)
 
 
 def holdout_mask(

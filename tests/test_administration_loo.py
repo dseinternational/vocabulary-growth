@@ -236,39 +236,30 @@ def test_attaching_reports_failure_rather_than_raising():
 # --- what the engines declare ---------------------------------------------------
 
 
-def test_every_multi_outcome_engine_declares_its_factors():
-    """A factor left out is a term silently excluded from the score.
-
-    VG15's two composition terms are the case that matters: they identify
-    `psi`, and the per-outcome scores omit them entirely.
-    """
-    import inspect
+def test_every_multi_outcome_engine_declares_its_factors(monkeypatch):
+    """Capture the factors the engines actually pass to the shared scorer."""
+    from types import SimpleNamespace
 
     from vocab_growth.models import (
         common_bivariate,
         common_joint_modality,
         common_trivariate,
     )
+    from vocab_growth.models.definitions import MODEL_REGISTRY
 
-    expected = {
-        common_bivariate: {"y_u_obs", "y_s_obs"},
-        common_trivariate: {"y_u_obs", "y_s_obs", "y_sign_obs"},
-        common_joint_modality: {
-            "y_u_obs",
-            "y_s_obs",
-            "y_sign_obs",
-            "cells_obs",
-            "nz_prod_cells_obs",
-        },
-    }
-    for module, names in expected.items():
-        source = inspect.getsource(module)
-        assert "administration_factors=" in source, module.__name__
-        for name in names:
-            assert f'LikelihoodFactor("{name}"' in source, (
-                f"{module.__name__} does not declare {name} as an "
-                "administration likelihood factor"
-            )
+    context = SimpleNamespace(trace=SimpleNamespace(posterior=xr.Dataset()))
+    for module, key, expected in (
+        (common_bivariate, "vg10", {"y_u_obs", "y_s_obs"}),
+        (common_trivariate, "vg14", {"y_u_obs", "y_s_obs", "y_sign_obs"}),
+        (common_joint_modality, "vg15", {"y_u_obs", "y_s_obs", "y_sign_obs", "cells_obs", "nz_prod_cells_obs"}),
+    ):
+        captured = {}
+        monkeypatch.setattr(module, "_shared_diagnostics", lambda ctx, dest=captured, **kwargs: dest.update(kwargs))
+        if module is common_trivariate:
+            module.diagnostics(context)
+        else:
+            module.diagnostics(context, MODEL_REGISTRY[key])
+        assert {f.variable for f in captured["administration_factors"]} == expected
 
 
 def test_the_single_outcome_engine_needs_no_combination():

@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (OpenAI Codex/GPT-5, revised with Claude Code/Opus 5 and Claude Code/Fable 5).
@@ -358,7 +358,7 @@ These are the widest bands in the report, and correctly so: they describe where 
 
 The production ratio $q(a)$ is the fraction of the words a child understands at age $a$ that the same child also says. It is what separates _knowing more words_ from _saying more of the words you know_.
 
-![The **population-level** production ratio against age: the conditional zero-effect trajectory, approximately the median child in the average study.](production_rate.png){#fig-production-rate .lightbox fig-align="left"}
+![The expected spoken share by age for the reference profile, with study and child effects set to zero.](production_rate.png){#fig-production-rate .lightbox fig-align="left"}
 
 ![The same **population-level** ratio, plotted against expected words understood rather than against age.](production_rate_by_understood.png){#fig-production-rate-by-understood .lightbox fig-align="left"}
 
@@ -469,7 +469,7 @@ render_dispersion_scope()
 
 ![How the dispersion parameter for words understood changes with age, with uncertainty intervals. **Population-level**.](posterior_kappa_u.png){#fig-kappa-u .lightbox fig-align="left"}
 
-Lower $\kappa$ means **greater** residual variability relative to the mean; higher $\kappa$ means less. The direction is easy to misread, so the headline table above restates it as a variance inflation factor, where a larger number means a wider spread. Because this model carries a child random intercept on understood, this $\kappa$ is what remains once a child's own level is known — compare it with the same curve in VG07, which has no child effect and must absorb that variation here instead.
+For comprehension, the child intercept accounts for persistent differences between children. VG07 has no such intercept, so its concentration can also reflect these differences.
 
 ## Posterior predictions -- words spoken
 

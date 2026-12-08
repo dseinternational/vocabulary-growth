@@ -33,7 +33,8 @@ shape the loader and the likelihood already handle rather than a new code path.
 
 Under ``later-waves`` the per-subject elpds are written twice: the total over both
 held-out outcomes, and **comprehension only**, which is criterion 4's own quantity
-(``*_understood_*`` in the file names).
+(``*_understood_*`` in the file names). A score requires at least one child
+with the requested outcome. Its standard error requires at least two.
 
 Splits the unique DS subjects into K folds (stratified by study and
 observation count -- 943 of them since the ``us_03`` ingestion, 510 before it),
@@ -138,6 +139,7 @@ import math
 import os
 import time
 from dataclasses import dataclass
+from itertools import combinations
 
 import dse_research_utils.statistics.models.sampling as sampling
 import numpy as np
@@ -147,7 +149,6 @@ from dse_research_utils.math.constants import EPSILON
 from scipy.special import expit, gammaln, logsumexp
 from scipy.stats import betabinom
 
-import vocab_growth.data_utils as data_utils
 from vocab_growth import environment as env
 from vocab_growth.analysis_frames import analysis_frame_hash, build_analysis_frame
 from vocab_growth.comparisons_provenance import (
@@ -155,7 +156,11 @@ from vocab_growth.comparisons_provenance import (
     write_comparison_manifest,
 )
 from vocab_growth.fit_artifacts import source_data_hash
-from vocab_growth.fold_fits import fit_holdout_fold, fold_gate_fields
+from vocab_growth.fold_fits import (
+    assign_subject_folds,
+    fit_holdout_fold,
+    fold_gate_fields,
+)
 from vocab_growth.models import subject_effects
 from vocab_growth.models.catalogue import engine_for_definition
 from vocab_growth.models.cross_lag import wave_index as subject_wave_index
@@ -342,28 +347,9 @@ def model_convergence_flags(fit_records: list[FoldFitRecord]) -> dict[str, bool]
 
 
 def load_analysis_frame() -> pd.DataFrame:
-    df = data_utils.load_combined_data()
-    # `sex` travels with the frame because VG20 carries the sex covariate from
-    # 2026-09-13 (#324) and its build stage refuses a frame without the column;
-    # a model without the covariate never reads it.
-    analysis_df = df[["age", "understood", "spoken", "study", "subject_id", "sex"]].copy()
-    analysis_df = analysis_df.dropna(subset=["age"])
-    has_u = analysis_df["understood"].notna()
-    has_s = analysis_df["spoken"].notna()
-    analysis_df = analysis_df[has_u | has_s].reset_index(drop=True)
-    data_utils.validate_subject_ids(analysis_df)
-
-    unique_studies = sorted(analysis_df["study"].unique())
-    study_map = {s: i for i, s in enumerate(unique_studies)}
-    analysis_df["study_code"] = analysis_df["study"].map(study_map).astype(int)
-
-    subj_keys = (
-        analysis_df["study"].astype(str) + "::" + analysis_df["subject_id"].astype(str)
-    )
-    unique_subjects = sorted(subj_keys.unique())
-    subject_map = {s: i for i, s in enumerate(unique_subjects)}
-    analysis_df["subject_code"] = subj_keys.map(subject_map).astype(int)
-    return analysis_df
+    """Use the shared Down syndrome pool with study and child codes from VG20."""
+    frame, _ = build_analysis_frame("vg20", VG20)
+    return frame
 
 
 def sex_covariate_mismatch(specs) -> str | None:
@@ -411,18 +397,7 @@ def stratified_subject_folds(
         subj["study_code"].astype(str) + "_" + subj["n_obs_bin"]
     )
 
-    rng = np.random.default_rng(seed)
-    fold_of = np.zeros(len(subj), dtype=int)
-    for _stratum, group in subj.groupby("stratum"):
-        idxs = np.asarray(group.index.to_numpy(), dtype=np.int64).copy()
-        rng.shuffle(idxs)
-        for k, i in enumerate(idxs):
-            fold_of[i] = k % K
-    subj["fold"] = fold_of
-    folds = [
-        subj.loc[subj["fold"] == k, "subject_code"].to_numpy() for k in range(K)
-    ]
-    return folds, subj
+    return assign_subject_folds(subj, K, seed)
 
 
 # ============================================================
@@ -514,13 +489,15 @@ def holdout_subject_elpds(
         rows_scored = 0
         for idx in np.flatnonzero((subject_codes == s_code) & scored):
             row = analysis_df.iloc[idx]
-            rows_scored += 1
-            if score_u and pd.notna(row["understood"]):
+            has_u = score_u and pd.notna(row["understood"])
+            has_s = score_s and spoken_observed[idx] >= 0
+            rows_scored += int(has_u or has_s)
+            if has_u:
                 y = int(row["understood"])
                 p = np.clip(p_u_obs[:, :, idx], 1e-12, 1 - 1e-12)
                 k = kappa_u_obs[:, :, idx]
                 log_lik += betabinom.logpmf(y, N_TRIALS, p * k, (1 - p) * k)
-            if score_s and pd.notna(row["spoken"]):
+            if has_s:
                 y = spoken_observed[idx]
                 if spoken_is_conditional[idx]:
                     p = np.clip(q_obs[:, :, idx], 1e-12, 1 - 1e-12)
@@ -1255,20 +1232,25 @@ def _long_scores(child_df: pd.DataFrame) -> pd.DataFrame:
 # ============================================================
 
 
+def subject_score_table(scores: dict[str, dict[int, float]]) -> pd.DataFrame:
+    """Keep one column per model, including models with no observed outcome."""
+    return pd.DataFrame(scores, dtype=float).sort_index().rename_axis(index="subject_code", columns="model")
+
+
 def summarise_models(
     elpd_df: pd.DataFrame, models: tuple[str, ...], flags: dict[str, bool]
 ) -> pd.DataFrame:
     """Per-model elpd totals, with the fold-convergence flag attached."""
     summary_rows = []
     for short in models:
-        e = elpd_df[short].dropna().to_numpy()
+        e = elpd_df[short].dropna()
         n = len(e)
         # SE of total elpd = sqrt(n * var of per-subject elpd).
-        se = float(np.sqrt(n) * np.std(e, ddof=1))
+        se = float(np.sqrt(n) * e.std(ddof=1))
         summary_rows.append(
             {
                 "model": short,
-                "elpd_loso": float(e.sum()),
+                "elpd_loso": float(e.sum(min_count=1)),
                 "se": se,
                 "n_subjects": n,
                 "mean_elpd_per_subject": float(e.mean()),
@@ -1289,28 +1271,19 @@ def pairwise_compare(
     interpreted.
     """
     pair_rows = []
-    for i, sa in enumerate(models):
-        for j, sb in enumerate(models):
-            if i >= j:
-                continue
-            common = elpd_df[[sa, sb]].dropna()
-            diff = common[sb] - common[sa]
-            elpd_diff = float(diff.sum())
-            dse = float(np.sqrt(len(diff)) * np.std(diff, ddof=1))
-            pair_rows.append(
-                {
-                    "model_a": sa,
-                    "model_b": sb,
-                    "elpd_diff_b_minus_a": elpd_diff,
-                    "dse_paired": dse,
-                    "diff_over_dse": elpd_diff / dse if dse > 0 else float("nan"),
-                    "n_subjects": len(diff),
-                    "all_folds_converged": bool(
-                        flags.get(sa, False) and flags.get(sb, False)
-                    ),
-                }
-            )
-    return pd.DataFrame(pair_rows)
+    for sa, sb in combinations(models, 2):
+        common = elpd_df[[sa, sb]].dropna()
+        diff = common[sb] - common[sa]
+        elpd_diff = float(diff.sum(min_count=1))
+        dse = float(np.sqrt(len(diff)) * diff.std(ddof=1))
+        pair_rows.append((
+            sa, sb, elpd_diff, dse, elpd_diff / dse if dse > 0 else float("nan"),
+            len(diff), bool(flags.get(sa, False) and flags.get(sb, False)),
+        ))
+    return pd.DataFrame(pair_rows, columns=[
+        "model_a", "model_b", "elpd_diff_b_minus_a", "dse_paired", "diff_over_dse",
+        "n_subjects", "all_folds_converged",
+    ])
 
 
 def check_td_run(models: tuple[str, ...], holdout_unit: str) -> None:
@@ -1404,12 +1377,12 @@ def main_td(
             child_df.insert(2, "study", child_frame.loc[child_df["subject_code"], "study"].to_numpy())
             child_df.insert(3, "subject_key", child_frame.loc[child_df["subject_code"], "subject_key"].to_numpy())
             scores.append(child_df)
-            n_u = int(holdout.sum()) if td_engine(definition) == "univariate_re" else int(
-                (fold_frame["understood"].notna().to_numpy() & holdout).sum()
-            )
-            n_s = 0 if td_engine(definition) == "univariate_re" else int(
-                (fold_frame["spoken"].notna().to_numpy() & holdout).sum()
-            )
+            if td_engine(definition) == "univariate_re":
+                n_u = int(holdout.sum()) if definition.outcome.value == "understood" else 0
+                n_s = int(holdout.sum()) if definition.outcome.value == "spoken" else 0
+            else:
+                n_u = int((fold_frame["understood"].notna().to_numpy() & holdout).sum())
+                n_s = int((fold_frame["spoken"].notna().to_numpy() & holdout).sum())
             elapsed = time.perf_counter() - started
             record = FoldFitRecord(
                 model_short=short,
@@ -1637,16 +1610,7 @@ def main(
                 f"{'PASS' if record.passed else 'FAIL'}"
             )
 
-    # Build a per-subject elpd table.
-    rows = []
-    for short in elpd_per_model:
-        for s_code, e in elpd_per_model[short].items():
-            rows.append(
-                {"model": short, "subject_code": s_code, "elpd": e}
-            )
-    elpd_df = pd.DataFrame(rows).pivot_table(
-        index="subject_code", columns="model", values="elpd"
-    )
+    elpd_df = subject_score_table(elpd_per_model)
     elpd_df.to_csv(os.path.join(OUT_DIR, f"kfold_loso_subject_elpds{suffix}.csv"))
 
     # Convergence flags across folds. A model with any failed fold has its rows
@@ -1690,14 +1654,7 @@ def main(
     # its own. Written as a separate set rather than an extra column so the
     # summary and comparison tables keep one meaning per file.
     if holdout_unit == "later-waves":
-        u_rows = [
-            {"model": short, "subject_code": s_code, "elpd": e}
-            for short in elpd_u_per_model
-            for s_code, e in elpd_u_per_model[short].items()
-        ]
-        elpd_u_df = pd.DataFrame(u_rows).pivot_table(
-            index="subject_code", columns="model", values="elpd"
-        )
+        elpd_u_df = subject_score_table(elpd_u_per_model)
         elpd_u_df.to_csv(
             os.path.join(OUT_DIR, f"kfold_loso_understood_elpds{suffix}.csv")
         )

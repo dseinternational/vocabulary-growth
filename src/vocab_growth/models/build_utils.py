@@ -239,6 +239,13 @@ def standardize_anchor_ages(
     return (age_a - X_obs_mean) / X_obs_std, (age_b - X_obs_mean) / X_obs_std
 
 
+def study_slope_reference_age(gp_anchor_age_months, slope_anchors) -> float:
+    """Age in months at which a study's age-slope contribution is zero."""
+    if gp_anchor_age_months is not None:
+        return float(gp_anchor_age_months)
+    return float(np.mean(slope_anchors))
+
+
 def standardize_ages_to_z(
     ages,
     *,

@@ -1,5 +1,5 @@
 ::: {.callout-note}
-Revised with assistance from OpenAI Codex/GPT-6 on 2026-10-04.
+Revised with assistance from OpenAI Codex/GPT-6 on 2026-10-04 and 2026-12-08.
 :::
 
 <!--
@@ -9,12 +9,8 @@ over the same curated figure + summary store (docs/report/figures/, synced by
 scripts/sync_report_figures.py). Included via {{< include _paper_data.qmd >}}
 to keep these data readers shared within the manuscript.
 
-This is deliberately a small subset of the report's layer: the shared reader
-comes from dse_research_utils, and only the helpers the paper actually uses
-are exposed here. When the paper needs one of the report-only helpers
-(dq_facts, loo_table, caveats_table, …), lift it into the `vocab_growth`
-package (or dse_research_utils) and use it from both documents rather than
-copying it a second time.
+The paper and technical report share the count-table formatter in
+`vocab_growth.report_tables` and the file readers in `dse_research_utils`.
 -->
 
 ```{python}
@@ -28,6 +24,7 @@ from dse_research_utils.report.data import ReportData
 from dse_research_utils.report.data import num as _num
 from dse_research_utils.report.data import show_or_pending as _show_or_pending
 from vocab_growth.models.definitions import MODEL_REGISTRY
+from vocab_growth.report_tables import format_counts, summary_value_at_age
 
 # The paper reads the SAME store as the report — docs/report/figures/ — so the
 # documents use the same cached sources when rendered together. Paths are keyed by
@@ -54,8 +51,8 @@ def fig(model_id, filename):
 
 
 def val(model_id, summary, age_months, column):
-    """Single value from a summary at (or nearest to) an age, or None."""
-    return _report.value_at(model_id, summary, column, at=age_months, key="age_months")
+    """Value at a tabulated age, or None."""
+    return summary_value_at_age(load_summary(model_id, summary), age_months, column)
 
 
 def words(model_id, summary, age_months, column="Ey_median"):
@@ -107,31 +104,10 @@ def comp_band(name, grid_col, grid_val, prefix="d", fmt="{:.1f}", unit=""):
     return band(comp_row(name, grid_col, grid_val, prefix=prefix), prefix, fmt, unit)
 
 
-# Posterior-summary column subset for count tables (schema as in the report:
-# Ey_* = reference expected count; Y_* = predictive count, under the fit's
-# prediction conditions; ci50_* inner 50%, ci_* outer 89% equal-tailed intervals).
-_COUNT_COLS = {
-    "age_months": "Age (mo)",
-    "Ey_median": "Expected",
-    "Ey_ci50_lo": "Expected 50% lo",
-    "Ey_ci50_hi": "Expected 50% hi",
-    "Ey_ci_lo": "Expected 89% lo",
-    "Ey_ci_hi": "Expected 89% hi",
-    "Y_ci_lo": "Individual 89% lo",
-    "Y_ci_hi": "Individual 89% hi",
-}
-
-
 def counts_at(model_id, summary, ages, key="age_months"):
     """A posterior summary reduced to selected ages, with reporting column names."""
     df = load_summary(model_id, summary)
     if df is None or key not in df.columns:
         return None
-    rows = sorted({int((df[key] - a).abs().argmin()) for a in ages})
-    out = df.iloc[rows]
-    cols = [c for c in _COUNT_COLS if c in out.columns]
-    out = out[cols].rename(columns=_COUNT_COLS)
-    numeric = out.select_dtypes("number").columns
-    out[numeric] = out[numeric].round(0).astype("Int64", errors="ignore")
-    return out
+    return format_counts(df.loc[df[key].isin(ages)])
 ```

@@ -74,10 +74,10 @@ def load_headlines(dirpath: str, *, unreadable: list[str] | None = None) -> dict
     """
     out: dict[str, pd.DataFrame] = {}
     for qty, fname, mcol, lo, hi in _SERIES:
-        df = _read(dirpath, fname)
-        if df is None:
-            continue
         try:
+            df = _read(dirpath, fname)
+            if df is None:
+                continue
             # VG15 prefixes the count columns by outcome; older engines do not.
             prefix = {"Ey_understood": "u", "Ey_spoken": "s", "Ey_signed": "sign"}.get(qty)
             if mcol not in df and prefix:
@@ -89,7 +89,7 @@ def load_headlines(dirpath: str, *, unreadable: list[str] | None = None) -> dict
                 )
             frame = pd.DataFrame({"age_months": df["age_months"], "median": df[mcol],
                                   "ci_lo": df[lo], "ci_hi": df[hi]})
-            _validate_values(frame, f"{dirpath}/{fname}")
+            frame = _validate_values(frame, f"{dirpath}/{fname}")
         except ValueError:
             if unreadable is None:
                 raise
@@ -109,7 +109,9 @@ def load_psi(dirpath: str) -> dict[str, float] | None:
         raise ValueError("posterior_summary_psi.csv must contain one complete scalar summary")
     if not np.isfinite(df[columns].to_numpy(dtype=float)).all():
         raise ValueError("posterior_summary_psi.csv contains non-finite values")
-    r = df.iloc[0]
+    r = df[columns].iloc[0].astype(float)
+    if r["psi_ci_lo"] > r["psi_ci_hi"] or not 0 <= r["P_psi_gt_1"] <= 1:
+        raise ValueError("posterior_summary_psi.csv contains an invalid interval or probability")
     return {
         "psi_median": float(r["psi_median"]),
         "psi_ci_lo": float(r["psi_ci_lo"]),
@@ -118,13 +120,15 @@ def load_psi(dirpath: str) -> dict[str, float] | None:
     }
 
 
-def _validate_values(frame: pd.DataFrame, label: str) -> None:
-    if frame.empty or not np.isfinite(frame.to_numpy(dtype=float)).all():
+def _validate_values(frame: pd.DataFrame, label: str) -> pd.DataFrame:
+    frame = frame.astype(float)
+    if frame.empty or not np.isfinite(frame.to_numpy()).all():
         raise ValueError(f"{label} contains empty or non-finite summary values")
     if frame["age_months"].duplicated().any():
         raise ValueError(f"{label} contains duplicate ages")
     if (frame["ci_lo"] > frame["ci_hi"]).any():
         raise ValueError(f"{label} contains reversed intervals")
+    return frame
 
 
 _PARAMETER = re.compile(
@@ -144,25 +148,33 @@ def load_parameters(dirpath: str, *, unreadable: list[str] | None = None) -> dic
     ``unreadable`` behaves as it does in :func:`load_headlines`: one malformed
     row costs its own parameter rather than every other one in the file.
     """
-    df = _read(dirpath, "diagnostics.csv")
+    try:
+        df = _read(dirpath, "diagnostics.csv")
+    except ValueError:
+        if unreadable is None:
+            raise
+        unreadable.append("diagnostics.csv")
+        return {}
     if df is None or not {"mean", "eti89_lb", "eti89_ub"}.issubset(df.columns):
         return {}
     out = {}
+    names = df.iloc[:, 0].astype(str)
+    duplicates = set(names[names.duplicated()])
     for _, row in df.iterrows():
         name = str(row.iloc[0])
         if not _PARAMETER.fullmatch(name):
             continue
         try:
-            if name in out:
+            if name in duplicates:
                 raise ValueError(f"Duplicate parameter {name} in {dirpath}/diagnostics.csv")
             frame = pd.DataFrame({"age_months": [-1], "estimate": [row["mean"]],
                                   "ci_lo": [row["eti89_lb"]], "ci_hi": [row["eti89_ub"]]})
-            _validate_values(frame, f"{dirpath}/diagnostics.csv: {name}")
+            frame = _validate_values(frame, f"{dirpath}/diagnostics.csv: {name}")
         except ValueError:
             if unreadable is None:
                 raise
-            unreadable.append(name)
-            out.pop(name, None)
+            if name not in unreadable:
+                unreadable.append(name)
             continue
         out[name] = frame.assign(
             estimate_kind="mean", interval_kind="eti")
@@ -242,7 +254,6 @@ def load_comparable(dirpath: str) -> FitSummaries:
     if psi is not None:
         frame = pd.DataFrame({"age_months": [-1], "estimate": [psi["psi_median"]],
                               "ci_lo": [psi["psi_ci_lo"]], "ci_hi": [psi["psi_ci_hi"]]})
-        _validate_values(frame, f"{dirpath}/posterior_summary_psi.csv")
         out["psi"] = frame.assign(estimate_kind="median", interval_kind="hdi")
         out["P_psi_gt_1"] = pd.DataFrame({
             "age_months": [-1], "estimate": [psi["P_psi_gt_1"]],
@@ -448,15 +459,22 @@ def diagnostics_gate(dirpath: str) -> DiagnosticsGate:
             clean=converged and bool(payload.get("passed")),
         )
 
-    df = _read(dirpath, "diagnostics.csv")
-    if df is None or "r_hat" not in df.columns:
-        return DiagnosticsGate(converged=None, max_rhat=None, min_ess=None)
-    max_rhat = float(np.nanmax(df["r_hat"].values))
-    ess_cols = [c for c in ("ess_bulk", "ess_tail") if c in df.columns]
-    min_ess = float(np.nanmin(df[ess_cols].min(axis=1).values)) if ess_cols else None
-    converged = bool(
-        max_rhat <= RHAT_MAX and min_ess is not None and min_ess >= ESS_THRESHOLD
-    )
+    try:
+        df = _read(dirpath, "diagnostics.csv")
+        if df is None or "r_hat" not in df.columns:
+            return DiagnosticsGate(converged=None, max_rhat=None, min_ess=None)
+        ess_cols = [c for c in ("ess_bulk", "ess_tail") if c in df.columns]
+        values = df[["r_hat", *ess_cols]].astype(float)
+        if not ess_cols or values.empty or not np.isfinite(values.to_numpy()).all():
+            return DiagnosticsGate(
+                converged=False, max_rhat=None, min_ess=None, source="diagnostics.csv",
+                caveats=(CSV_FALLBACK_CAVEAT, "R-hat or ESS could not be assessed for every parameter."),
+            )
+        max_rhat = float(values["r_hat"].max())
+        min_ess = float(values[ess_cols].min().min())
+    except ValueError as exc:
+        return DiagnosticsGate(None, None, None, (f"Unreadable diagnostics.csv: {exc}",), "diagnostics.csv")
+    converged = bool(max_rhat <= RHAT_MAX and min_ess >= ESS_THRESHOLD)
     return DiagnosticsGate(
         converged=converged,
         max_rhat=max_rhat,

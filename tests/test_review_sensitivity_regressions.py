@@ -19,6 +19,8 @@ from vocab_growth.models.implementation_identity import implementation_signature
 from vocab_growth.sensitivity.compare import (
     compare_dirs,
     coverage_report,
+    diagnostics_gate,
+    load_comparable,
     load_headlines,
     pairing_errors,
     required_quantities,
@@ -181,6 +183,28 @@ def test_structural_schema_covers_the_model_defining_parameters():
         "vg11": {"subject_variance_share", "v_total"},
     }.items():
         assert names.issubset(required_quantities(key, MODEL_REGISTRY[key]))
+
+
+def test_partial_summary_files_preserve_valid_quantities(tmp_path):
+    _count(tmp_path, "s", 100, prefixed=True)
+    (tmp_path / "posterior_summary_u.csv").write_text("")
+    (tmp_path / "diagnostics.csv").write_text('bad,"unterminated')
+    summaries = load_comparable(tmp_path)
+    assert set(summaries.quantities) == {"Ey_spoken"}
+    assert set(summaries.unreadable) == {"Ey_understood", "diagnostics.csv"}
+    assert diagnostics_gate(tmp_path).converged is None
+
+
+def test_repeated_parameter_is_unreadable_even_if_a_later_row_is_valid(tmp_path):
+    pd.DataFrame({
+        "mean": [0.5, 0.5, 0.5, 9.5, 0.5],
+        "eti89_lb": [0.4, 0.4, 0.4, 9, "mistyped"],
+        "eti89_ub": [0.6, 0.6, 0.6, 10, 1],
+    }, index=["rho_uq", "rho_uq", "rho_uq", "tau_subject", "conc"]).to_csv(tmp_path / "diagnostics.csv")
+    summaries = load_comparable(tmp_path)
+    assert set(summaries.quantities) == {"tau_subject"}
+    assert set(summaries.unreadable) == {"rho_uq", "conc"}
+    assert compare_dirs(tmp_path, tmp_path).iloc[0]["within_baseline_ci"]
 
 
 def test_cli_uses_pairing_and_required_quantity_checks(tmp_path, monkeypatch):

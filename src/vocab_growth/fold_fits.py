@@ -30,6 +30,25 @@ from vocab_growth.models.common import ModelFitContext, diagnostics_var_names, s
 from vocab_growth.models.definitions import UnivariateModelDefinition
 
 
+def assign_subject_folds(
+    subjects: pd.DataFrame, n_folds: int, seed: int,
+) -> tuple[list[np.ndarray], pd.DataFrame]:
+    """Shuffle children within each stratum and balance the total in each fold."""
+    if not 2 <= n_folds <= len(subjects):
+        raise ValueError(f"Use between 2 and {len(subjects)} folds for {len(subjects)} children.")
+    rng = np.random.default_rng(seed)
+    assignment = np.empty(len(subjects), dtype=int)
+    offset = 0
+    for positions in subjects.groupby("stratum", sort=True).indices.values():
+        shuffled = rng.permutation(positions)
+        assignment[shuffled] = (offset + np.arange(len(shuffled))) % n_folds
+        # Carry the position across strata so their remainders fill different folds.
+        offset += len(shuffled)
+    subjects = subjects.assign(fold=assignment)
+    folds = [subjects.loc[subjects["fold"] == k, "subject_code"].to_numpy() for k in range(n_folds)]
+    return folds, subjects
+
+
 def fold_gate_fields(gate: dict) -> dict:
     """A fold's convergence verdict, flattened for a table row.
 
