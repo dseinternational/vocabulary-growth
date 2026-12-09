@@ -1,7 +1,7 @@
 # Reproducing the software environment
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04, 2026-11-18, 2026-12-02 and 2026-12-05, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04, 2026-11-18, 2026-12-02, 2026-12-05 and 2026-12-09, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11.
 
 Install `uv` on Linux x86-64 or ARM64, Apple Silicon macOS, or native Windows x86-64. The lock covers CPU installations. GPU drivers and CUDA depend on the host. On Windows PowerShell, set `$env:PYTHONUTF8 = '1'` for Unicode console output.
 
@@ -153,3 +153,9 @@ The Python lock advances ten packages, including xarray 2026.12.0, Tornado 6.6.2
 The JAX and pytest pins stay in place. PyMC's dependency ranges keep PyTensor at 3.3.8 and `cachetools` at 6.2.6. PyTensor caps Numba at 0.68.0, and the Microsoft Authentication Library caps `cryptography` below 51.
 
 The documentation tools advance to CSpell 10.7.0, Prettier 3.10.2 and pnpm 12.26.0. CI advances `astral-sh/setup-uv` to v10.4.2. [CSpell release notes](https://github.com/streetsidesoftware/cspell/releases/tag/v10.7.0), [Prettier release notes](https://github.com/prettier/prettier/releases/tag/3.10.2), [pnpm release notes](https://github.com/pnpm/pnpm/releases/tag/v12.26.0), [setup-uv release notes](https://github.com/astral-sh/setup-uv/releases/tag/v10.4.2).
+
+### Dependency refresh on 9 December 2026
+
+The Python lock advances eight packages, including `filelock` to 4.4.1 and ty to 1.3.0. The ty minimum advances to match the lock. On Apple Silicon, the regenerated vocabulary CSV and the prepared-frame hashes for all 23 registered models match the previous lock. The JAX sampling and pytest grouping constraints still apply. [ty release notes](https://github.com/astral-sh/ty/releases/tag/1.3.0), [pytest-xdist release tracker](https://github.com/pytest-dev/pytest-xdist/issues/1407).
+
+The documentation toolchain advances pnpm to 12.28.0 and the indirect dependency `flatted` to 3.6.1. pnpm fixes a crash when reading deeply nested JSON. [pnpm release notes](https://github.com/pnpm/pnpm/releases/tag/v12.28.0).
