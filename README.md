@@ -18,14 +18,15 @@ The typically developing comparison data come from Wordbank. The models express 
 
 ## Reading the project
 
-| Start here                                                   | Purpose                                                             |
-| ------------------------------------------------------------ | ------------------------------------------------------------------- |
-| [Technical report](docs/report/index.qmd)                    | Methods and report chapters; some findings chapters are unfinished. |
-| [Plain-language summary](docs/summary/README.md)             | Unfinished outline for families and practitioners.                  |
-| [Model inventory](docs/models/README.md)                     | Model structures, reporting roles and links to individual reports.  |
-| [Data guide](data/readme.md)                                 | Sources, variables and preparation.                                 |
-| [Notes index](notes/README.md)                               | Dated analyses, decisions and run records.                          |
-| [Code walkthrough](docs/tutorials/model-code-walkthrough.md) | A worked introduction to the model code.                            |
+| Start here                                                   | Purpose                                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| [Technical report](docs/report/index.qmd)                    | Methods and report chapters; some findings chapters are unfinished.            |
+| [Reporting plan](docs/models/reporting-plan.md)              | Which models answer the study questions and how we document their development. |
+| [Plain-language summary](docs/summary/README.md)             | Unfinished outline for families and practitioners.                             |
+| [Model inventory](docs/models/README.md)                     | Model structures, reporting roles and links to individual reports.             |
+| [Data guide](data/readme.md)                                 | Sources, variables and preparation.                                            |
+| [Notes index](notes/README.md)                               | Dated analyses, decisions and run records.                                     |
+| [Code walkthrough](docs/tutorials/model-code-walkthrough.md) | A worked introduction to the model code.                                       |
 
 Read numerical results with their fit date, model definition and caveats. Older notes can explain a decision without describing the current data or fit.
 

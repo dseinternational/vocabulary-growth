@@ -5,7 +5,7 @@ abstract: "*Statistical models provide a framework for expressing hypotheses, qu
 # Models {#sec-models}
 
 ::: {.callout-note}
-Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08.
+Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07, 2026-12-08 and 2026-12-12.
 :::
 
 We estimate distributions of words understood, spoken and signed at monthly ages. These describe both expected counts and the spread around them. A mean alone cannot show how much children differ.
@@ -156,7 +156,7 @@ $$
 
 The exponential term is positive and changes with age; the constant sets a lower bound on concentration. A negative slope makes concentration approach that floor as age increases. A positive slope makes it rise. Neither direction alone determines how the standard deviation in words changes, because the expected count changes too.
 
-The priors on this curve changed partway through the family's development. In the earlier form, the priors sit directly on the three quantities in the formula: the floor $\kappa_{\min}$, the intercept $a_\kappa$, and the size of the slope $b_\kappa$, whose sign is fixed so that the concentration can only fall with age. Two of these are hard to picture. $a_\kappa$ sets the age term at the average age of whatever pool the model is fitted to, so its meaning shifts whenever the pool does, and $b_\kappa$ is a rate of change per $\sigma_x$ months, which shifts with it. In the later form, the curve is the same but the priors sit on quantities that can be pictured and checked: the floor, and how far above the floor the curve sits at two named ages, one young and one old. $a_\kappa$ and $b_\kappa$ are then worked out from those, exactly as the mean trend's intercept and slope are worked out from its two reference ages (@sec-anchors). A prior at a named age can be compared with the data at that age, means the same thing whichever pool of ages the model is fitted to, and leaves the direction of the concentration trend to be decided by the data rather than fixed in advance. Every understood and spoken dispersion curve now uses the later form except in VG05, VG07 and VG08, three development steps that keep the earlier one to remain comparable with the models that descend from them (@sec-model-family); none of the three supplies a reported estimate (@sec-models-of-record), and their dispersion curves are not read as estimates. The signed dispersion curve in VG14 and VG15 also keeps the earlier form, by a separate decision: the registered signing models retain a decreasing-concentration prior. Its adequacy must be checked against their fitted diagnostics and sensitivities.
+For comprehension and speech we specify priors on the floor and the distance above it at two reference ages. These determine $a_\kappa$ and $b_\kappa$. The two reference values describe dispersion at ages we can compare with observations, even when the mean and standard deviation of age differ between samples. The concentration can rise or fall. For signing, VG15 and VG24 retain priors directly on the floor, intercept and slope, with the slope constrained to be negative. This assumption makes the concentration fall with age. We assess its implications in predictive checks and sensitivity analyses.
 
 ## Trends {#sec-trends}
 
@@ -223,13 +223,13 @@ The reference ages and the priors on $p_{x_a}, p_{x_b}$ are model-specific: 24 a
 
 ### Summary
 
-@fig-prior-structure illustrates our central trajectory model. It simulates trajectories from our first model's priors before any outcome data are seen. Each faint line is one trajectory the prior considers plausible. The anchor priors say where the straight line is likely to pass at 24 and 84 months, the dotted curve is the trend through the two anchor medians, and one draw is shown twice, before and after the GP, so that the departure is visible as the shaded gap between them.
+@fig-prior-structure illustrates the trend and smooth departure using a simple single-outcome model. The curves are simulations from its priors. This illustration needs no fitted observations and supplies no estimate for children in either group.
 
 ![Prior trajectories for VG01 (words spoken, Down syndrome), simulated from the model's priors with no outcome data. Faint lines are 250 draws. The bars mark the slope-anchor priors at 24 and 84 months: median, 50% and 89% intervals. The dotted curve is the trend through the anchor medians, S-shaped because the trend is linear on the logit scale. One draw is shown against its own logit-linear trend (dashed) and after the Gaussian-process departure (solid), with the gap between them shaded.](figures/methods/model_structure_prior_vg01){#fig-prior-structure .lightbox}
 
 ## Joint outcomes {#sec-joint-outcomes}
 
-The core structure described in the preceding sections is our starting point, used unchanged by our base models with single outcomes: VG01 (words spoken) and VG02 (words understood) for Down syndrome, and VG03 (words spoken) and VG04 (words understood) for typically developing children. The remaining models estimate two or three outcomes jointly. 
+VG11 and VG12 model one outcome at a time because the available ages and checklists differ for speech and comprehension. Questions about how these outcomes relate require a joint model.
 
 ### Production nested within understanding
 
@@ -260,7 +260,7 @@ Multiplying the two steps gives a single, coherent probability for the observed 
 
 This graph describes the likelihood, not a causal theory of development. Its direction follows the assumed nesting of speech within comprehension. It does not establish whether a change in comprehension causes a change in speech.
 
-The diagram shows the basic age relationship. At fixed age and fixed child, study and sex effects, the understood count sets the denominator for speech but does not directly change $q$. In models with correlated child effects, an observed understood count can still inform the child's production ratio through those shared effects. VG16 adds an explicit relationship with earlier comprehension (@sec-child-structure).
+The diagram shows the basic age relationship. At fixed age and fixed child, study and sex effects, the understood count sets the denominator for speech but does not directly change $q$. In models with correlated child effects, an observed understood count can still inform the child's production ratio through those shared effects.
 
 ### The production ratio $q$ {#sec-production-ratio}
 
@@ -305,19 +305,19 @@ Signed vocabulary can therefore never exceed understood vocabulary, and $r$ carr
 
 ![The signing models' generative structure. Age determines the expected proportion understood, the production ratio and the sign ratio; the understood count is drawn from the full inventory, and the spoken and signed counts are each drawn from the child's understood words. Boxes are observed quantities; rounded nodes are latent ones.](diagrams/fig-signing-generative){#fig-signing-generative width="85%"}
 
-Signing can follow a different course from speech. A small longitudinal study observed transitions from signs to speech in some children [@kaat-vandenosExpressiveVocabularyDevelopment2017]. This motivates allowing a rise and fall, but does not establish a preschool peak for the population. The model expresses this possibility in its prior trend. Its prior is centred on zero departure at every age, so with a flat trend the prior would say that signing is equally common at every age, and the data would have to build the whole hill unaided. $f_{\text{sign}}$ therefore replaces the single straight line with a *tent*: priors on the ratio at three reference ages, 15, 36 and 96 months, joined by straight lines on the logit scale, with priors favouring a rise and fall, and a trend that is flat beyond the outer two. The anchor values are not constrained to make the middle one the largest. The GP adds smooth departures as before. VG14 fixes the middle reference age at 36 months. VG15 estimates its position between the outer ages. Neither this position nor the peak of the trend must equal the peak of the complete signed-count curve after the GP and comprehension trajectory are included.
+Signing can follow a different course from speech. A small longitudinal study observed transitions from signs to speech in some children [@kaat-vandenosExpressiveVocabularyDevelopment2017]. This motivates allowing a rise and fall, but does not establish a preschool peak for the population. The model expresses this possibility in its prior trend. Its prior is centred on zero departure at every age, so with a flat trend the prior would say that signing is equally common at every age, and the data would have to build the whole hill unaided. $f_{\text{sign}}$ therefore replaces the single straight line with a *tent*: priors on the ratio at three reference ages, 15, 36 and 96 months, joined by straight lines on the logit scale, with priors favouring a rise and fall, and a trend that is flat beyond the outer two. The anchor values are not constrained to make the middle one the largest. The GP adds smooth departures as before. VG15 and VG24 estimate the middle reference age between the two outer ages. Neither this position nor the peak of the trend must equal the peak of the complete signed-count curve after the GP and comprehension trajectory are included.
 
 As with the other trends, the GP is stripped of anything the tent itself could express (@sec-gpanchor), so the three reference levels keep their meaning. Even so, the signed trajectory leans on its parametric shape more heavily than the other outcomes lean on theirs. Signed observations are dense from about 12 to 60 months and thin beyond, the outer reference ages are asserted rather than fitted, and the GP's length-scale is only weakly identified, so at older ages the curve is shaped more by the prior than by the data. Whether signing and speaking cluster on the same words is a separate question, taken up next (@sec-speech-sign-association).
 
 ### The sign--speech association {#sec-speech-sign-association}
 
-VG14 assumes that, within the understood set, signing and speaking a word are independent at a given age. It derives total expressive vocabulary, the union of the two modalities, under that assumption. It does not estimate their overlap from cross-tabulated data.
+An estimate of total expressive vocabulary needs the number of words both spoken and signed. Assuming independence would fix that overlap from the two marginal probabilities alone.
 
-VG15 estimates the association instead, because four pooled sources record production word by word in both modalities and so carry more than marginal counts. uk_02 and uk_07 record, for each understood word, whether the child signs it, says it, does both or neither. es_01 records totals from which the same four cells follow by subtraction, with the caveat that its non-vocal column is defined to include spontaneous symbolic gestures alongside taught signs and may cover only ten of its form's 21 word categories (@sec-data). nz_01 records, within produced words, whether each is spoken, signed or both. These compositions are scored with a Dirichlet-Multinomial term in place of the separate spoken and signed likelihood contributions; each composition is conditional on its observed total, so the understood likelihood is unchanged. The association is carried by a Plackett odds ratio $\psi$: among the words a child understands, the factor by which being signed multiplies the odds of also being spoken. $\psi = 1$ recovers VG14's independence; $\psi > 1$ means signing and speaking cluster on the same words.
+Four sources provide information about overlap, allowing VG15 to estimate the association. uk_02 and uk_07 record, for each understood word, whether the child signs it, says it, does both or neither. es_01 records totals from which the same four cells follow by subtraction, with the caveat that its non-vocal column is defined to include spontaneous symbolic gestures alongside taught signs and may cover only ten of its form's 21 word categories (@sec-data). nz_01 records, within produced words, whether each is spoken, signed or both. These compositions are scored with a Dirichlet-Multinomial term in place of the separate spoken and signed likelihood contributions; each composition is conditional on its observed total, so the understood likelihood is unchanged. The association is carried by a Plackett odds ratio $\psi$: among the words a child understands, the factor by which being signed multiplies the odds of also being spoken. $\psi = 1$ gives independence within a word; $\psi > 1$ means signing and speaking cluster on the same words.
 
-@fig-sign-speech-composition shows how this changes the structure of @fig-signing-generative. Among the words a child understands, each is neither spoken nor signed, spoken only, signed only, or both. The composition is observed for the four word-level sources and latent elsewhere, where only its margins, the spoken and signed counts, enter the likelihood; $\psi$ couples the two modalities within it. Setting $\psi=1$ gives independent sign and speech probabilities within a word. It does not make VG15's Dirichlet-Multinomial composition likelihood identical to VG14's separate Beta-Binomial likelihoods.
+@fig-sign-speech-composition shows how this changes the structure of @fig-signing-generative. Among the words a child understands, each is neither spoken nor signed, spoken only, signed only, or both. The composition is observed for the four word-level sources and latent elsewhere, where only its margins, the spoken and signed counts, enter the likelihood; $\psi$ couples the two modalities within it. Setting $\psi=1$ gives independent sign and speech probabilities within a word. To isolate the contribution of the association, we can hold the other model components fixed and calculate the expected total under independence. A comparison with the earlier VG14 model would also change the likelihood and child effects.
 
-![How VG15 scores production in both modalities. Among the words a child understands, each is neither spoken nor signed, spoken only, signed only, or both. The composition (dashed) is observed for the four sources that record production word by word and latent elsewhere, where only its margins enter. The association $\psi$ (dashed) couples the two modalities within understood words; setting it to one gives independent sign and speech probabilities within a word, while the composition likelihood remains distinct from VG14's separate count likelihoods. Boxes are observed quantities; rounded nodes are latent ones.](diagrams/fig-sign-speech-composition){#fig-sign-speech-composition width="85%"}
+![How VG15 scores production in both modalities. Among the words a child understands, each is neither spoken nor signed, spoken only, signed only, or both. The composition (dashed) is observed for the four sources that record production word by word and latent elsewhere, where only its margins enter. The association $\psi$ (dashed) couples the two modalities within understood words; setting it to one gives independent sign and speech probabilities within a word. Boxes are observed quantities; rounded nodes are latent ones.](diagrams/fig-sign-speech-composition){#fig-sign-speech-composition width="85%"}
 
 The association $\psi$ varies by study. In the recorded analysis, age alone did not explain the study differences, and adding age after study gave no clear improvement. This does not rule out every age effect. With four informing sources, the between-study spread is weakly identified and sensitive to its prior. Read study-specific estimates alongside the pooled centre. @sec-data describes the source fields and masking rules.
 
@@ -351,7 +351,7 @@ f_\bullet(z_i) &\;\to\; f_\bullet(z_i) + \delta^{\text{study}}_{\bullet,\,s(i)} 
 \end{aligned}
 $$
 
-where $s(i)$ and $j(i)$ are the study and child of observation $i$.[^non-centred] The offsets are not fitted freely. Each set is drawn from a Normal distribution centred on zero whose spread $\tau$ is estimated from the data, so a study or child with little data is pulled toward the population curve, and one with much data can stand apart from it. The study offsets are constrained to sum to zero, so the population curve is the curve of an average study rather than of any particular one. An offset shifts a curve up or down on the logit scale and nothing else: studies and children are assumed to differ in level, not in shape, an assumption the child-level models of @sec-child-structure relax for children.
+where $s(i)$ and $j(i)$ are the study and child of observation $i$.[^non-centred] The offsets are not fitted freely. Each set is drawn from a Normal distribution centred on zero whose spread $\tau$ is estimated from the data, so a study or child with little data is pulled toward the population curve, and one with much data can stand apart from it. The study offsets sum to zero over the studies contributing to the relevant model component. An offset shifts a trajectory on the logit scale. In the reporting models each offset stays constant with age (@sec-child-structure).
 
 [^non-centred]: The offsets are sampled in the non-centred form, as a unit-scale draw multiplied by $\tau$, which changes the sampler's coordinates and nothing about the model. VG11 and VG12 sample their study offsets in the centred form instead, because each of their datasets carries thousands of administrations and the trade-off reverses.
 
@@ -359,7 +359,7 @@ The two spreads have different priors because the data put them on different sca
 
 **The reported population curves set every offset to zero.** They describe a reference child in a zero-offset study, and a study's or a child's own curve is that curve shifted by its offset. Predictions are reported in two forms (@sec-interval-convention). A population-level predictive interval keeps the offsets at zero, so it carries uncertainty about the curve and the scatter of administrations around it. A subject-marginal predictive interval also draws a fresh child offset from the fitted spread; it answers where one more child would fall, and usually gives a wider interval. Both forms still condition on the stated treatment of study effects.
 
-In the Down syndrome family, VG07 adds the study offsets to VG05, VG08 and VG09 add child offsets on the proportion understood and then on the production ratio, and VG10 and every model derived from it carry both, as does VG15. The typically developing hierarchical models, VG11 to VG13, carry a dataset offset and a child offset, on their single outcome in VG11 and VG12 and on both the proportion understood and the production ratio in VG13. They exclude Wordbank datasets contributing fewer than 200 administrations, whose offsets would be barely identified, and because many Wordbank children appear only once, their child spread is identified mainly by the children measured more than once. A sensitivity analysis for these models keeps one randomly chosen administration per child, with a fixed seed, and drops the child offsets, as a check that conclusions do not depend on how repeat administrations are treated.
+All seven reporting models include study and child offsets. In the typically developing sample, the study is the contributing Wordbank dataset. The reference analyses exclude datasets with fewer than 200 administrations. We examine sensitivity to this threshold and to allowing the study offsets to vary with age. Repeated assessments help distinguish persistent differences between children from variation between assessments of the same child.
 
 ### Anchoring the smooth departure {#sec-gpanchor}
 
@@ -367,11 +367,11 @@ Child offsets create a problem the single-level models do not have. Suppose the 
 
 [^study-sum]: The study offsets cannot carry it, because they are constrained to sum to zero (@sec-randomeffects).
 
-The remedy is to pin the departure. In the anchored models two rules hold in every posterior draw. First, $g$ is exactly zero at a reference age, always the midpoint of the model's two anchor ages: 54 months for the Down syndrome models, 19 for VG11 and VG12, 13 for VG13 and VG23, and 15.5 for VG21. Second, any straight-line component of $g$ across the observed ages is removed and left to the trend.[^anchor-rows] The trend then owns the level and the slope, the offsets own the shifts of studies and children, and the departure owns only the bends. This assigns different roles to the trend and smooth departure. The projection changes the prior on the complete function; it is not merely a change of sampling coordinates. Comparisons must check its effect on fitted trajectories.
+The remedy is to pin the departure. In the anchored models two rules hold in every posterior draw. First, $g$ is exactly zero at a reference age, always the midpoint of the model's two anchor ages: 54 months for the Down syndrome models, 19 for VG11 and VG12, 13 for VG23, and 15.5 for VG21. Second, any straight-line component of $g$ across the observed ages is removed and left to the trend.[^anchor-rows] The trend then owns the level and the slope, the offsets own the shifts of studies and children, and the departure owns only the bends. This assigns different roles to the trend and smooth departure. The projection changes the prior on the complete function; it is not merely a change of sampling coordinates. Comparisons must check its effect on fitted trajectories.
 
 [^anchor-rows]: The straight-line component is computed from the observed administrations only, so the ages at which the report asks for predictions cannot affect the fit. Where the production ratio's trend is levelled above its high anchor, the component removed is the levelled line, so the two devices agree (@sec-clamp). In VG15 the signing ratio's departure is treated the same way against its three-anchor tent.
 
-VG10 is VG09 with this device and no other change, introduced when child offsets on the production ratio exposed the problem. VG15, VG16 and the typically developing multilevel models carry it for the same reason, and every model derived from VG10 or VG13 inherits it. The earlier development steps, VG05, VG07 to VG09 and VG14, predate it and are kept as they were, because the one-change-at-a-time ladder is what shows what the device contributes.
+We introduced the anchor when child effects on the production ratio made it difficult to separate the smooth departure from the intercepts. The [model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md#model-lineages) records which earlier specifications used it.
 
 ## Sex {#sec-sex-covariate}
 
@@ -383,7 +383,7 @@ evidence figures are from notes/202609041206-sex-differences-in-vocabulary.md.
 
 Girls and boys of the same age differ a little in the vocabulary their parents report. Before any model carried sex, regressions fitted outside the models found girls ahead by about 0.2 logits on words understood and about 0.35 on words spoken, of similar size in the Down syndrome and typically developing pools, with no detectable change in the difference with age on the logit scale; against the models' own child spreads that is about 1% of the variation between children. It is small beside how much children differ, but large enough to change the typical count quoted for a child, and the typically developing norms for these checklists are published separately for girls and boys for that reason.
 
-The models whose numbers are reported (@sec-models-of-record) therefore carry sex as a covariate; the development steps do not. Each child $j$ has $x_j = +\tfrac{1}{2}$ for a girl, $x_j = -\tfrac{1}{2}$ for a boy and $x_j = 0$ where sex is not recorded, and it enters each trajectory's predictor on the logit scale beside the offsets above,
+The seven reporting models therefore include sex as a covariate (@sec-models-of-record). Each child $j$ has $x_j = +\tfrac{1}{2}$ for a girl, $x_j = -\tfrac{1}{2}$ for a boy and $x_j = 0$ where sex is not recorded, and it enters each trajectory's predictor on the logit scale beside the offsets above,
 
 $$
 f_\bullet(z_i) \;\to\; f_\bullet(z_i) + \delta^{\text{study}}_{\bullet,\,s(i)} + \delta^{\text{subj}}_{\bullet,\,j(i)} + \beta^{\text{sex}}_\bullet\, x_{j(i)},
@@ -398,81 +398,37 @@ so $\beta^{\text{sex}}_\bullet$ is the difference between girls and boys in logi
 
 ## Child-level structure {#sec-child-structure}
 
-The baseline child effects are constant, independently drawn offsets for comprehension and spoken share. Within a study and sex category, each latent logit keeps the same child offset across ages. That fixes ordering for each proportion separately, but spoken expectations multiply the two proportions and can change order. Observed count ranks can also change through assessment variation. VG20 and VG23 allow correlated offsets; VG19 adds child slopes; VG22 combines slopes and cross-outcome dependence. Boundary settings can recover simpler child-effect distributions, but whole-model comparisons must also account for differences in sex covariates and priors. VG16 instead adds an earlier-comprehension predictor to the anchored child-intercept structure.
+In the reporting models, a child's offset on each logit stays constant across ages. Within the same study and sex category this preserves children's ordering for that proportion. Expected speech counts multiply the proportions understood and spoken, so their ordering can change. Variation between assessments can also change the ordering of observed counts.
 
 ### Correlated child effects
 
-VG10 draws comprehension and production-ratio child offsets independently. VG20 estimates their correlation $\rho_{uq}$ under a prior centred on zero.[^lkj] The independence structure is recovered at $\rho_{uq}=0$. VG20 also carries the sex covariate absent from VG10, so a fit comparison does not isolate correlation alone. Refitting can change both child predictions and reference curves.
+VG20 and VG23 estimate the correlation $\rho_{uq}$ between a child's comprehension offset and the offset for the share of understood words spoken. The prior is centred on zero.[^lkj] VG24 extends the correlated structure to three offsets, including the signed share. We use its correlation $\rho_{sign\,q}$ to describe how children's signed and spoken shares vary together. In VG15 the child offsets are independent, but signing and speech can still be associated within a word through $\psi$ (@sec-speech-sign-association).
 
 [^lkj]: An LKJ prior with $\eta = 2$, which for two effects places a $\mathrm{Beta}(2, 2)$ distribution on $(\rho_{uq} + 1)/2$.
 
-VG23 adds a correlated child block and sex effects to VG13. Paired comprehension and speech observations can inform the association, but separating persistent child variation from residual variation remains difficult when few children are seen twice. The same parent reports both counts, and neither model separates informant effects from child differences. Recovery and prior sensitivity checks are needed; an apparent bias in another model does not supply a bound on the truth.
+Paired observations inform the association. With few repeat visits, it can be difficult to separate persistent child differences from variation between assessments. Because the same informant reports both counts, shared reporting tendencies may contribute to the estimated correlations. These models cannot separate that contribution from vocabulary differences.
 
-### Child slopes
+## Model development and selection {#sec-model-family}
 
-VG19 allows a child's logit offset to change with age. The offset is $b_0+b_1(a-36)/12$, where $b_0$ is the level at 36 months and $b_1$ the yearly change. Centring age can reduce dependence between these estimates but does not guarantee independence. Each trajectory has a jointly drawn level and rate. VG10 is the special case with no variation in rates.
+We followed an iterative Bayesian workflow [@gelmanBayesianWorkflow2020]. We simulated from priors, fitted models and examined computation and predictions. We changed assumptions in response to features of the measurements, residual patterns and difficulties estimating parameters. The analysis is exploratory. Where observations influenced a modelling choice, agreement with those observations provides limited evidence about performance in a new sample.
 
-The child-slope design followed a comparison of constant offsets, linear change and temporary deviations on VG10 residuals. The [design record](../../notes/202608141900-child-slope-implementation-plan.md) preserves that evidence and its limits. Both comprehension and production-ratio terms can affect spoken change, so a spoken trajectory alone cannot identify which term explains it.
+@tbl-model-family summarises the decisions that affect the answers to our study questions. @sec-models-of-record identifies the source of each estimate. The [inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md) and [dated decisions](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/README.md) preserve the full development history.
 
+| Question | What we considered and decided |
+| --- | --- |
+| How should we pool studies? | Study offsets allow for differences in level across samples with different checklists and recruitment. We still assume a common trajectory shape within each group. |
+| How do repeat visits inform predictions? | Child offsets account for the dependence between visits. Predictions for a new child incorporate the estimated spread of these offsets. |
+| How are comprehension and speech related? | Independent offsets fix the child correlation at zero. VG20 and VG23 estimate it. Both also add sex adjustment, so comparisons with earlier fits cannot isolate the change in correlation. |
+| Do growth rates vary between children? | VG19 allowed rates to vary. VG22 linked levels and rates. The estimated spread of rates for the spoken share varied across specifications, with sampling problems in some fits. We retained VG20 and omit estimates of that spread. |
+| How much do speech and signing overlap? | Totals alone cannot resolve overlap. VG15 uses cross-tabulations to estimate overlap within words. VG24 addresses the separate question of association between children. |
+| Which ages support joint comparisons? | The range of comprehension at 8–18 months was limited. VG21 extends the comparison at matched comprehension to 8–22 months. VG23 retains the shorter window for the child correlation. |
+| Where should we stop reporting comprehension? | Few older children had recorded comprehension. Estimates near the upper ages depended on the assumed child effects. We retained the 72-month limit for children with Down syndrome. |
 
+: Decisions that affect the choice and interpretation of estimates. {#tbl-model-family tbl-colwidths="[32,68]"}
 
-VG20 correlates comprehension and production-ratio levels. VG19 correlates each trajectory's level with its rate. A joint model of all four effects needs six pairwise correlations, including relationships between rates. VG22 addresses that wider structure.
-
-### A low-rank factor
-
-**VG22** links all four child effects, level and rate on each trajectory, in one structure. Rather than estimating a free covariance among the four, it supposes that each child's four effects are combinations of a smaller number $k$ of underlying scores: $b = Lz$, with $z$ the child's $k$ standard normal scores and $L$ a $4 \times k$ matrix of loadings shared by all children. This guarantees a valid covariance by construction, and the number of underlying dimensions, the rank $k$, is the model's one structural choice.
-
-Exploratory residual fits motivated a reduced-rank structure. The registered VG22 uses rank three, with rank-one and rank-two sensitivities. These ranks can differ in their implied rate magnitudes. The [resolved reporting gate](../../notes/202609091200-vg20-vg22-gate-resolved.md) explains why VG22 remains a development model.
-
-The four spreads keep the names, priors and meanings they have in VG19 and VG20, and the level-level correlation $\rho_{uq}$ is given the same prior VG20 places on it, built deliberately into the loading structure rather than left to whatever distribution that structure would otherwise induce. The two models therefore estimate the shared quantity under the same prior, and a difference is not explained by different marginal priors on that correlation alone. The surrounding covariance structures and joint priors still differ. VG19, by contrast, is not a special case of VG22 at any rank below four, so that comparison is between two models rather than within one.
-
-### The cross-lag
-
-The joint models let the production ratio vary with age and, where included, study, child and sex effects. **VG16** adds a predictor based on the child's earlier comprehension. It expresses the earlier count as a deviation from the population curve at that age and estimates a coefficient $\beta_{\text{lag}}$ under a prior centred on zero.[^wave] Because that deviation retains the child's persistent standing, the coefficient combines differences between children with change within a child. It does not identify a causal or temporal direction. VG16's reporting role is limited to this coefficient. The estimate remains withdrawn pending the corrected model's fit, recovery and sensitivity checks (@sec-models-of-record).
-
-[^wave]: An administration wave contains all rows for a child at one recorded age. Rows in the same wave receive the same earlier source, so the predictor does not depend on input row order.
-
-## The model family {#sec-model-family}
-
-The twenty-three registered models differ in population, outcomes and structure. Their numbering records development order, not quality. Most are retained to evaluate modelling choices rather than supply reported estimates (@sec-models-of-record). @tbl-model-family lists them.
-
-| Model | Population           | Outcomes                     | Structure and purpose                                                                                                                                                 |
-| ----- | -------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| VG01  | Down syndrome        | Spoken                       | Baseline trajectory model: linear trend, GP departure, age-varying dispersion (@sec-trends).                                                                           |
-| VG02  | Down syndrome        | Understood                   | VG01's structure for words understood.                                                                                                                                 |
-| VG03  | Typically developing | Spoken                       | Counterpart to VG01 on a subsampled English-language pool; no hierarchy.                                                                                               |
-| VG04  | Typically developing | Understood                   | Counterpart to VG02, built as VG03.                                                                                                                                    |
-| VG05  | Down syndrome        | Understood + spoken          | Baseline joint model: spoken nested within understood through $q(a)$ (@sec-joint-outcomes).                                                                            |
-| VG07  | Down syndrome        | Understood + spoken          | VG05 + study random intercepts.                                                                                                                                        |
-| VG08  | Down syndrome        | Understood + spoken          | VG07 + child random intercepts on understanding.                                                                                                                       |
-| VG09  | Down syndrome        | Understood + spoken          | VG08 + child random intercepts on the production ratio; also moves the dispersion priors to the two-anchor form (@sec-kappa), so the VG08-to-VG09 step mixes two changes. |
-| VG10  | Down syndrome        | Understood + spoken          | VG09 + the GP anchor at 54 months (@sec-gpanchor), which resolved VG09's sampling geometry.                                                                             |
-| VG11  | Typically developing | Spoken                       | VG03 rebuilt on the full pool (English, Italian and Spanish) with study and child random intercepts and a GP anchor at 19 months.                                       |
-| VG12  | Typically developing | Understood                   | VG04 rebuilt as VG11.                                                                                                                                                  |
-| VG13  | Typically developing | Understood + spoken          | Young joint model, ages 8–18 months, with study and child intercepts on both trajectories and a GP anchor at 13 months.                                                 |
-| VG14  | Down syndrome        | Understood + spoken + signed | Adds the signing ratio $r(a)$; total expressive vocabulary derived under sign–speech independence (@sec-speech-sign-association).                                                   |
-| VG15  | Down syndrome        | Understood + spoken + signed | VG14 + the estimated association $\psi$, study and child intercepts on all three trajectories, an estimated signed middle-anchor age, and VG10's anchoring.                      |
-| VG16  | Down syndrome        | Understood + spoken          | VG09 + the comprehension-history cross-lag on $q$ (@sec-child-structure), plus VG10's anchoring.                                                                        |
-| VG19  | Down syndrome        | Understood + spoken          | VG10 + child rates as well as levels on both trajectories.                                                                                                             |
-| VG20  | Down syndrome        | Understood + spoken          | VG10 plus correlated child intercepts and a sex covariate. |
-| VG21 | Typically developing | Understood + spoken | VG13 extended to the wider TD window, with revised anchors and a sex covariate. |
-| VG22  | Down syndrome        | Understood + spoken          | VG10 + the low-rank factor over all four child effects.                                                                                                                |
-| VG23  | Typically developing | Understood + spoken          | VG13 + the same correlated child effects as VG20, under a matched prior.                                                                                               |
-| VG24 | Down syndrome | Understood + spoken + signed | VG15 with correlated child effects across the three trajectories. |
-| VG25 | Down syndrome | Understood + spoken + signed | VG24 with a previous-wave signing predictor for later spoken share. |
-| VG26 | Typically developing | Understood + spoken | VG21 with correlated child intercepts at 8–22 months. |
-
-: The registered models. {#tbl-model-family}
-
-The gaps in the numbering are deliberate. VG06, the original typically developing joint model, was retired outright when the instrument supplying most of its comprehension rows proved to record comprehension as a proxy for production; VG13 replaced rather than repaired it. VG17 and VG18 are reserved for exploratory, unregistered prototypes that bypass the validation machinery below (@sec-estimation); their output is not validatable and none of it is published.
-
-The main DS sequence adds study effects, child effects and GP anchoring from VG05 through VG10. VG19, VG20 and VG22 extend its child structure. The signing sequence runs from VG14 through VG15 to VG24 and VG25. On the TD side, VG11 and VG12 are single-outcome references; VG13, VG21, VG23 and VG26 are joint models. Each model report documents its priors, diagnostics, sensitivities and fitted summaries.
+The [review of child rates](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609091200-vg20-vg22-gate-resolved.md) and [age-limit check](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609091700-comprehension-cap-check-rerun.md) document the evidence available when we made these decisions. The available follow-up leaves open how much individual growth rates differ.
 
 # Estimation and validation {#sec-estimation}
-
-## The iterative workflow
-
-We follow the iterative Bayesian workflow described by @gelmanBayesianWorkflow2020: specify a transparent model, simulate from its priors, fit it, inspect computation and predictive behaviour, identify a concrete inadequacy, and only then add structure. The numbered models preserve that development history. A later number is not automatically better: an extension must solve a named problem and survive the same checks as its predecessor, and @sec-models-of-record records which models currently carry reported numbers.
 
 ## The fitting pipeline
 
@@ -512,17 +468,17 @@ For the models that carry reported numbers, we simulate data from the model at k
 
 ## Sensitivity analyses
 
-Where a defensible alternative exists to a data rule, a prior or a structural choice, it is registered as a named variant and fitted with the same pipeline rather than argued about: each masked data-defect class has a reinstatement variant, the priors that carry real weight have widened counterparts, the young typically developing window has alternative widths, and the fallback likelihood has three registered alternatives (@sec-joint-outcomes). A variant's fit is compared with the baseline quantity by quantity against the baseline's own posterior intervals, so a robustness claim in this report is a measurement, not an impression.
+We assess how alternative data rules, priors and model structures affect each reported quantity. These checks include the common inventory scale, the treatment of missing comprehension, the contribution of individual studies and the priors on child variation and signing. For each comparison we identify the baseline and the alternative, examine convergence, and relate changes in the estimate to its uncertainty. An earlier model that differs in several ways cannot isolate the contribution of any single change.
 
-## Model comparison, and what 'supersedes' means {#sec-supersedes}
+## Assessing alternatives {#sec-supersedes}
 
-A reporting role requires a recorded decision based on the model's purpose and evidence, including structural checks, predictive performance and uncertainty. A model of record supplies specified results; a TD reference supplies a comparison; a development step supports evaluation. Registration or a higher model number alone assigns no reporting role.
+Where predictive scores inform a choice, the models must predict the same outcomes for the same held-out observations. We distinguish prediction for new children from prediction for new studies. A small or uncertain score difference leaves open whether performance differs. We also consider whether the model estimates the quantity of interest, how well known values can be recovered and whether plausible alternatives change the interpretation.
 
 ## Reporting conventions {#sec-interval-convention}
 
 The usual summaries are the posterior median and inner 50% and outer 89% intervals [@mcelreathStatisticalRethinkingBayesian2020]. Intervals are equal-tailed by default. Selected skewed quantities, including association and concentration, use highest-density intervals. Density plots can show features that intervals hide.
 
-Count-attainment files from `scripts/time_to_milestone.py` report medians and highest-density intervals conditional on an identified crossing inside the supported age grid. `prop_reaching` records that fraction of all draws. The summary omits draws that never reach the target or already exceed it at the first grid age. These ages describe reference-trajectory crossings, not variation among individual children's milestone ages. The experimental VG20 and VG20/VG19 age-at-word-count scripts instead retain before-window and beyond-window probability in equal-tailed summaries through `vocab_growth.censored_ages`. These conventions are not interchangeable.
+Count-attainment files from `scripts/time_to_milestone.py` report medians and highest-density intervals conditional on an identified crossing inside the supported age grid. `prop_reaching` records that fraction of all draws. The summary omits draws that never reach the target or already exceed it at the first grid age. These ages describe reference-trajectory crossings, not variation among individual children's milestone ages.
 
 Signing milestone tables also use conditional highest-density intervals, over genuine interior transitions or peaks, with `draws_reaching` and `draws_censored` disclosed. Read each output's interval convention and reaching or censoring fractions together. An age interval for a subset of draws does not describe the whole posterior.
 
@@ -532,24 +488,22 @@ Several estimands rest on modest samples, and a point estimate selected for look
 
 ## Provenance
 
-Every fit records a manifest carrying the complete model definition, the sampling configuration, fingerprints of the raw inputs, an exact hash of the prepared analysis data, and the code revision and environment that produced it. Before any figure or table reaches this report, the fit behind it is re-validated field by field against the current definitions and data rules, so a posterior that predates a change to either is identified as stale and cannot be republished silently. The same checks gate the model-comparison outputs, and each model's technical report carries its per-fit diagnostic record.
+Each fit records its model definition, sampling settings, raw input fingerprints, prepared data hash, code revision and numerical environment. Before publication we check these records, diagnostics and source status. For each comparison we also verify the generating code, outputs and contributing fits or data.
 
-## Models of record {#sec-models-of-record}
+## Sources of reported estimates {#sec-models-of-record}
 
-Which model supplies each reported estimate is a recorded decision under the taxonomy of @sec-supersedes, reviewed whenever a model is added or a defect is found; never an implication of the numbering. Between them, the current assignments cover the study's aims (@sec-intro): the Down syndrome trajectories, ranges and milestone summaries, and the contrasts with typically developing children.
+@fig-reporting-models links the study questions to three models for children with Down syndrome and four typically developing references.
+
+![Sources of estimates for children with Down syndrome and for the typically developing comparison sample. The two joint comparisons use different age windows.](diagrams/fig-reporting-models){#fig-reporting-models width="100%"}
 
 ### Words understood
 
-The Down syndrome comprehension estimates come from **VG20**, the joint model of record. It replaces VG10 for both trajectories and child-level predictions. A comparison of earlier fits found similar central curves, but that is a dated result, not a constraint on future fits. Comprehension is reported to 72 months under the [recorded age-cap decision](../../notes/202609091700-comprehension-cap-check-rerun.md). The typically developing reference is **VG12**, reported to 25 months, where its admitted comprehension observations stop.
+VG20 estimates comprehension to 72 months (@sec-model-family) and its association with the share of understood words spoken across children. VG12 provides the typically developing reference to 25 months.
 
 ### Words spoken
 
-VG20 supplies DS spoken estimates to 90 months. VG11 supplies the TD spoken reference. VG21 supplies the TD joint comparison at matched comprehension over 8–22 months, replacing VG13 in that role. VG23 supplies the TD child-effect correlation over its shorter 8–18-month window.
+VG20 estimates speech to 90 months and VG11 provides the typically developing reference to 30 months. We use VG21 for matched comprehension at 8–22 months and VG23 for the child correlation at 8–18 months.
 
 ### Words signed or gestured
 
-VG15 supplies signed trajectories, the within-word sign–speech association and total expressive vocabulary. VG24 supplies the between-child signed-share/spoken-share correlation, `rho_sign_q`. VG14 remains a development baseline. It differs from VG15 in more than the independence assumption, so their full-fit difference is not solely the cost of independence.
-
-### The rest of the family
-
-VG01–VG05, VG07–VG10, VG14, VG16, VG19 and VG22 are development models. VG13 is superseded for matched-comprehension reporting. VG25 and VG26 remain unclassified candidates. The [model inventory](../models/README.md) records the current roles and links to the decisions. Update the inventory, catalogue and affected reports together when a role changes.
+VG15 estimates signing, overlap within words and total expressive vocabulary. VG24 estimates the correlation between children's signed and spoken shares. These associations cannot establish whether teaching signs changes speech development.

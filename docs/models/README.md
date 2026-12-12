@@ -8,6 +8,8 @@
 
 This page describes the registered models and their reporting roles. The [model definitions](../../src/vocab_growth/models/definitions.py) specify their assumptions; the [catalogue](../../src/vocab_growth/models/catalogue.py) selects the fitting engine and role. Individual model reports explain each structure in detail. The [code walkthrough](../tutorials/model-code-walkthrough.md) introduces the implementation.
 
+For the paper, start with the [reporting plan](reporting-plan.md). Seven models supply estimates. Two candidates also require validation. The inventory below preserves the full development history, including models whose reports are no longer routinely refreshed.
+
 ## How the models are named
 
 Model numbers record development order. A higher number does not by itself replace an earlier model. VG06 is retired. VG17 and VG18 are unregistered exploratory modules. The other models through VG26 are registered.
@@ -64,6 +66,8 @@ A model of record supplies a specified reported quantity. A TD reference supplie
 VG25 and VG26 are unclassified candidates. Registration alone does not establish a reporting role. On 2026-12-06 the study owner kept both unclassified for the next fit tag ([#415](https://github.com/dseinternational/vocabulary-growth/issues/415) item 1.2). Each therefore keeps full publication validation. The campaign runs the checks that decide each role: [#297](https://github.com/dseinternational/vocabulary-growth/issues/297)'s adoption checks for VG25 and [#240](https://github.com/dseinternational/vocabulary-growth/issues/240)'s checks for VG26.
 
 These roles follow the [promotion record](../../notes/202608190900-vg20-promotion.md), [VG20/VG22 decision](../../notes/202609091200-vg20-vg22-gate-resolved.md) and [September role decisions](../../notes/202609091600-model-roles-settled.md). Update this table and the catalogue together when a role changes.
+
+The [December reporting decision](reporting-plan.md#when-to-revisit-earlier-models) separates routine reporting from occasional comparisons. VG10, VG13, VG19 and VG22 remain available for named checks. VG16 is a separate investigation. The other development models are retained for historical replication. These distinctions concern use of the models and leave their registered roles unchanged.
 
 Publication validation requires models of record, TD references and unclassified models to pass. It reports and skips invalid development or superseded fits. Thus an obsolete development fit need not block publication of a valid reporting model.
 

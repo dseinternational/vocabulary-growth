@@ -4,4 +4,22 @@
 Revised with assistance from OpenAI Codex/GPT-6.
 :::
 
-This chapter is unfinished. Results will be added after the reporting fits, comparisons and required checks have been reviewed. See the [model inventory](../models/README.md) for the source of each quantity.
+This chapter awaits review of the fits, comparisons and validation evidence. @sec-models-of-record identifies the sources for each question.
+
+<!-- For each question, give data support, uncertainty and the checks that materially affect interpretation, including any failed checks. Read values from the validated figure store. -->
+
+## How many words do children understand and say?
+
+<!-- VG20. Separate expected trajectories, distributions of possible counts for a new child and milestone summaries. Explain how much follow-up supports estimates at older ages. -->
+
+## How do comprehension and speech vary together?
+
+<!-- VG20. Estimate the between-child association. Explain why this does not establish change within a child or the size of individual differences in growth rates. -->
+
+## How does signing contribute to expressive vocabulary?
+
+<!-- VG15. Report signed counts, overlap and total expressive vocabulary. VG24. Separately report the association between children's signed and spoken shares. -->
+
+## How do the samples compare?
+
+<!-- Compare VG20 with VG11 and VG12 by age, VG21 at matched comprehension and VG23 for the child correlation. Show the common support for each contrast. Distinguish matching by age from matching by vocabulary level. -->
