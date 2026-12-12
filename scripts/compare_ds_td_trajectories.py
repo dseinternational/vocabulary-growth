@@ -131,8 +131,8 @@ def main() -> None:
 
     # ---- Joint trajectory: DS vs TD ----
     fig, axes = plt.subplots(1, 2, figsize=(14, 5), sharey=True)
-    plot_joint_panel(axes[0], ds_joint, "Down syndrome (VG10)")
-    plot_joint_panel(axes[1], td_joint, "Typically developing (VG21)")
+    plot_joint_panel(axes[0], ds_joint, f"Down syndrome ({DS_KEY.upper()})")
+    plot_joint_panel(axes[1], td_joint, f"Typically developing ({TD_KEY.upper()})")
     fig.suptitle(
         "Joint posterior predictive trajectory — words understood vs words spoken",
         fontsize=12,
@@ -144,8 +144,8 @@ def main() -> None:
 
     # ---- Comprehension-production gap: DS vs TD ----
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-    plot_gap_panel(axes[0], ds_gap, "Down syndrome (VG10)")
-    plot_gap_panel(axes[1], td_gap, "Typically developing (VG21)")
+    plot_gap_panel(axes[0], ds_gap, f"Down syndrome ({DS_KEY.upper()})")
+    plot_gap_panel(axes[1], td_gap, f"Typically developing ({TD_KEY.upper()})")
     fig.suptitle(
         "Comprehension-production gap — E[understood] - E[spoken]",
         fontsize=12,

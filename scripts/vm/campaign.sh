@@ -5,20 +5,26 @@
 # Run a refit campaign on a dedicated Linux VM, resumably, from a checkout pinned
 # at a fits/YYYY-MM-DD tag. Read docs/runbooks/vm-refit.md first.
 #
-#   scripts/vm/campaign.sh plan [STAGE...]     list every step and whether it is done
+#   scripts/vm/campaign.sh plan [STAGE...]     list every step, whether it is done, and deferred work
 #   scripts/vm/campaign.sh run STAGE...        run stages in order, in the foreground
 #   scripts/vm/campaign.sh launch STAGE...     the same, detached into its own systemd scope
 #   scripts/vm/campaign.sh status              the campaign log's tail and the failed steps
 #
-# Stages, in the order they assume one another:
+# The schedule follows the reporting plan of 12 December 2026
+# (docs/models/reporting-plan.md, #415). Stages, in the order they assume one
+# another:
 #   A  refit the nine publication-scope models
-#   B  refit the development steps
-#   C  priority sensitivity arms, wave-forward scores and parameter recovery
-#   D  the long tail: remaining arms, recovery for never-recovered models,
+#   B  refit VG10 for the named data and prior checks only
+#   C  data, fallback and selected VG10 arms, the VG20, VG24 and VG25 arms,
+#      the VG25 wave-forward score and recovery for the DS models, VG11 and VG12
+#   D  the remaining arms of the nine, recovery for VG21, VG23 and VG26,
 #      the Gompertz comparison (#330) and the TD held-out k-fold (#240)
-#   P  comparisons, re-renders of the model pages showing recovery or robustness,
-#      figure sync (--allow-caveats) and the report-book render.
+#   P  substantive comparisons, the us_03 profile against VG20, robustness
+#      matrices for the scheduled arms, re-renders of the model pages that read
+#      them, figure sync (--allow-caveats) and the report-book render.
 #      Uploads and publishes nothing; publication is the study owner's call.
+# The DEFERRED_* lists below record what the plan leaves out, and `plan` prints
+# them. The full programme is in the fits/2026-12-07 tag's copy of this script.
 #
 # Successful steps are skipped on rerun: success leaves <step>.ok under the state
 # directory and a rerun skips it, so `run` after an interruption resumes. A
@@ -129,24 +135,19 @@ arms() {
 # ---------------------------------------------------------------------------
 # The arm lists. tests/test_vm_campaign.py checks every "model variant" pair
 # below against the sensitivity registry, so a renamed arm fails CI rather than
-# a step two days into a campaign.
+# a step two days into a campaign. Every registered arm is either scheduled
+# here or deferred below.
 # ---------------------------------------------------------------------------
 
-# Stage C, Down syndrome: the runbook's data-handling arms, every arm of the
-# four models whose questions are open on #289, #297 and #415, and VG14's
-# fallback arms (#289 task 1.2, #236). VG16 3.7, VG20 3.6, VG24 #415 2.3,
-# VG25 #297 check 5.
+# Stage C, Down syndrome: the data-handling and fallback arms of the reporting
+# models, VG10's named data and prior checks (full-refit runbook, "Required
+# data-handling sensitivities"), and every arm of VG20, VG24 and VG25. VG20
+# #289 task 3.6, VG24 #415 item 2.3, VG25 #297 check 5.
 C_DS_ARMS=(
-    "vg10 us01-masked-production-reinstated" "vg10 dse-native-only"
-    "vg10 ie02-comprehension-masked" "vg10 paired-only" "vg10 fallback-dispersion"
-    "vg10 marginal-moments"
+    "vg10 us01-masked-production-reinstated" "vg10 dse-native-only" "vg10 u-anchor-broad"
     "vg15 us01-masked-production-reinstated" "vg15 dse-native-only"
     "vg15 ie02-comprehension-masked" "vg15 paired-only" "vg15 fallback-dispersion"
     "vg15 marginal-moments"
-    "vg14 paired-only" "vg14 fallback-dispersion" "vg14 marginal-moments"
-    "vg16 conditional-only" "vg16 dse-native-only" "vg16 lag-gap-12" "vg16 no-us01"
-    "vg16 lag-continuity" "vg16 lag-same-form" "vg16 beta-tight" "vg16 beta-wide"
-    "vg16 corr"
     "vg20 ie02-comprehension-masked" "vg20 paired-only" "vg20 fallback-dispersion"
     "vg20 marginal-moments" "vg20 kappa-anchor-24-48" "vg20 kappa-floor-generic"
     "vg20 kappa-pre-promotion"
@@ -160,12 +161,8 @@ C_DS_ARMS=(
 # Stage C, typically developing: the arm #289 task 4.8 recovers.
 C_TD_ARMS=("vg12 free-scales")
 
-# Stage D, Down syndrome: every remaining registered arm.
+# Stage D, Down syndrome: VG15's remaining arms.
 D_DS_ARMS=(
-    "vg10 q-broad" "vg10 q-wider" "vg10 kappa-broadfloor" "vg10 kappa-flat"
-    "vg10 kappa-const" "vg10 tau-wide" "vg10 tau-narrow" "vg10 no-subject"
-    "vg10 us01-implausible-reinstated" "vg10 u-anchor-broad" "vg10 eta-u-narrow"
-    "vg10 clamp-both" "vg10 a1-tau-age-varying"
     "vg15 q-broad" "vg15 etasign-wide" "vg15 etasign-narrow" "vg15 ellsign-beta33"
     "vg15 ellsign-short" "vg15 sign-peak-lo" "vg15 sign-peak-hi"
     "vg15 sign-peak-age-uniform" "vg15 sign-peak-age-early" "vg15 sign-peak-age-late"
@@ -174,23 +171,79 @@ D_DS_ARMS=(
     "vg15 psi-broad" "vg15 psi-strong" "vg15 tau-psi-narrow" "vg15 tau-psi-wide"
     "vg15 psi-drop-es01" "vg15 psi-drop-uk07" "vg15 conc-broad" "vg15 conc-lo"
     "vg15 conc-hi"
-    "vg19 max-age-84" "vg22 rank-1" "vg22 rank-2"
 )
 
-# Stage D, typically developing: every registered arm (#240), strictly serial.
+# Stage D, typically developing: every arm of the five TD models (#240),
+# strictly serial.
 D_TD_ARMS=(
     "vg11 tau-wide" "vg11 tau-narrow" "vg11 single-admin" "vg11 anchor-broad"
     "vg11 eta-wide" "vg11 no-study-threshold" "vg11 study-age-slopes"
     "vg11 a1-tau-age-varying"
     "vg12 single-admin" "vg12 lo-anchor-broad" "vg12 hi-anchor-broad" "vg12 eta-narrow"
     "vg12 no-study-threshold" "vg12 study-age-slopes" "vg12 a1-tau-age-varying"
-    "vg13 single-admin" "vg13 window-25" "vg13 window-22" "vg13 window-22-vague-anchors"
     "vg21 vague-anchors" "vg21 no-study-threshold" "vg21 study-age-slopes"
     "vg21 a1-tau-age-varying" "vg21 eta-q-wide" "vg21 single-admin"
     "vg23 eta-flat" "vg23 no-study-threshold" "vg23 study-age-slopes" "vg23 eta-q-wide"
     "vg26 no-study-threshold" "vg26 study-age-slopes" "vg26 eta-q-wide"
     "vg26 single-admin" "vg26 vague-anchors"
 )
+
+# ---------------------------------------------------------------------------
+# Work the reporting plan of 12 December 2026 leaves out of this campaign.
+# A deferred model gets no fit, arms, recovery, comparison or page render.
+# Its definitions, templates and archived outputs stay in the repository.
+# ---------------------------------------------------------------------------
+
+# Historical replication only: no routine refits, recovery, arms or reports.
+DEFERRED_HISTORICAL=(vg01 vg02 vg03 vg04 vg05 vg07 vg08 vg09 vg14)
+# Comparators fitted only for a recorded question; none is recorded for this
+# cycle. VG19 reassesses the 72-month limit, VG22 reopens the rate comparison
+# and VG13 is the superseded 8-18-month joint reference.
+DEFERRED_COMPARATORS=(vg13 vg19 vg22)
+# A separate investigation outside the submission: VG16's arms, forward score
+# and `corr` recovery cells (#415 item 1.5, #289 tasks 3.7-3.10).
+DEFERRED_SEPARATE=(vg16)
+# Arms of a scheduled model that the plan leaves out. A VG10 arm measures
+# dependence in VG10 alone, so only its named data and prior checks run.
+DEFERRED_ARMS=(
+    "vg10 q-broad" "vg10 q-wider" "vg10 kappa-broadfloor" "vg10 kappa-flat"
+    "vg10 kappa-const" "vg10 tau-wide" "vg10 tau-narrow" "vg10 no-subject"
+    "vg10 us01-implausible-reinstated" "vg10 ie02-comprehension-masked"
+    "vg10 eta-u-narrow" "vg10 clamp-both" "vg10 a1-tau-age-varying"
+    "vg10 paired-only" "vg10 fallback-dispersion" "vg10 marginal-moments"
+)
+
+deferred() {
+    local model entry
+    for model in "${DEFERRED_HISTORICAL[@]}"; do
+        echo "deferred  $model :: historical replication only"
+    done
+    for model in "${DEFERRED_COMPARATORS[@]}"; do
+        echo "deferred  $model :: comparator, fitted only for a recorded question"
+    done
+    for model in "${DEFERRED_SEPARATE[@]}"; do
+        echo "deferred  $model :: separate investigation, outside the submission"
+    done
+    for entry in "${DEFERRED_ARMS[@]}"; do
+        echo "deferred  arm $entry :: VG10 keeps only the named data and prior checks"
+    done
+}
+
+# sens_spec MODEL: stage P's robustness-matrix step for MODEL. A model with
+# deferred arms names its scheduled arms, so its matrix does not list the
+# deferred ones as unfitted.
+sens_spec() {
+    local model=$1 entry m v args=""
+    for entry in "${DEFERRED_ARMS[@]}"; do
+        [[ ${entry%% *} == "$model" ]] || continue
+        for entry in "${C_DS_ARMS[@]}" "${C_TD_ARMS[@]}" "${D_DS_ARMS[@]}" "${D_TD_ARMS[@]}"; do
+            read -r m v <<<"$entry"
+            [[ $m == "$model" ]] && args+=" --variant $v"
+        done
+        break
+    done
+    echo "P-sens-$model::${PY[*]} scripts/compare_sensitivity.py $model$args"
+}
 
 REC=("${PY[*]} scripts/fit_recovery.py")
 
@@ -201,23 +254,22 @@ stage_A() {
 }
 
 stage_B() {
-    serial "B-fit-ds::${DRIVER[*]} -MaxParallel $POOL -Models vg01,vg02,vg05,vg07,vg08,vg09,vg10,vg14,vg16,vg19,vg22" \
-           "B-fit-td::${DRIVER[*]} -MaxParallel 1 -Models vg03,vg04,vg13"
+    # VG10 is the comparator for the data rules and the u-anchor prior check
+    # that VG20 does not yet register (full-refit runbook).
+    serial "B-fit-ds::${DRIVER[*]} -MaxParallel 1 -Models vg10"
 }
 
 stage_C() {
     local rc=0
     arms C "$POOL" "${C_DS_ARMS[@]}" || rc=1
-    # Sequential validation for the two lag models (#289 task 3.8, #297).
-    serial "C-wave-forward-vg16::${PY[*]} scripts/wave_forward_score.py --model vg16 --config rep" \
-           "C-wave-forward-vg25::${PY[*]} scripts/wave_forward_score.py --model vg25 --config rep" || rc=1
+    # Sequential validation for VG25 (#297).
+    serial "C-wave-forward-vg25::${PY[*]} scripts/wave_forward_score.py --model vg25 --config rep" || rc=1
     # Recovery, Down syndrome, three cells at a time. VG20 scores total spread
     # (#289 4.8/4.12). VG15's only recovery predates us_03 (notes/202609031825).
     # VG24, the model of record for rho_sign_q, had never been recovered
     # (#415 2.2); its independent cell asks whether the fit reports a
-    # correlation the truth does not hold. VG25's and VG16 corr's designed cells
-    # separate a lag from a correlation (#297 check 4, #289 3.9):
-    # rho_uq = 2 * rho_uq_raw - 1.
+    # correlation the truth does not hold. VG25's designed cells separate a lag
+    # from a correlation (#297 check 4).
     pool 3 \
         "C-rec-vg15::${REC[*]} vg15 --config rep --replicates 3" \
         "C-rec-vg20::${REC[*]} vg20 --config rep --replicates 3" \
@@ -226,9 +278,6 @@ stage_C() {
         "C-rec-vg25::${REC[*]} vg25 --config rep --replicates 3" \
         "C-rec-vg25-beta0::${REC[*]} vg25 --config rep --replicates 3 --set-truth beta_sign_lag=0" \
         "C-rec-vg25-rho0::${REC[*]} vg25 --config rep --replicates 3 --set-truth subject_re=independent" \
-        "C-rec-vg16-corr::${REC[*]} vg16 --variant corr --config rep --replicates 3" \
-        "C-rec-vg16-corr-beta0::${REC[*]} vg16 --variant corr --config rep --replicates 3 --set-truth beta_lag=0" \
-        "C-rec-vg16-corr-rho0::${REC[*]} vg16 --variant corr --config rep --replicates 3 --set-truth rho_uq_raw=0.5" \
         || rc=1
     # Typically developing, alone on the machine: #289 task 4.8.
     arms C 1 "${C_TD_ARMS[@]}" || rc=1
@@ -241,18 +290,10 @@ stage_C() {
 stage_D() {
     local rc=0
     arms D "$POOL" "${D_DS_ARMS[@]}" || rc=1
-    # Recovery for the models that have never had it (#289 task 3.3).
-    pool 3 \
-        "D-rec-vg07::${REC[*]} vg07 --config rep --replicates 3" \
-        "D-rec-vg08::${REC[*]} vg08 --config rep --replicates 3" \
-        "D-rec-vg09::${REC[*]} vg09 --config rep --replicates 3" \
-        "D-rec-vg10::${REC[*]} vg10 --config rep --replicates 3" \
-        "D-rec-vg19::${REC[*]} vg19 --config rep --replicates 3" || rc=1
     arms D 1 "${D_TD_ARMS[@]}" || rc=1
-    # VG13, VG21 and VG23 have never been recovered (#289 task 3.3); VG26, an
+    # VG21 and VG23 have never been recovered (#289 task 3.3); VG26, an
     # unclassified publication-scope candidate, joins them (#415 item 2.4).
-    serial "D-rec-vg13::${REC[*]} vg13 --config rep --replicates 3" \
-           "D-rec-vg21::${REC[*]} vg21 --config rep --replicates 3" \
+    serial "D-rec-vg21::${REC[*]} vg21 --config rep --replicates 3" \
            "D-rec-vg23::${REC[*]} vg23 --config rep --replicates 3" \
            "D-rec-vg26::${REC[*]} vg26 --config rep --replicates 3" || rc=1
     # The Gompertz mean-function comparison (#330), at test tier as the issue specifies.
@@ -281,37 +322,40 @@ stage_D() {
 }
 
 stage_P() {
-    # The comparisons the 2026-09-17 cycle ran, the three it quarantined
-    # (loo_compare, compare_models, loso_compare), and the robustness matrices.
+    # The substantive comparisons and the robustness matrices for the scheduled
+    # arms. compare_ds_td_re's comprehension token is the matched-comprehension
+    # comparison that the deprecated compare_ds_td, compare_ds_td_latency and
+    # compare_ds_td_q_overlap shims reran. loo_compare, loso_compare and
+    # compare_models read deferred historical fits; run them separately for a
+    # deliberate replication (run_replication.ps1 -HistoricalCompare).
     # kfold_loso's DS run refits per fold and belongs to a deliberate decision,
     # not to this stage. Nothing here uploads.
     local specs=() script model bands
-    for script in loo_compare loso_compare compare_models compare_ds_td compare_ds_td_trajectories \
-                  compare_ds_td_expressive compare_ds_td_latency compare_ds_td_q_overlap \
+    for script in compare_ds_td_trajectories compare_ds_td_expressive \
                   subject_effect_correlation pool_descriptives compare_matched_designs; do
         specs+=("P-cmp-$script::${PY[*]} scripts/$script.py")
     done
     specs+=("P-cmp-compare_ds_td_re::${PY[*]} scripts/compare_ds_td_re.py spoken understood comprehension"
             "P-cmp-prior_vs_posterior::${PY[*]} scripts/prior_vs_posterior.py --table --model vg20 --model vg15")
-    # us_03's comprehension offset by month, age band and visit against #288's
-    # six refitted models: the check that the refit absorbed its departure
-    # (#289 task 2.3, #415 item 2.5). us_03 is in the pool now, so this is an
-    # in-sample residual profile, not #288's out-of-sample score, and its
-    # expressive count is spoken and signed words together, so nothing here
-    # scores it as speech. The bandings are #288's.
+    # us_03's comprehension offset by month, age band and visit against VG20,
+    # the model of record for comprehension: the check that the refit absorbed
+    # its departure (#289 task 2.3, #415 items 2.5 and 2.8). us_03 is in the
+    # pool now, so this is an in-sample residual profile, not #288's
+    # out-of-sample score, and its expressive count is spoken and signed words
+    # together, so nothing here scores it as speech. The bandings are #288's.
     bands="--bands 17-19,20-25,29-32,33-35 --bands 17-19,20-25,29-35 --bands 17-25,29-35"
     bands+=" --bands 17-19,20-23,24-31,32-35 --bands 18-19,20-20,21-25,29-33,34-35"
-    specs+=("P-cmp-us_03-profile::${PY[*]} scripts/predict_new_study_checks.py --label us_03-in-sample profile --frame data/vocab_data_us_03.csv --models vg02,vg09,vg10,vg19,vg20,vg22 --max-age 36 $bands")
-    for model in vg10 vg11 vg12 vg13 vg14 vg15 vg16 vg19 vg20 vg21 vg22 vg23 vg24 vg25 vg26; do
-        specs+=("P-sens-$model::${PY[*]} scripts/compare_sensitivity.py $model")
+    specs+=("P-cmp-us_03-profile::${PY[*]} scripts/predict_new_study_checks.py --label us_03-in-sample profile --frame data/vocab_data_us_03.csv --models vg20 --max-age 36 $bands")
+    for model in vg10 vg11 vg12 vg15 vg20 vg21 vg23 vg24 vg25 vg26; do
+        specs+=("$(sens_spec "$model")")
     done
     # Re-render the model pages that show recovery or robustness tables. Stage A
     # rendered them before stages C, D and P wrote those tables, and the render
     # checkpoint follows the files a page reads. These steps run on every pass:
     # a table written by a retried step after a page's first re-render would
     # otherwise never reach it, and the checkpoint skips a page whose inputs are
-    # unchanged that day.
-    for model in vg10 vg11 vg12 vg13 vg14 vg15 vg20 vg21 vg22 vg24 vg26; do
+    # unchanged that day. Pages of deferred models have no fit to render.
+    for model in vg10 vg11 vg12 vg15 vg20 vg21 vg24 vg26; do
         specs+=("P-render-$model::${PY[*]} scripts/fit_model.py $model --config rep --render-only")
     done
     serial "${specs[@]}" || return 1
@@ -343,6 +387,8 @@ case $command in
     plan)
         PLAN_ONLY=1
         for stage in "${@:-A B C D P}"; do for s in $stage; do echo "== stage $s"; "stage_$s"; done; done
+        echo "== deferred by the reporting plan of 12 December 2026"
+        deferred
         ;;
     run)
         (( $# )) || usage

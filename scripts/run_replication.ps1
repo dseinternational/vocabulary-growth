@@ -74,6 +74,10 @@ param(
     [switch]   $FreshReports,
     # Also run kfold_loso.py (expensive; refits per fold).
     [switch]   $IncludeKfold,
+    # Also run the historical model comparisons (loo_compare, loso_compare and
+    # compare_models), which read VG05 and VG07-VG10. Use it only for a
+    # deliberate historical replication with those fits in the output root.
+    [switch]   $HistoricalCompare,
     [switch]   $NoDescriptives,
     [switch]   $NoFit,
     [switch]   $NoCompare,
@@ -198,7 +202,7 @@ if ($Detach -and -not $env:_REPL_DETACHED) {
     if ($Scope)            { $childArgs += @('-Scope', $Scope) }
     if ($OutputDir)        { $childArgs += @('-OutputDir', $OutputDir) }
     if ($TracePersistence) { $childArgs += @('-TracePersistence', $TracePersistence) }
-    foreach ($s in 'RenderOnFit', 'NoSync', 'Fresh', 'FreshReports', 'IncludeKfold', 'NoDescriptives',
+    foreach ($s in 'RenderOnFit', 'NoSync', 'Fresh', 'FreshReports', 'IncludeKfold', 'HistoricalCompare', 'NoDescriptives',
                    'NoFit', 'NoCompare', 'NoRender', 'NoUpload', 'AllowDirty', 'ReplaceModelOfRecord') {
         if ((Get-Variable $s -ValueOnly)) { $childArgs += "-$s" }
     }
@@ -439,14 +443,21 @@ if (-not ($NoCompare -and $NoRender -and $NoUpload)) {
 
 # 3. Read-only comparisons (consume fitted traces / summaries).
 if (-not $NoCompare) {
-    $cmp = @('loo_compare', 'loso_compare', 'compare_models', 'compare_ds_td',
-             'compare_ds_td_trajectories', 'compare_ds_td_expressive',
-             'compare_ds_td_latency', 'compare_ds_td_q_overlap', 'compare_ds_td_re')
+    # The substantive DS/TD comparisons the comparison book reads (reporting
+    # plan of 12 December 2026, #415). compare_ds_td_re's comprehension token
+    # replaces the deprecated compare_ds_td, compare_ds_td_latency and
+    # compare_ds_td_q_overlap shims, which each reran it. Each entry is a script
+    # name followed by its arguments.
+    $cmp = @('compare_ds_td_trajectories', 'compare_ds_td_expressive',
+             'compare_ds_td_re spoken understood comprehension')
+    if ($HistoricalCompare) { $cmp = @('loo_compare', 'loso_compare', 'compare_models') + $cmp }
     if ($IncludeKfold) { $cmp += 'kfold_loso' }
     foreach ($c in $cmp) {
-        $cmpArgs = @('run', '--no-sync', 'python', 'scripts/resume_comparison.py', "$c.py", '--output-dir', $OutRoot)
+        $words = @($c -split ' ')
+        $cmpArgs = @('run', '--no-sync', 'python', 'scripts/resume_comparison.py', "$($words[0]).py") +
+                   @($words | Select-Object -Skip 1) + @('--output-dir', $OutRoot)
         if ($FreshReports) { $cmpArgs += '--fresh' }
-        Invoke-Step "cmp_$c" 'uv' $cmpArgs | Out-Null
+        Invoke-Step "cmp_$($words[0])" 'uv' $cmpArgs | Out-Null
     }
     Stop-IfFailed
 }

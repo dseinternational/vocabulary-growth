@@ -12,7 +12,10 @@ Compatibility and sampling-quality checks remain separate from the interval test
 
 Usage::
 
-    python scripts/compare_sensitivity.py <model> [--variant all|<name>] [--out CSV]
+    python scripts/compare_sensitivity.py <model> [--variant all|<name> ...] [--out CSV]
+
+Repeat ``--variant`` to compare a selection, such as the arms a campaign
+scheduled. The matrix then has rows for those arms only.
 """
 
 import argparse
@@ -82,7 +85,10 @@ if __name__ == "__main__":
             + "."
         ),
     )
-    parser.add_argument("--variant", default="all", help="Variant name or 'all' (default).")
+    parser.add_argument(
+        "--variant", action="append", default=None,
+        help="Variant name, repeatable, or 'all' (default).",
+    )
     parser.add_argument("--out", default=None, help="Robustness-matrix CSV path.")
     args = parser.parse_args()
 
@@ -102,7 +108,8 @@ if __name__ == "__main__":
     baseline_fit_utc = fit_created_at(baseline)
     now = datetime.now(UTC).isoformat()
 
-    names = variants_for(args.model) if args.variant == "all" else [args.variant]
+    selected = args.variant or ["all"]
+    names = variants_for(args.model) if "all" in selected else list(dict.fromkeys(selected))
     detail_dir = os.path.join(env.comparisons_output_dir(), "sensitivity")
     os.makedirs(detail_dir, exist_ok=True)
     failed_root = os.path.join(env.output_root(), "failed")
@@ -210,7 +217,7 @@ if __name__ == "__main__":
     # retained row scored against a superseded baseline is marked as such
     # (issue #266 finding 2), so the merged matrix is internally consistent
     # rather than merely auditable.
-    if args.variant != "all" and os.path.exists(out):
+    if "all" not in selected and os.path.exists(out):
         matrix = merge_retained_rows(
             pd.read_csv(out),
             matrix,

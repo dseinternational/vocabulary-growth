@@ -10,7 +10,7 @@ population's median reaches U words and labelled it "matched-comprehension" —
 the conditional reading issue #233 rules out, and one the observed children
 contradict. They were retired on 2026-09-02. The figure of record for the
 contrast is the comparison book's ``ds_td_comprehension_q_at_U`` (DS VG20 vs
-TD VG13, with the observed children set beside the curve), which
+TD VG21, with the observed children set beside the curve), which
 ``compare_ds_td_re.run_comprehension_matched`` produces. This shim delegates
 there; please call ``compare_ds_td_re.py comprehension`` directly.
 """
