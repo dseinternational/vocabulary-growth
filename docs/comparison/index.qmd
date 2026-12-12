@@ -32,7 +32,7 @@ format:
 ---
 
 ::: {.callout-note}
-Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-04 and 2026-10-22.
+Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-04, 2026-10-22 and 2026-12-12.
 :::
 
 ::: {.callout-warning title="Warning: Preliminary model output"}
@@ -84,11 +84,13 @@ def plain_at(df, idxcol, idxval, dec=0, cov_min=0.80):
 | Quantity | Model |
 | --- | --- |
 | DS understood and spoken trajectories, ratios and child variation | VG20 |
-| DS signed and total expressive vocabulary | VG15 |
+| DS signed and total expressive vocabulary, including word-level overlap | VG15 |
+| Association between children’s signed and spoken shares | VG24 |
 | TD spoken and understood reference trajectories | VG11 and VG12, with study and child effects |
-| TD joint reference at matched comprehension | VG21 |
+| TD joint reference at matched comprehension | VG21, 8–22 months |
+| TD reference for the association between comprehension and spoken share | VG23, 8–18 months |
 
-The [model inventory](../models/README.md) records the full set of reporting roles.
+The [model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md#model-roles) identifies the source of each quantity. The [reporting plan](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/reporting-plan.md) describes which comparisons inform the paper.
 
 Each section states its target. Reference curves set study and child effects to zero; predictive distributions and child-variation summaries include the effects specified in their calculations. Restrict comparisons to the age or vocabulary range supported by both sides.
 
@@ -468,21 +470,10 @@ Counts and shares can peak at different ages. The sign-only count is the underst
 
 ![What counting sign adds to a child's own expressive vocabulary](ds_signing_uplift.png){#fig-ds-sign-uplift .lightbox fig-align="left"}
 
-::: {.callout-important title="Early signing and later speech"}
-The [exploratory longitudinal analysis](../../notes/202608160930-early-signing-and-later-speech.md) examined whether earlier signing predicted later speech after adjustment for earlier speech and comprehension. Its dated regression estimates are separate from the parameters of the registered models below.
+::: {.callout-important title="Two questions about signing and speech"}
+VG15 describes the overlap between signing and speech within understood words ($\psi$). VG24 asks whether children with persistently larger signed shares also have larger spoken shares ($\rho_{sign\,q}$). The associations can differ in direction because they describe different comparisons.
 
-These associations are not causal effects of teaching signs. Reasons for sign instruction, shared child characteristics and reporting practices can affect them. The available data do not establish the net direction of those biases.
-
-The project distinguishes these questions:
-
-| Question | Quantity | Model |
-| --- | --- | --- |
-| Do children with persistently larger signed shares also have larger spoken shares? | $\rho_{sign\,q}$ | VG24 |
-| Within understood words, are words signed and spoken together? | $\psi$ | VG15 and its descendants |
-| Does previous-wave signing help predict a later spoken share under the lag definition? | $\beta_{sign\,lag}$ | VG25 |
-
-
-Read the current role and validation status in the model inventory. A fitted exploratory model is not automatically a source for published estimates, and these three quantities can differ in direction without contradiction.
+Whether earlier signing predicts later speech is a separate longitudinal question. Neither association estimates the effect of teaching signs.
 :::
 
 ## Limits on interpretation

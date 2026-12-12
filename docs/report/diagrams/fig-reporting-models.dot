@@ -1,0 +1,34 @@
+// Drafted with assistance from OpenAI Codex/GPT-6.
+// From docs/report, regenerate the figure with
+// dot -Tpng -Gdpi=300 diagrams/fig-reporting-models.dot -o diagrams/fig-reporting-models.png
+// Use CHART_COLOURS[0] and [2] for the two populations and MUTED_TEXT_COLOUR for links.
+graph ReportingModels {
+    graph [rankdir=LR, nodesep=0.1, ranksep=0.42, ordering=out, pad=0.06]
+    node [shape=box, style=rounded, fontname="Noto Sans", fontsize=11,
+          margin="0.13,0.07", width=3.95, color="#0e5caf"]
+    edge [color="#5c646f", headport=w]
+
+    ds [label="Children with\nDown syndrome", width=1.66, style="filled,rounded",
+        fillcolor="#0e5caf", fontcolor=white, fontname="Noto Sans Bold"]
+    u [label="VG20   Comprehension and speech\nTrajectories and differences between children"]
+    s [label="VG15   Signing, overlap within words\nand total expressive vocabulary"]
+    r [label="VG24   Association between children's\nsigned and spoken shares"]
+    ds -- u
+    ds -- s
+    ds -- r
+
+    node [color="#12773d"]
+    td [label="Typically developing\nchildren", width=1.66, style="filled,rounded",
+        fillcolor="#12773d", fontcolor=white, fontname="Noto Sans Bold"]
+    speech [label="VG11   Speech by age"]
+    understood [label="VG12   Comprehension by age"]
+    matched [label="VG21   Speech at matched comprehension\n8–22 months"]
+    corr [label="VG23   Association between comprehension\nand spoken share, 8–18 months"]
+    td -- speech
+    td -- understood
+    td -- matched
+    td -- corr
+
+    { rank=same; ds -- td [style=invis, minlen=2] }
+    { rank=same; r -- speech [style=invis, minlen=3] }
+}

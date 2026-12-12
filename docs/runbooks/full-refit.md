@@ -7,6 +7,8 @@ Run full refits on a dedicated Linux VM from a clone pinned at the cycle's tag. 
 
 `scripts/run_replication.ps1` runs on Linux, macOS and Windows. It fits or resumes models, validates fits, runs comparisons and renders reports. See [which models a run covers](#which-models-a-run-covers) for the default scope.
 
+For the paper follow the [reporting plan](../models/reporting-plan.md) and [revised campaign scope](vm-refit.md#what-a-campaign-runs). The driver's `-Scope` selects fits. Its comparison phase still includes historical scripts regardless of fit selection. For a fit-only run omit downstream phases as below.
+
 ## 0. Prerequisites
 
 - Install the [locked environment](environment-locks.md) with `uv sync --locked`. On Windows PowerShell, set `$env:PYTHONUTF8 = '1'`.
@@ -27,10 +29,10 @@ Run from the repository root in PowerShell. Replace the example output path with
 
 ```powershell
 $outRoot = 'D:\output\vocabulary-growth'
-./scripts/run_replication.ps1 -Config rep -OutputDir $outRoot -ReplaceModelOfRecord -NoUpload
+./scripts/run_replication.ps1 -Config rep -OutputDir $outRoot -ReplaceModelOfRecord -Scope publication -NoCompare -NoRender -NoUpload
 ```
 
-`-ReplaceModelOfRecord` authorises deliberate replacement of a registered model's complete, clean reporting fit made under a different executable signature or at a higher tier. A same-signature fit at the same or a higher reporting tier can replace it without the switch. Remove `-NoUpload` only when the run includes authorised model-report uploads. [Render and compare](#3-render-and-compare).
+`-ReplaceModelOfRecord` authorises deliberate replacement of a registered model's complete, clean reporting fit made under a different executable signature or at a higher tier. A same-signature fit at the same or a higher reporting tier can replace it without the switch. Keep `-NoUpload` when fitting the validation set. Authorise and select public reports separately under [Render and compare](#3-render-and-compare).
 
 A model is skipped only when its lifecycle is complete and its definition, prepared data, sampling effort, implementation and source revision pass resume validation. The effort check ignores `cores`, and an adequately sampled high-tuning fit can satisfy a `rep` request.
 
@@ -71,11 +73,11 @@ Explicit `-Models` takes precedence over `-Scope`.
 
 The nine publication-scope models comprise three models of record, four TD references and the unclassified VG25 and VG26. A candidate remains subject to full validation until the study owner assigns a role. See the [model inventory](../models/README.md#model-roles).
 
-Use `-Scope all` for comparisons that require development models fitted against the same code and data. The log records models excluded by role. The parallel recipe below covers the entire registry explicitly.
+For a selected check use `-Models` to name its inputs. For example, repeating the historic comprehension age-limit comparison requires `-Models vg10,vg19,vg20` on compatible data and code. Use `-Scope all` only for a deliberate full replication. The parallel recipe below describes that option.
 
 ### Parallel fitting
 
-On the workstation, prepare data and set `$outRoot` as in the default recipe. Run the Down syndrome (DS) pool and the typically developing (TD) pass one after the other.
+**Full-registry replication only.** On the workstation, prepare data and set `$outRoot` as in the default recipe. Run the Down syndrome (DS) pool and the typically developing (TD) pass one after the other.
 
 - **DS models** (`vg01 vg02 vg05 vg07 vg08 vg09 vg10 vg14 vg15 vg16 vg19 vg20 vg22 vg24 vg25`): allow up to five concurrent fits on 32 cores.
 
@@ -177,16 +179,19 @@ Use a setting justified by the failed diagnostics and record it. The script writ
 
 ### Required data-handling sensitivities
 
-The refit plan must name its required variants. The standing checks include `us01-masked-production-reinstated` and `dse-native-only` on VG10 and VG15:
+For the paper keep the two standing checks on VG15 and VG24. While VG20 lacks the corresponding registered variants, retain VG10 as the comparator for these data rules and for the `u-anchor-broad` prior check. Fit its baseline explicitly. A VG10 sensitivity measures dependence in VG10 alone. To claim the VG20 result is robust to the same choice, test it directly on VG20. If those checks transfer, reconsider the need for VG10 before the next cycle.
 
 ```bash
 uv run python scripts/fit_sensitivity.py vg10 us01-masked-production-reinstated --config rep
 uv run python scripts/fit_sensitivity.py vg15 us01-masked-production-reinstated --config rep
 uv run python scripts/fit_sensitivity.py vg10 dse-native-only --config rep
 uv run python scripts/fit_sensitivity.py vg15 dse-native-only --config rep
+uv run python scripts/fit_sensitivity.py vg24 us01-masked-production-reinstated --config rep
+uv run python scripts/fit_sensitivity.py vg24 dse-native-only --config rep
+uv run python scripts/fit_sensitivity.py vg10 u-anchor-broad --config rep
 ```
 
-The first reinstates production masked by both the implausibility and same-day disagreement rules. The narrower `us01-implausible-reinstated` variant leaves the latter rule active. The [Edgin audit](../../notes/202607261245-edgin-duplicated-outcome-records.md) records why both judgements matter. Check that the variant changes its prepared frame as intended; a zero change requires investigation.
+`us01-masked-production-reinstated` restores production masked by both the implausibility and same-day disagreement rules. The narrower `us01-implausible-reinstated` variant leaves the latter rule active. The [Edgin audit](../../notes/202607261245-edgin-duplicated-outcome-records.md) records why both judgements matter. Check that the variant changes its prepared frame as intended; a zero change requires investigation.
 
 `dse-native-only` probes the 810-item reference assumption by retaining complete DSE forms. Since the 2026-09-15 short-form correction, `ie_02` is excluded. The dated frame check retained 153 rows and excluded 1,633 at that preparation stage. Those counts are not a subtraction from the final baseline frame because further filters follow. Recompute them after data-rule changes. VG15 then has only `uk_02` as a cross-tabulation source, so this arm cannot resolve between-study association differences.
 
@@ -216,9 +221,9 @@ VG11 also has a recorded amplitude/length-scale exception and a subsequent ampli
 
 ## 3. Render and compare
 
-Prefer the driver's downstream phases. If running them separately, generate and validate comparisons before syncing them into the report cache. Do not delete a comparison manifest to bypass a failed check; regenerate the affected comparison or use a separate provisional output root.
+Use the [campaign plan](vm-refit.md#what-a-campaign-runs) to select comparisons. Until the driver separates historical comparisons, use `-NoCompare` on a reduced run and generate the selected comparisons separately. Validate them before syncing them into the report cache. Do not delete a comparison manifest to bypass a failed check. Regenerate the affected comparison or use a separate provisional output root.
 
-Some model-report sections use optional post-fit artefacts:
+Some model reports use extra files after fitting. The second command below applies only when revisiting VG22.
 
 ```bash
 uv run python scripts/prior_vs_posterior.py --table --model vg20 --model vg15
@@ -247,7 +252,9 @@ Sensitivity, recovery and exploratory subdirectories need their own validation p
 
 **Do not upload traces to the public container.** Leave `--include-traces` off; traces contain observation-level data and identifiers. Use designated internal or local storage for trace archives.
 
-**Do not upload the technical report book.** The public uploads are the model reports and the comparison book (study owner, 2026-10-01, #289 task 4.11). The book's PDF is the paper's supplementary material and goes to the journal with the submission (study owner, 2026-12-07, #415 item 1.4). Render the book to check the synced cache, and inspect placeholders and caveats before publication.
+**Choose public reports by name.** The planned pages are VG11, VG12, VG15, VG20, VG21, VG23 and VG24. Publish a comparator only when it supports a stated claim and has passed review. The driver uploads all selected models if uploads are enabled, including candidates in the default fit scope. Keep `-NoUpload` for that batch and use `scripts/upload.py <model> --config rep` for each approved page.
+
+**Do not upload the technical report book.** Submit its PDF to the journal as the paper's supplement ([#415 item 1.4](https://github.com/dseinternational/vocabulary-growth/issues/415#issuecomment-7479814046)). Render the book from the current synced cache and inspect placeholders and caveats before publication.
 
 ### Rendering without an activated environment
 

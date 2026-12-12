@@ -31,7 +31,7 @@ keywords:
 ---
 
 ::: {.callout-note}
-Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07, and from Claude Code/Opus 5.5 on 2026-12-07.
+Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-12, and from Claude Code/Opus 5.5 on 2026-12-07.
 Drafted by an LLM-based AI tool (Claude Code/Fable 5). Retain attribution in the repository. Prepare the submission copy's AI disclosure according to the journal's requirements.
 :::
 
@@ -69,11 +69,17 @@ TODO: the checklists (MB-CDI Words & Gestures / Words & Sentences, Oxford CDI, D
 
 ## Statistical models
 
-TODO: the shared skeleton (logit-scale trend plus HSGP, Beta-Binomial with age-varying dispersion), the `q(a)`/`r(a)` decomposition, study and child random effects with the estimated child-effect correlation, and the sign–speech association. State which quantity comes from VG20, VG15 or VG24 and distinguish those models of record from the TD references VG11, VG12, VG21 and VG23. Cite the current model inventory for the full family.
+We modelled checklist counts with Beta-Binomial distributions, allowing the expected count and the remaining dispersion to vary with age. A smooth departure from a linear trend on the logit scale allowed the rate of change to vary. Study and child effects accounted for differences between samples and repeated observations of the same child. We included sex as a covariate.
+
+For children with Down syndrome, we modelled comprehension and the share of understood words spoken jointly (VG20). We estimated how these two measures varied together between children. We used a separate model of comprehension, speech and signing (VG15) to estimate signing trajectories and the number of distinct words spoken or signed. Reports of which words children both spoke and signed informed the overlap. A further model (VG24) estimated the association between children's persistent signed and spoken shares.
+
+For typically developing children, the available ages differed by outcome. We used separate models for speech (VG11) and comprehension (VG12). Two joint models supported different comparisons. We compared speech at matched comprehension using the 8–22-month reference (VG21) and compared the association between comprehension and spoken share using the 8–18-month reference (VG23). The supplementary methods describe the data supporting each comparison.
 
 ## Inference, validation and reporting
 
-TODO: PyMC/nutpie, the iterative Bayesian workflow [@gelmanBayesianWorkflow2020], convergence gates, parameter recovery, leave-one-subject-out assessment, and the median + 50%/89% interval reporting convention. Disclose generative AI use in the workflow here as well as in the statement below, per Frontiers policy.
+This exploratory analysis followed an iterative Bayesian workflow [@gelmanBayesianWorkflow2020]. We used prior simulations, sampling diagnostics and predictive checks to examine assumptions and revise the models. Limited follow-up and sensitivity to model structure constrained what we could infer about differences in children's growth rates. The supplementary methods explain how these decisions affected the estimates we report.
+
+TODO: describe the fitting software, convergence and recovery results, held-out checks and material sensitivity findings from the reviewed fits. Identify data-informed choices and remaining limitations. Explain the median and 50% and 89% intervals, distinguishing uncertainty about a reference curve from a distribution of possible counts for a new child. Disclose generative AI use here and in the statement below.
 
 # Results
 
@@ -83,7 +89,7 @@ populated. Replace with the settled selection of findings. -->
 
 ## Words understood and spoken
 
-TODO: headline trajectories from VG20.
+TODO: report VG20 trajectories, distributions of possible counts for a new child, supported milestone summaries and the association between children's comprehension and spoken share. Keep reference-curve crossings distinct from individual milestones.
 
 ```{python}
 #| label: tbl-understood-counts
@@ -97,11 +103,11 @@ show_or_pending(
 
 ## Comparison with typical development
 
-TODO: the DS-versus-TD contrasts (VG20 against VG11/VG12, and the matched-comprehension production-ratio contrast against VG21).
+TODO: compare VG20 with VG11 and VG12 over common age ranges, with VG21 at matched comprehension and with VG23 for the between-child association. Report the support and uncertainty for each contrast.
 
 ## Words signed and total expressive vocabulary
 
-TODO: the signing ratio, the sign–speech association and total expressive vocabulary from VG15.
+TODO: report signing, overlap within words and total expressive vocabulary from VG15. Separately report the association between children's signed and spoken shares from VG24. Neither question establishes whether signing predicts later speech.
 
 # Discussion
 
@@ -137,7 +143,9 @@ TODO: disclose the use of LLM-based AI tools in the analysis code and drafting, 
 
 # Supplementary material {.unnumbered}
 
-TODO: the full technical report (rendered from `docs/report/`) as the supplementary PDF: complete model specifications, priors, diagnostics, sensitivity analyses and reference tables. The study owner confirmed this on 2026-12-07 (#415 item 1.4). The book is not uploaded with the model reports; its PDF goes to the journal with the submission. Before submission, finish or cut the report's summary, results, discussion and acknowledgements chapters, which are still placeholders.
+The supplementary report describes the data, model development and selection, reporting models, priors, diagnostics, predictive checks, recovery and sensitivity analyses. The [model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md) records the complete development sequence.
+
+<!-- Submit the technical report PDF to the journal. Keep the book out of public uploads. Before submission, finish or remove placeholder chapters, render fresh and check the cited sections against the submitted PDF. -->
 
 # References {.unnumbered}
 

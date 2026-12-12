@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-12. -->
 <!-- Robustness and parameter-recovery sections added with assistance from Claude Code/Opus 5.5 on 2026-12-06. -->
 
 ::: {.callout-note}
@@ -594,7 +594,7 @@ The second table lists every replicate the first one scored, including any marke
 
 - **The reporter confound is the first limit, not a footnote.** The model has no same-administration or informant term, so the fitted correlation can include unseparated reporting variation.
 - **Measurement support and ceiling effects change towards the top of the window.** Read $\rho_{uq}$ against VG23's 8–18-month value, above, before treating it as a property of the whole window.
-- **VG21 keeps its reference role until this model has one of its own.** Registering VG26 does not retire VG21 or VG13; that follows only from this fit and the checks on #240.
+- **VG21 and VG23 retain their separate roles.** VG26 remains an unclassified candidate. Assess matched comprehension and the between-child association separately under [the proposed checks](https://github.com/dseinternational/vocabulary-growth/issues/240) before deciding whether to transfer either role.
 - **Check VG26's own sensitivities.** Five variants are registered, including single-administration and wider-anchor variants. Their fitted status and findings are in @sec-robustness, not in an inherited description of VG13.
 - **The reference scale is the 810-item inventory**, as elsewhere in this project, and the source forms are shorter. Counts near a short form's ceiling are effectively right-censored, which binds towards the top of this window.
 - **Nothing here establishes a causal reading.** A correlation between a child's two deviations says they move together, not that one produces the other.

@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-12. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (Claude Code/Opus 5).
@@ -176,9 +176,9 @@ Two things make this more than a tidy generalisation.
 
 Fitted child effects from earlier models can show residual association worth examining. Shrinkage can alter their empirical correlation in either direction, so that correlation is not a lower bound on the population parameter. This model estimates an explicit correlation, conditional on its structural assumptions.
 
-### What this model can do that VG16 cannot
+### Persistent differences and change over time
 
-VG16 answers a related question through a lagged predictor, which restricts it to the children who have an earlier wave to lag from, and attenuates the coefficient because that predictor is an observed count carrying sampling noise. VG20 uses **every child in the frame**, is indifferent to whether a study happened to be longitudinal, and has no attenuation to correct for. The two are complements: VG16 asks whether earlier comprehension predicts later conversion, VG20 asks whether persistent comprehension standing and persistent conversion standing go together.
+VG20 uses observations from children with one visit as well as those with repeat visits. Its correlation describes differences between children. The separate VG16 investigation asks whether earlier comprehension predicts the later spoken share. Its predictor can reflect both persistent differences between children and changes within a child. We omit that coefficient from the paper.
 
 ## Priors {#sec-priors}
 
@@ -194,7 +194,7 @@ The only prior that is new here is the one on the correlation. It is placed as $
 
 $\eta = 1$ would be uniform across every correlation from $-1$ to $+1$. The value used here is larger, which places more mass near zero — a deliberate choice, because the two independent measurements motivating the model both put the correlation small and positive, and a prior that made a large correlation cheap would be assuming the answer the model exists to test. The prior is symmetric about zero, so it favours no direction.
 
-**The trajectory anchors are VG10's, and they are frame calibration, not independent norms.** The understood anchors and the high production-ratio anchor were set so the prior trend line sits where this project's own directly observed comprehension and spoken/understood ratios sit, because no independent Down syndrome norm exists for either quantity; only the low production-ratio anchor is centred on an independent typically-developing estimate. Posterior agreement with those anchors is therefore partly by construction and is not independent corroboration. Every Down syndrome joint model from VG05 onwards carries the same anchor values, so the caution applies across the lineage; the registered broad-anchor sensitivity on VG10 (`u-anchor-broad`, [#147](https://github.com/dseinternational/vocabulary-growth/issues/147)) is what tests it, and on the pre-`us_03` pool it left every reported quantity inside the model of record's interval.
+**The trajectory anchors use information from this sample.** We used observed comprehension and spoken shares in the pooled data to centre the comprehension anchors and the high spoken-share anchor. Only the low spoken-share anchor was centred on an independent typically developing estimate. Agreement with these priors therefore provides limited evidence of calibration. The [broader comprehension anchors](https://github.com/dseinternational/vocabulary-growth/issues/147) are a sensitivity check on VG10. They cannot establish the sensitivity of VG20's estimates.
 
 ### Understood trajectory
 
@@ -338,7 +338,7 @@ from vocab_growth.report_cells import render_prior_posterior_contraction
 render_prior_posterior_contraction()
 ```
 
-Adding a correlation to a pair of random-effect blocks is a change to the posterior geometry, not only to its dimension, so the diagnostics deserve reading against VG10's rather than only against the thresholds. A correlation parameter that is poorly identified typically shows itself as a low effective sample size on $\rho_{uq}$ specifically while the rest of the model looks healthy.
+Check the effective sample size and convergence of $\rho_{uq}$ directly. In a comparison with VG10, account for changes in sex adjustment as well as correlation.
 
 ## Findings {#sec-findings}
 
@@ -406,7 +406,7 @@ from vocab_growth.report_cells import render_variation_table
 render_variation_table()
 ```
 
-The two $\tau$ values should be close to VG10's. They are the marginal spreads, and the Cholesky construction is designed to leave them alone while the correlation changes — so a shift here would indicate the correlation is absorbing spread rather than describing its alignment.
+The two $\tau$ values describe the marginal spreads of the child offsets. Allowing correlation leaves the meaning of these parameters unchanged, but fitting the joint model can change their estimates.
 
 ### Did anything else move?
 
@@ -418,7 +418,7 @@ from vocab_growth.report_cells import render_headline_quantities
 render_headline_quantities()
 ```
 
-The reported population trajectories should sit close to VG10's, and gate 3 found that they do. Read that as an **empirical stability check, not a correctness invariant** — the earlier wording here claimed more than the mathematics supports. Two things stop it being an invariant. The population curves are evaluated at zero child effects, so they are not the quantity the correlation acts on; every subject-*marginal* expectation, by contrast, is a nonlinear function of those effects and moves with $\rho_{uq}$ by construction, as it should. And a refit is a refit: when the child block's geometry changes, the fixed effects and the marginal scales can legitimately reallocate between themselves. So read movement in a population trajectory as something to explain against the interval widths and the predictive scores, not as proof of a defect. The comparison against VG10 is made in the comparison report rather than here.
+The [original comparison with VG10](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202608190900-vg20-promotion.md) examined the stability of reference trajectories. Agreement in those fits cannot guarantee agreement after refitting. Correlating child effects can change predictions averaged over children, and refitting can change the estimates of shared parameters. A new stability claim requires compatible fits and must account for the sex covariate now included in VG20.
 
 ```{python}
 #| echo: false
@@ -520,13 +520,12 @@ render_loo_section()
 ## Limits {#sec-limits}
 
 - **This is not a causal claim.** The correlation describes how two persistent child-level quantities line up in this pool. It licenses no statement about what would happen if a child's comprehension were raised.
-- **Neither this model nor VG20 is the end of the line, and VG22 is the successor to both.** Each holds half of the same structure — VG19 gives children rates but decouples the two outcomes, VG20 couples them but freezes the spread in age — so the cross-outcome element Gate 1 found strongest, a child's comprehension *level* predicting their production-ratio *rate*, is estimated by neither. The answer is not an unrestricted $4 \times 4$: Gate 1 found that singular at maximum likelihood, with rank 3 reaching the identical likelihood. VG22 is the registered low-rank factor form, with `rank` fitted as a sensitivity family because the residual likelihood cannot choose it. Read the results here as one half of a comparison that VG22's fits will complete ([#233](https://github.com/dseinternational/vocabulary-growth/issues/233), [`notes/202608221000`](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202608221000-four-by-four-gate1.md)).
+- **Variation in growth rates remains uncertain.** VG19 allowed individual rates to differ. VG22 linked levels and rates for both outcomes. Estimates of the spread of rates were sensitive to the number of factors used, with sampling difficulties in some fits. The [review of the alternatives](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609091200-vg20-vg22-gate-resolved.md) retained VG20. Its fixed child offsets cannot establish that children's growth rates are alike.
 - **It is one number for the whole age range.** The correlation is constant in age. If the alignment between comprehension standing and conversion standing changes as children get older, this model reports an average over that change and gives no warning that it has done so.
 - **It is one number for the whole pool.** No study-level or subgroup variation in the correlation is estimated, and the pool spans several countries and languages.
-- **Reference trajectories must be compared after refitting.** The separate priors and likelihood factors overlap with VG10, but adding correlation and sex effects can change shared parameter posteriors. Historical agreement of curves is evidence about those fits, not a structural guarantee for a new fit.
 - **Role: model of record** for the Down syndrome joint understood + spoken estimands from **2026-08-19**, replacing VG10 on the study owner's instruction. VG10 becomes a development step and supplies no reported number.
 - **The early recovery run was too small to establish calibration.** In the run recorded against the 2026-08-19 fit, only one of three replicate fits converged. Results from the other two cannot establish recovery, and many correlated targets in one replicate are not independent coverage trials. Read the current recovery matrix for the present fit. Recovery under the fitted model also cannot test omitted reporter effects or a misspecified fallback likelihood.
-- **`tau_subj_u` comes back below its truth in every replicate (z = −1.94, −1.24, −1.58 on the 2026-08-19 recovery run) and in every VG10 replicate too.** Six of six across two models, neither of which carries `subject_variance_partition` — which is the mechanism the same bias was attributed to on VG12 ([#225](https://github.com/dseinternational/vocabulary-growth/issues/225)). The partition cannot be the whole cause. This is a lead for #225, not a finding of this model's, and six replicates cannot settle it.
+- **Check recovery of the spread in comprehension.** The early runs raised a question about underestimation. Only converged replicates count towards that assessment, and too few were available to establish the size or direction of a bias.
 - **Shared reporting effects remain a possible source of association.** This model has no separate same-administration or persistent reporter-error term, so correlated reporting can contribute to the estimated child-effect correlation. A cross-lag uses a different administration, but reporting tendencies can persist across visits. Neither quantity is immune to reporter bias, and their difference does not isolate the bias.
 - **Age is not a mechanism.** Everything reported is an association with age, not an effect of it.
 - **The reference inventory is a harmonisation.** Counts from different checklists are placed on a common 810-word scale; it is a unit of measurement, not an instrument any child sat.

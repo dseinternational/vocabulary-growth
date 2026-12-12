@@ -9,19 +9,30 @@ The study owner decided on 2026-10-01 that full refits are scheduled on a separa
 
 ## What a campaign runs
 
-`scripts/vm/campaign.sh` runs five stages. Each assumes the ones before it.
+The [reporting plan](../models/reporting-plan.md) adopted on 12 December 2026 replaces the earlier plan to regenerate every model report. The [publication checklist](https://github.com/dseinternational/vocabulary-growth/issues/415) tracks the work before launch. Use the following scope when preparing the next campaign.
 
-| Stage | What                                                                                                                                                                                                                                                                             | Rough cost |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| A     | Refit the nine publication-scope models: VG15, VG20, VG24 and VG25 four at a time, then VG11, VG12, VG21, VG23 and VG26 alone                                                                                                                                                    | 15 h       |
-| B     | Refit the development steps: eleven DS models in a pool, then VG03, VG04 and VG13 alone                                                                                                                                                                                          | 10 h       |
-| C     | The runbook's data-handling arms, every arm of VG16, VG20, VG24 and VG25, VG14's fallback arms, VG16's and VG25's wave-forward scores, and recovery for VG15, VG20, VG24 and its no-correlation cell, VG25's and `vg16 corr`'s designed cells, VG11, VG12 and `vg12 free-scales` | 2.5–3 days |
-| D     | Every remaining registered arm, recovery for the models never recovered (#289 task 3.3, and VG26 for #415), the Gompertz comparison (#330) and the typically developing held-out k-fold (#240)                                                                                   | 9–10 days  |
-| P     | Comparisons, robustness matrices, the `us_03` comprehension profile (#289 task 2.3), re-renders of the model pages that show recovery or robustness tables, figure sync with `--allow-caveats` and the report-book render. **Uploads and publishes nothing**                     | 2–3 h      |
+| Stage | Planned work                                                                                                                                                                           | What to check                                                                                                                                                   |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A     | Fit VG15, VG20, VG24 and VG25 in the DS pool, then VG11, VG12, VG21, VG23 and VG26 serially.                                                                                           | All nine need full validation. VG25 and VG26 remain candidates.                                                                                                 |
+| B     | Fit VG10 for the [named data and prior checks](full-refit.md#required-data-handling-sensitivities) while these depend on it. Add any further comparator only for a recorded question.  | No routine development batch. A decision to repeat the age-limit check adds VG19. A decision to reopen the rate comparison requires VG22 and its rank variants. |
+| C     | Fit the reporting models' data and fallback variants, selected VG10 checks and VG25 arms. Run the VG25 forward score and recovery for VG15, VG20, VG24, VG25, VG11 and VG12.           | Keep the independent VG24 cell, the three VG25 cells and VG12's `free-scales` check. Defer VG14 and the separate VG16 programme.                                |
+| D     | Run the remaining sensitivities for the nine, recovery for VG21, VG23 and VG26, the Gompertz comparison and TD held-out checks by child and study.                                     | Use common folds for VG21 and VG26. Do not schedule recovery solely because a historical model has never had it.                                                |
+| P     | Prepare substantive comparisons, the in-sample `us_03` comprehension profile for VG20, robustness matrices for the selected arms, updated pages, figure sync and the technical report. | Validate all contributors. Review caveats and placeholders. Nothing is uploaded.                                                                                |
 
-These costs were estimated from the September workstation cycles. They are planning estimates, not VM benchmarks. Typically developing fits run alone; held-out validation can dominate the total. Together the stage lists cover every registered model and every registered sensitivity arm exactly once; `tests/test_vm_campaign.py` keeps them in step with the registries.
+### Before using the reduced plan
 
-Publication is not part of any stage. After stage P, the study owner decides whether to upload the model reports and republish the comparison book, as in the full-refit runbook's section 3.
+**The current `campaign.sh` still plans the full registry.** Omitting stage B alone leaves later stages requesting omitted fits. The [7 December tag](https://github.com/dseinternational/vocabulary-growth/issues/415#issuecomment-7486763181) predates this decision and the [comparison corrections](../../notes/202612081100-repository-review.md). Preserve it as a historical record. Use a fresh tag and output root for the revised campaign once the following changes are implemented and checked.
+
+1. Align the stage lists, the replication driver's comparison phase and `tests/test_vm_campaign.py` with the selected fits. Keep coverage of every publication model, registered names, variant prerequisites, designed recovery cells and serial TD fitting. Check that every scheduled comparison and page has its inputs.
+2. Keep `loo_compare.py` (VG05 and VG07), `loso_compare.py` (VG07–VG09) and `compare_models.py` (also VG09 and VG10) for deliberate historical comparisons. The comparison book uses `compare_ds_td_re.py comprehension` for matched comprehension. Preserve the current per-fit diagnostics and held-out checks. Check that DS panels generated from VG20 identify it correctly.
+3. Restrict `predict_new_study_checks.py` to `--models vg20` for the planned `us_03` profile, keeping the original age bands and in-sample label. Compare only selected sensitivity arms against the corresponding baseline. Re-render pages that read those results after the tables exist.
+4. Dry-run the plan and inspect the individual commands before provisioning. Check that it can run from a clean output root without archived fits, that skipped work is recorded as deferred and that the comparison manifest contains only intended outputs. Re-estimate storage and time from this selection.
+
+### Existing full campaign
+
+Use this only to reproduce the full programme. The existing five stages cover all 23 models and all registered sensitivity arms. A fits the nine publication models. B adds the other fourteen. C and D include development sensitivities, lag investigations and recovery. P includes the historical comparisons. The September workstation estimates for that programme do not describe the reduced plan. TD fits run alone and held-out validation can dominate the total.
+
+After reviewing stage P, the study owner decides whether to publish the selected reports and comparison book under the [publication rules](full-refit.md#3-render-and-compare).
 
 ## 1. Provision the VM
 
@@ -48,7 +59,7 @@ git tag fits/2026-10-02 origin/main
 git push origin fits/2026-10-02
 ```
 
-The tag marks the commit the cycle launches from. Anything that lands on `main` afterwards waits for the next cycle, unless it changes nothing hashed or validated (see the full-refit runbook's section 5).
+The tag marks the commit the cycle launches from. Keep earlier tags unchanged. Anything that lands on `main` afterwards waits for the next cycle, unless it changes nothing hashed or validated (see the full-refit runbook's section 5).
 
 ## 3. Bootstrap
 
@@ -63,9 +74,11 @@ It checks the architecture, cores, memory, swap, lingering, the output root's fi
 
 ### Seeding fits made elsewhere
 
-Fits made from the same tag on another host, from a clean checkout with the locked environment, can be copied into the output root before launch. Copy each model's whole directory under `models/`. Then confirm them from the clone with `uv run python scripts/check_fit.py <models> --config rep --purpose resume`. The signature records source hashes and package versions, not the platform, and resume validation reads every file relative to the fit directory. A seeded fit that validates is skipped by its refit step, and one that does not is refitted. The 2026-10-10 cycle seeds VG15, VG20, VG24 and VG25 from the Apple Silicon workstation; see its [run record](../../notes/202610101215-refit-cycle-2026-10-10.md).
+Fits made from the same tag on another host, from a clean checkout with the locked environment, can be copied into the output root before launch. Copy each model's whole directory under `models/`. Then confirm them from the clone with `uv run python scripts/check_fit.py <models> --config rep --purpose resume`. The signature records source hashes and package versions, not the platform, and resume validation reads every file relative to the fit directory. A seeded fit that validates is skipped by its refit step, and one that does not is refitted.
 
 ## 4. Plan and launch
+
+The commands illustrate the existing full campaign. For the paper, check the printed commands against the [reduced plan](#what-a-campaign-runs) before launch. The stage letters alone cannot tell you which models will run.
 
 ```bash
 cd ~/vocabulary-growth-2026-10-02
@@ -85,7 +98,7 @@ Pooled launches wait while available memory is below `VG_MIN_FREE_GB` (24 by def
 
 A step that fails the convergence gate needs a decision, not a blind retry. The known cases:
 
-- **VG09** has needed `refit_hightune.py vg09 --tune 12000 --draws 8000 --target-accept 0.97 --chains 6`. Run it from the clone. The rerun of stage B then skips VG09 as complete and compatible.
+- **VG09** (historical replication only) has needed `refit_hightune.py vg09 --tune 12000 --draws 8000 --target-accept 0.97 --chains 6`. Run it from the clone. The rerun of stage B then skips VG09 as complete and compatible.
 - **`vg15 dse-native-only`** missed the gate in September; it needs `refit_hightune.py vg15 --variant dse-native-only` with a setting justified by its diagnostics. A rerun of its step would refit it at `rep` over the escalated fit, so after a successful escalation mark the step done: `touch campaign/<tag>/C-arm-vg15-dse-native-only.ok`.
 - **`vg15 fallback-dispersion`** on aarch64: `fit_sensitivity.py vg15 fallback-dispersion --config rep --nutpie-backend jax`, then mark the step done the same way.
 - **VG11** carries a recorded R-hat exception; read its record before interpreting a gate failure.
@@ -94,7 +107,9 @@ Record every escalation and every manually marked step in the cycle's run record
 
 ## 6. Prepare, then ask
 
-Stage P regenerates the comparisons, including the three quarantined on 2026-09-17, and the robustness matrices. It also profiles `us_03`'s comprehension offset by month, age band and visit against #288's six models, writing to `comparisons/oos/us_03-in-sample/` (#289 task 2.3). `us_03` is now in the pool, so this checks in-sample whether the refit absorbed the departure #288 found; it is not an out-of-sample score. `us_03`'s expressive count combines spoken and signed words, so #288's spoken scores and simulated nulls are not rerun. It then re-renders the model pages that show recovery or robustness tables: stage A rendered them before stages C, D and P wrote those tables, and `upload.py` publishes the page as rendered. `tests/test_vm_campaign.py` keeps that list in step with the pages that read comparison files. Finally it syncs the figure cache with `--allow-caveats` and renders the report book. The book is never uploaded; its PDF becomes the paper's supplement at submission. Review the caveats it records, then put publication to the study owner. Publishing can run on the VM (`upload.py <model> --config rep --allow-caveats`, `publish_comparison.py --allow-caveats`) or on the workstation from a worktree at the same tag once the output root is home. The code signature records source hashes and package versions, not the platform, so VM fits can pass workstation validation when the recorded package versions, definitions, data and clean source also match.
+Review the comparison inputs, robustness matrices and recovery results. The `us_03` profile is an in-sample check by month, age band and visit. Its expressive count combines spoken and signed words, so use only comprehension. Stage A renders model reports before these tables exist. Check that the affected pages were rendered again and that the synced cache and technical supplement show the reviewed caveats.
+
+Obtain the study owner's publication decision. Upload only the approved pages by name (`upload.py <model> --config rep`) and publish the comparison book (`publish_comparison.py`). Use `--allow-caveats` only for reviewed and recorded caveats. Keep the technical book local and submit its PDF to the journal. Publishing can run on the VM or from a clean workstation checkout at the same tag with matching numerical libraries, definitions and data.
 
 ## 7. Bring the output root home, then tear down
 
