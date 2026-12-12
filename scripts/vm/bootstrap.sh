@@ -80,8 +80,11 @@ echo "== tools"
 for tool in git uv pwsh quarto dot node pnpm az fc-list; do
     command -v "$tool" >/dev/null && ok "$tool" || fail "$tool is not on PATH"
 done
+# Read the whole list into a variable: under pipefail, `fc-list | grep -q` fails
+# whenever grep exits at an early match and fc-list is killed by SIGPIPE.
+families=$(fc-list : family 2>/dev/null)
 for font in "Noto Sans" "Noto Sans Mono" "Noto Sans Math"; do
-    fc-list : family 2>/dev/null | grep -qx "$font" && ok "font $font" \
+    grep -qx "$font" <<<"$families" && ok "font $font" \
         || fail "font $font is missing; matplotlib would silently substitute another (CLAUDE.md, Environment)"
 done
 
