@@ -1,7 +1,7 @@
 # Refit campaigns on a dedicated VM
 
 > [!NOTE]
-> Drafted with assistance from Claude Code/Opus 5.5; revised with OpenAI Codex/GPT-6. It carries forward the lessons of the 2026-07 and 2026-08 VM runs, recorded in the full-refit runbook before 2026-09-15.
+> Drafted with assistance from Claude Code/Opus 5.5; revised with OpenAI Codex/GPT-6 and Claude Code/Opus 5.5. It carries forward the lessons of the 2026-07 and 2026-08 VM runs, recorded in the full-refit runbook before 2026-09-15.
 
 <!-- cspell:words Noto -->
 
@@ -19,24 +19,25 @@ The [reporting plan](../models/reporting-plan.md) adopted on 12 December 2026 re
 | D     | Run the remaining sensitivities for the nine, recovery for VG21, VG23 and VG26, the Gompertz comparison and TD held-out checks by child and study.                                     | Use common folds for VG21 and VG26. Do not schedule recovery solely because a historical model has never had it.                                                |
 | P     | Prepare substantive comparisons, the in-sample `us_03` comprehension profile for VG20, robustness matrices for the selected arms, updated pages, figure sync and the technical report. | Validate all contributors. Review caveats and placeholders. Nothing is uploaded.                                                                                |
 
-### Before using the reduced plan
+### The reduced plan in `campaign.sh`
 
-**The current `campaign.sh` still plans the full registry.** Omitting stage B alone leaves later stages requesting omitted fits. The [7 December tag](https://github.com/dseinternational/vocabulary-growth/issues/415#issuecomment-7486763181) predates this decision and the [comparison corrections](../../notes/202612081100-repository-review.md). Preserve it as a historical record. Use a fresh tag and output root for the revised campaign once the following changes are implemented and checked.
+`scripts/vm/campaign.sh` schedules the table above. The [7 December tag](https://github.com/dseinternational/vocabulary-growth/issues/415#issuecomment-7486763181) predates this decision and the [comparison corrections](../../notes/202612081100-repository-review.md). Preserve it as a historical record and use a fresh tag and output root for the revised campaign.
 
-1. Align the stage lists, the replication driver's comparison phase and `tests/test_vm_campaign.py` with the selected fits. Keep coverage of every publication model, registered names, variant prerequisites, designed recovery cells and serial TD fitting. Check that every scheduled comparison and page has its inputs.
-2. Keep `loo_compare.py` (VG05 and VG07), `loso_compare.py` (VG07–VG09) and `compare_models.py` (also VG09 and VG10) for deliberate historical comparisons. The comparison book uses `compare_ds_td_re.py comprehension` for matched comprehension. Preserve the current per-fit diagnostics and held-out checks. Check that DS panels generated from VG20 identify it correctly.
-3. Restrict `predict_new_study_checks.py` to `--models vg20` for the planned `us_03` profile, keeping the original age bands and in-sample label. Compare only selected sensitivity arms against the corresponding baseline. Re-render pages that read those results after the tables exist.
-4. Dry-run the plan and inspect the individual commands before provisioning. Check that it can run from a clean output root without archived fits, that skipped work is recorded as deferred and that the comparison manifest contains only intended outputs. Re-estimate storage and time from this selection.
+- **Fits.** Stage A fits the nine publication models. Stage B fits only VG10.
+- **Arms.** 88 of the 123 registered arms run: every arm of the nine, and VG10's `us01-masked-production-reinstated`, `dse-native-only` and `u-anchor-broad`.
+- **Recovery.** Every publication model is recovered. The designed cells are VG24's independent cell, VG25's `beta_sign_lag=0` and independent cells, and `vg12 free-scales`.
+- **Comparisons.** Stage P runs the substantive comparisons. `compare_ds_td_re.py comprehension` replaces the deprecated `compare_ds_td`, `compare_ds_td_latency` and `compare_ds_td_q_overlap` shims. The `us_03` profile scores VG20 only. VG10's robustness matrix lists only its three scheduled arms.
+- **Deferred work.** The `DEFERRED_*` lists record what the plan leaves out, and `campaign.sh plan` prints them. Deferred models are the historical models, the VG13, VG19 and VG22 comparators and VG16. VG10's other sixteen arms are deferred too. `tests/test_vm_campaign.py` requires every registered model and arm to be scheduled or deferred. It also requires every model a step names to be refitted.
 
-### Existing full campaign
+`loo_compare.py` (VG05 and VG07), `loso_compare.py` (VG07–VG09) and `compare_models.py` (also VG09 and VG10) remain for deliberate historical comparisons. Run them with `run_replication.ps1 -HistoricalCompare` once those fits exist. To reproduce the full programme, run the 7 December tag's `campaign.sh`. Its stage B fits the other fourteen models, and its stages C, D and P include the development arms, lag investigations, historical recovery and historical comparisons.
 
-Use this only to reproduce the full programme. The existing five stages cover all 23 models and all registered sensitivity arms. A fits the nine publication models. B adds the other fourteen. C and D include development sensitivities, lag investigations and recovery. P includes the historical comparisons. The September workstation estimates for that programme do not describe the reduced plan. TD fits run alone and held-out validation can dominate the total.
+Before tagging, dry-run the plan from a clean output root without archived fits and inspect each command. Re-estimate storage and time from this selection.
 
 After reviewing stage P, the study owner decides whether to publish the selected reports and comparison book under the [publication rules](full-refit.md#3-render-and-compare).
 
 ## 1. Provision the VM
 
-- **Size.** The default five-fit DS pool needs at least 32 vCPUs. Use at least 128 GB of RAM and measure free memory throughout the run; more RAM gives room for staged outputs and peak allocation. TD fits run alone. The September workstation runs measured peaks of 27–28 GB for several TD models; those measurements are not upper bounds. Prefer x86_64. On aarch64 (the data-science fleet's `Standard_E32pds_v6` tier), the `vg15 fallback-dispersion` arm has failed numba compilation; rerun it with `--nutpie-backend jax` if it does.
+- **Size.** The default five-fit DS pool needs at least 32 vCPUs. Use at least 128 GB of RAM and measure free memory throughout the run; more RAM gives room for staged outputs and peak allocation. TD fits run alone. The September workstation runs measured peaks of 27–28 GB for several TD models; those measurements are not upper bounds. aarch64 (the data-science fleet's `Standard_E32pds_v6` tier) is supported, because fit signatures record code and library versions, not the platform. On aarch64 the `vg15 fallback-dispersion` arm has failed numba compilation; rerun it with `--nutpie-backend jax` if it does.
 - **Disk.** Put the output root on an attached managed disk, mounted at `/data` on the fleet image, never on `/scratch` (wiped on deallocation) or a network filesystem (traces are HDF5). Estimate storage from `campaign.sh plan A B C D P` and recent outputs for the same models and sampling effort. Include sensitivity fits, recovery inputs and fits, held-out folds, the previous cycle and promotion copies. The September average trace sizes in the [full-refit runbook](full-refit.md#surviving-a-full-disk) are starting estimates, not a complete campaign budget. Staging and promotion rename within the output root, so it must be one filesystem.
 - **Swap.** The fleet image ships with none, and the 2026-08-13 run lost four fits to one overrun because of it. Add a backstop on the local NVMe before the first fit:
 
@@ -78,7 +79,7 @@ Fits made from the same tag on another host, from a clean checkout with the lock
 
 ## 4. Plan and launch
 
-The commands illustrate the existing full campaign. For the paper, check the printed commands against the [reduced plan](#what-a-campaign-runs) before launch. The stage letters alone cannot tell you which models will run.
+Check the printed commands and the deferred list against the [reduced plan](#what-a-campaign-runs) before launch.
 
 ```bash
 cd ~/vocabulary-growth-2026-10-02

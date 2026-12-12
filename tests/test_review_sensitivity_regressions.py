@@ -244,3 +244,30 @@ def test_cli_uses_pairing_and_required_quantity_checks(tmp_path, monkeypatch):
     _mutate(directories[1], lambda m: m["data"].update(analysis_frame_hash="wrong"))
     runpy.run_path(str(script), run_name="__main__")
     assert pd.read_csv(output).iloc[0]["status"] == "unverified-pairing"
+
+
+def test_a_repeated_variant_selects_only_those_arms(tmp_path, monkeypatch):
+    """The campaign compares VG10's scheduled arms, not its deferred ones."""
+    import runpy
+    import sys
+    from pathlib import Path
+
+    from vocab_growth import environment as env
+
+    definition = MODEL_REGISTRY["vg10"]
+    model_root = tmp_path / "models"
+    (model_root / f"{definition.model_id}-{definition.config_name}").mkdir(parents=True)
+    monkeypatch.setattr(env, "models_output_dir", lambda: str(model_root))
+    monkeypatch.setattr(env, "comparisons_output_dir", lambda: str(tmp_path / "comparisons"))
+    monkeypatch.setattr(env, "output_root", lambda: str(tmp_path))
+    output = tmp_path / "matrix.csv"
+    script = Path(__file__).parents[1] / "scripts" / "compare_sensitivity.py"
+    selection = ["dse-native-only", "u-anchor-broad"]
+    argv = [str(script), "vg10", "--out", str(output)]
+    for name in selection:
+        argv += ["--variant", name]
+    monkeypatch.setattr(sys, "argv", argv)
+    runpy.run_path(str(script), run_name="__main__")
+    matrix = pd.read_csv(output)
+    assert matrix["variant"].tolist() == selection
+    assert set(matrix["status"]) == {"not-fitted"}

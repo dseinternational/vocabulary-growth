@@ -7,6 +7,10 @@
 the truth settings of designed recovery cells. A renamed or newly registered arm
 or parameter would otherwise surface as a failed step, or a silently skipped
 one, a day or two into a campaign on a VM.
+
+The reporting plan of 12 December 2026 (#415) schedules part of the registry.
+Every registered model and arm is either scheduled or listed as deferred, so
+work left out of a campaign is recorded rather than dropped silently.
 """
 
 from __future__ import annotations
@@ -34,36 +38,110 @@ CODE = "\n".join(
 )
 
 
-def _array(name: str) -> list[tuple[str, str]]:
+def _array_body(name: str) -> str:
     match = re.search(rf"^{name}=\((.*?)\)$", CAMPAIGN, flags=re.S | re.M)
     assert match, f"{name} is not defined in campaign.sh"
-    return re.findall(r'"(vg\d\d) ([a-z0-9-]+)"', match.group(1))
+    return match.group(1)
+
+
+def _array(name: str) -> list[tuple[str, str]]:
+    return re.findall(r'"(vg\d\d) ([a-z0-9-]+)"', _array_body(name))
+
+
+def _models(name: str) -> list[str]:
+    return _array_body(name).split()
 
 
 ARRAYS = ("C_DS_ARMS", "C_TD_ARMS", "D_DS_ARMS", "D_TD_ARMS")
+DEFERRED_MODEL_ARRAYS = ("DEFERRED_HISTORICAL", "DEFERRED_COMPARATORS", "DEFERRED_SEPARATE")
+DEFERRED_MODELS = [model for name in DEFERRED_MODEL_ARRAYS for model in _models(name)]
+SCHEDULED_ARMS = [pair for name in ARRAYS for pair in _array(name)]
+# The executable code outside the deferred lists, which name models only to
+# say that nothing runs them.
+SCHEDULE = (
+    CODE[:CODE.index("DEFERRED_HISTORICAL=(")]
+    + CODE[CODE.index("sens_spec() {"):]
+)
 
 
-@pytest.mark.parametrize("name", ARRAYS)
+def _driver_models(step: str) -> list[str]:
+    match = re.search(rf'"{step}::[^"]*-Models ([a-z0-9,]+)"', CAMPAIGN)
+    assert match, f"no driver step {step}"
+    return match.group(1).split(",")
+
+
+REFITTED = [
+    model
+    for step in re.findall(r'"([AB]-fit-[a-z]+)::', CAMPAIGN)
+    for model in _driver_models(step)
+]
+
+
+@pytest.mark.parametrize("name", (*ARRAYS, "DEFERRED_ARMS"))
 def test_every_arm_named_is_registered(name):
     unknown = [pair for pair in _array(name) if pair not in VARIANTS]
     assert not unknown, f"{name} names unregistered arms: {unknown}"
 
 
-def test_the_arm_lists_cover_every_registered_arm_once():
-    named = [pair for name in ARRAYS for pair in _array(name)]
-    assert len(named) == len(set(named)), "an arm is scheduled twice"
-    assert set(named) == set(VARIANTS), sorted(set(VARIANTS) - set(named))
+def test_every_deferred_model_is_registered():
+    assert len(DEFERRED_MODELS) == len(set(DEFERRED_MODELS)), "a model is deferred twice"
+    assert set(DEFERRED_MODELS) <= set(CATALOGUE), sorted(set(DEFERRED_MODELS) - set(CATALOGUE))
 
 
-def test_stage_p_compares_every_model_with_registered_arms():
+def test_every_registered_arm_is_scheduled_once_or_deferred():
+    """A newly registered arm fails here until someone schedules or defers it."""
+    assert len(SCHEDULED_ARMS) == len(set(SCHEDULED_ARMS)), "an arm is scheduled twice"
+    listed = _array("DEFERRED_ARMS")
+    assert len(listed) == len(set(listed)), "an arm is deferred twice"
+    # Arms of a deferred model are deferred with it. DEFERRED_ARMS is for
+    # arms of a model the campaign still fits.
+    assert not {model for model, _ in listed} & set(DEFERRED_MODELS)
+    deferred = set(listed) | {pair for pair in VARIANTS if pair[0] in DEFERRED_MODELS}
+    scheduled = set(SCHEDULED_ARMS)
+    assert not scheduled & deferred, sorted(scheduled & deferred)
+    assert scheduled | deferred == set(VARIANTS), sorted(set(VARIANTS) - scheduled - deferred)
+
+
+def test_every_model_the_schedule_names_is_refitted():
+    """An arm, recovery cell, score or comparison needs its baseline fit.
+
+    Arms are compared with the baseline, recovery draws its truth from it, and
+    a comparison reads it. A model that only stage A or B would have fitted,
+    and that neither does, fails a step days into the campaign.
+    """
+    named = {model.lower() for model in re.findall(r"\b[vV][gG]\d\d\b", SCHEDULE)}
+    assert named <= set(REFITTED), sorted(named - set(REFITTED))
+
+
+def test_stage_p_compares_every_model_with_scheduled_arms():
     """A model whose arms are fitted but never compared has no robustness matrix."""
     match = re.search(
-        r'for model in ((?:vg\d\d ?)+); do\n\s+specs\+=\("P-sens-', CAMPAIGN
+        r'for model in ((?:vg\d\d ?)+); do\n\s+specs\+=\("\$\(sens_spec ', CAMPAIGN
     )
     assert match, "stage P's compare_sensitivity loop is not where this test expects"
     compared = match.group(1).split()
     assert len(compared) == len(set(compared)), "a model is compared twice"
-    assert set(compared) == {model for model, _ in VARIANTS}
+    assert set(compared) == {model for model, _ in SCHEDULED_ARMS}
+
+
+@pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None, reason="requires POSIX bash")
+def test_a_model_with_deferred_arms_compares_only_its_scheduled_arms():
+    """Otherwise VG10's matrix lists its sixteen deferred arms as unfitted."""
+    functions = CAMPAIGN[CAMPAIGN.index("log() {"):CAMPAIGN.index("command=${1:-}")]
+    harness = 'PY=(py); for model in "$@"; do sens_spec "$model"; done'
+    models = sorted({model for model, _ in SCHEDULED_ARMS})
+    result = subprocess.run(["bash", "-c", functions + harness, "test", *models],
+                            text=True, capture_output=True, check=False)
+    assert result.returncode == 0, result.stderr
+    partial = {model for model, _ in _array("DEFERRED_ARMS")}
+    for model, line in zip(models, result.stdout.splitlines(), strict=True):
+        prefix = f"P-sens-{model}::py scripts/compare_sensitivity.py {model}"
+        assert line.startswith(prefix), line
+        selected = line[len(prefix):].split()[1::2]
+        if model in partial:
+            assert selected == [v for m, v in SCHEDULED_ARMS if m == model]
+        else:
+            assert selected == [], f"{model} compares all its arms"
 
 
 MODEL_PAGES = Path(__file__).resolve().parents[1] / "docs" / "models"
@@ -85,7 +163,9 @@ def test_stage_p_rerenders_every_page_that_reads_a_comparison():
         key for key in CATALOGUE
         if "comparison_path(" in (MODEL_PAGES / key / "index.qmd").read_text(encoding="utf-8")
     }
-    assert set(rendered) == reading, sorted(set(rendered) ^ reading)
+    # A deferred model has no fit, so its page cannot be rendered.
+    assert set(rendered) == reading & set(REFITTED), sorted(set(rendered) ^ (reading & set(REFITTED)))
+    assert reading - set(REFITTED) <= set(DEFERRED_MODELS)
     # After the robustness matrices those pages read, before the figure sync.
     assert CAMPAIGN.index('"P-sens-') < CAMPAIGN.index('"P-render-') < CAMPAIGN.index("    step P-sync ")
 
@@ -160,22 +240,18 @@ def test_typically_developing_arms_run_serially_and_ds_arms_pool():
     assert re.search(r'arms D 1 "\$\{D_TD_ARMS\[@\]\}"', CAMPAIGN)
 
 
-def _driver_models(step: str) -> list[str]:
-    match = re.search(rf'"{step}::[^"]*-Models ([a-z0-9,]+)"', CAMPAIGN)
-    assert match, f"no driver step {step}"
-    return match.group(1).split(",")
-
-
 def test_stage_a_is_the_publication_scope():
     refitted = _driver_models("A-fit-ds") + _driver_models("A-fit-td")
     assert sorted(refitted) == sorted(publication_models())
 
 
-def test_stages_a_and_b_cover_the_registry_without_overlap():
-    steps = ("A-fit-ds", "A-fit-td", "B-fit-ds", "B-fit-td")
-    refitted = [key for step in steps for key in _driver_models(step)]
-    assert len(refitted) == len(set(refitted))
-    assert set(refitted) == set(CATALOGUE)
+def test_every_registered_model_is_refitted_once_or_deferred():
+    assert len(REFITTED) == len(set(REFITTED)), "a model is refitted twice"
+    assert not set(REFITTED) & set(DEFERRED_MODELS), sorted(set(REFITTED) & set(DEFERRED_MODELS))
+    assert set(REFITTED) | set(DEFERRED_MODELS) == set(CATALOGUE), sorted(
+        set(CATALOGUE) - set(REFITTED) - set(DEFERRED_MODELS)
+    )
+    assert not set(publication_models()) & set(DEFERRED_MODELS)
 
 
 def test_every_recovery_target_is_supported_and_its_variant_registered():
