@@ -1,7 +1,7 @@
 # Reproducing the software environment
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04, 2026-11-18, 2026-12-02, 2026-12-05 and 2026-12-09, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04, 2026-11-18, 2026-12-02, 2026-12-05, 2026-12-09 and 2026-12-12, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11.
 
 Install `uv` on Linux x86-64 or ARM64, Apple Silicon macOS, or native Windows x86-64. The lock covers CPU installations. GPU drivers and CUDA depend on the host. On Windows PowerShell, set `$env:PYTHONUTF8 = '1'` for Unicode console output.
 
@@ -28,7 +28,7 @@ Quarto bundles Pandoc, Dart Sass, Deno and Typst. Run `quarto check` to inspect 
 
 ### PyTensor compilation on macOS 27
 
-The lock includes PyTensor 3.3.8. PyTensor 3.3.4 fixed the obsolete `-ld64` linker flag on Apple Clang 21 and later ([pytensor#2432](https://github.com/pymc-devs/pytensor/pull/2432)). PyTensor 3.3.3 needed a compiler wrapper on macOS 27 because the Xcode tools read the flag as a request for a library named `d64`. The locked version compiles with `/usr/bin/clang++` directly.
+PyTensor 3.3.4 fixed the obsolete `-ld64` linker flag on Apple Clang 21 and later ([pytensor#2432](https://github.com/pymc-devs/pytensor/pull/2432)). PyTensor 3.3.3 needed a compiler wrapper on macOS 27 because the Xcode tools read the flag as a request for a library named `d64`. The locked version compiles with `/usr/bin/clang++` directly.
 
 If you set `PYTENSOR_FLAGS` only to select that wrapper, remove the setting from your shell configuration and unset it in the current shell. If the variable also contains other settings, remove only the wrapper's `cxx` entry. `PYTENSOR_FLAGS` is part of the numerical environment recorded in report and comparison checkpoints, so a changed value prevents reuse of outputs made under the old value.
 
@@ -159,3 +159,17 @@ The documentation tools advance to CSpell 10.7.0, Prettier 3.10.2 and pnpm 12.26
 The Python lock advances eight packages, including `filelock` to 4.4.1 and ty to 1.3.0. The ty minimum advances to match the lock. On Apple Silicon, the regenerated vocabulary CSV and the prepared-frame hashes for all 23 registered models match the previous lock. The JAX sampling and pytest grouping constraints still apply. [ty release notes](https://github.com/astral-sh/ty/releases/tag/1.3.0), [pytest-xdist release tracker](https://github.com/pytest-dev/pytest-xdist/issues/1407).
 
 The documentation toolchain advances pnpm to 12.28.0 and the indirect dependency `flatted` to 3.6.1. pnpm fixes a crash when reading deeply nested JSON. [pnpm release notes](https://github.com/pnpm/pnpm/releases/tag/v12.28.0).
+
+### Dependency refresh on 12 December 2026
+
+The Python lock updates 18 packages. [`dse-research-utils` 0.19.5](https://github.com/dseinternational/research/blob/v0.19.5/docs/migrating-to-0.19.md) resolves to commit `0fe01c3ed15ff543db2c3ee9aae9e472ed6e04b8`. The lock includes [PyMC 6.5.0](https://github.com/pymc-devs/pymc/releases/tag/v6.5.0), PyTensor 3.4.1, Numba 0.68.1 and `scikit-learn` 1.10.0. PyMC requires `cachetools<8`, so the lock uses 7.3.6.
+
+On Apple Silicon, the regenerated vocabulary CSV and the prepared data for all 23 registered models have the same hashes as before. PyMC, PyTensor and `dse-research-utils` change the executable signature. Fits made with the previous lock therefore fail the signature checks for resume, strict sync and publication.
+
+The shared library's [`jax` extra](https://github.com/dseinternational/research/blob/v0.19.5/src/python/pyproject.toml) now requires JAX 0.12.1 or later. This project declares `jax` and `numpyro` directly to retain the 18 November pin on JAX and `jaxlib`. The lock keeps `numpyro` at 0.22.0.
+
+The VG01 check on Apple Silicon compared the two JAX pairs with all other package versions held fixed. Both fits used the `test` configuration, the JAX backend and seed 47. Posterior sampling took 159.0 seconds with 0.12.1 and recorded 16 divergences. With 0.12.0.1 it took 73.9 seconds and recorded none. Only the latter passed the convergence checks. The 0.12.0.1 run overlapped a separate Numba fit, so the timings give an approximate comparison. One seed cannot establish how often divergences occur.
+
+[pytest-xdist 3.9.0](https://github.com/pytest-dev/pytest-xdist/blob/v3.9.0/CHANGELOG.rst) fixes the grouping problem described on 11 November. With pytest 9.2.0, the two-worker test confirmed that all tests in a group ran on one worker. The development minimums also advance to Ruff 0.17.7 and ty 1.4.0.
+
+The documentation tools advance to [Node.js 26.15.0](https://nodejs.org/en/blog/release/v26.15.0) and [pnpm 12.29.0](https://github.com/pnpm/pnpm/releases/tag/v12.29.0). The lock updates the indirect dependency `fast-equals` to 6.4.4.
