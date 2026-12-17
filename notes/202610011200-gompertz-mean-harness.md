@@ -1,6 +1,9 @@
 > [!NOTE]
 > Drafted or revised with assistance from Claude Code/Opus 5.5. Tool-status wording revised with assistance from OpenAI Codex/GPT-6 on 22 October 2026.
 
+> [!IMPORTANT]
+> The `test`-tier runs queued in §5 were made on 16 December 2026. Their results are recorded in [202612171430](202612171430-gompertz-mean-test-results.md).
+
 # A harness for the Gompertz mean-function comparison
 
 **Date:** 2026-10-01. **Question:** issue [#330](https://github.com/dseinternational/vocabulary-growth/issues/330) asks whether a Gompertz mean function predicts our data as well as the logit-linear trend plus HSGP mean, with everything else held fixed. This note records the harness built to answer it, the priors and their prior-predictive evidence, the VG20 spoken decision, `dev`-tier smoke runs and the commands for the `test`-tier runs. **It does not answer the question.** The smoke runs exercise the code; their numbers are not evidence. **Code:** `scripts/experiments/gompertz_mean_arm.py` and `tests/test_gompertz_mean_arm.py`, on branch `feat/gompertz-mean-harness` from `main` at `8b5e402`. **Data:** the prepared database of that checkout. **Output:** `<output-root>/experiments/gompertz-mean/`.
