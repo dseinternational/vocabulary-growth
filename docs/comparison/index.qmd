@@ -33,10 +33,22 @@ format:
 
 ::: {.callout-note}
 Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-04, 2026-10-22 and 2026-12-12.
+
+Revised with assistance from Claude Code/Opus 5.5 on 2026-12-17.
 :::
 
 ::: {.callout-warning title="Warning: Preliminary model output"}
 This comparison is preliminary. Its numbers and figures come from the comparison scripts and their recorded contributing fits. The default reporting configuration is `rep`; publication checks the selected configuration, fit compatibility and diagnostics. Read each comparison's provenance and caveats before using its estimates.
+:::
+
+::: {.callout-warning title="Warning: Sampling caveats in contributing fits"}
+Three typically developing reference fits behind these comparisons pass the hard convergence checks (R-hat and effective sample size) but carry soft-tier sampling caveats. They were reviewed and accepted for the `fits/2026-12-12` publication:
+
+- VG11: 12 divergent transitions.
+- VG12: 3 divergent transitions, and energy BFMI below 0.3 (minimum 0.202).
+- VG21: 12 divergent transitions, and energy BFMI below 0.3 (minimum 0.262).
+
+Divergent transitions mean the sampler failed to traverse part of the posterior, so reported expectations may be biased. Low energy BFMI means the sampler explored the posterior's tails poorly, so interval bounds are less reliable than point estimates. Each model's report gives its full diagnostics.
 :::
 
 This report compares the fitted Down syndrome (DS) and typically developing (TD) samples. It pairs draws from separately fitted posteriors to calculate differences and ratios. This assumes independent population-specific parameter distributions; separate datasets alone would not imply independence under every possible joint model. The resulting intervals are Monte Carlo estimates and retain the assumptions and limitations of both fits.
@@ -377,7 +389,7 @@ for _outcome in ("understood", "spoken"):
         print()
 ```
 
-These tables replace the earlier headline comparison of child-intercept scales alone. That division between persistent and residual variation was difficult to identify, particularly in the typically developing models. The total is not automatically unaffected by the division or by the priors. It needs its own recovery and sensitivity checks. See the [2026-09-14 decision](../../notes/202609141600-total-spread-estimand.md) and [recovery guide](../runbooks/parameter-recovery.md).
+These tables replace the earlier headline comparison of child-intercept scales alone. That division between persistent and residual variation was difficult to identify, particularly in the typically developing models. The total is not automatically unaffected by the division or by the priors. It needs its own recovery and sensitivity checks. See the [2026-09-14 decision](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609141600-total-spread-estimand.md) and [recovery guide](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/runbooks/parameter-recovery.md).
 
 Use current, converged recovery runs to assess these quantities. Missing recovery output is a missing check; it must not be filled with a favourable result from an older fit.
 
