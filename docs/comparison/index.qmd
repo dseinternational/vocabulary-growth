@@ -377,7 +377,7 @@ for _outcome in ("understood", "spoken"):
         print()
 ```
 
-These tables replace the earlier headline comparison of child-intercept scales alone. That division between persistent and residual variation was difficult to identify, particularly in the typically developing models. The total is not automatically unaffected by the division or by the priors. It needs its own recovery and sensitivity checks. See the [2026-09-14 decision](../../notes/202609141600-total-spread-estimand.md) and [recovery guide](../runbooks/parameter-recovery.md).
+These tables replace the earlier headline comparison of child-intercept scales alone. That division between persistent and residual variation was difficult to identify, particularly in the typically developing models. The total is not automatically unaffected by the division or by the priors. It needs its own recovery and sensitivity checks. See the [2026-09-14 decision](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609141600-total-spread-estimand.md) and [recovery guide](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/runbooks/parameter-recovery.md).
 
 Use current, converged recovery runs to assess these quantities. Missing recovery output is a missing check; it must not be filled with a favourable result from an older fit.
 
