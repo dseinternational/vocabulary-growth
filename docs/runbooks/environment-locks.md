@@ -1,7 +1,7 @@
 # Reproducing the software environment
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04, 2026-11-18, 2026-12-02, 2026-12-05, 2026-12-09 and 2026-12-12, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04, 2026-11-18, 2026-12-02, 2026-12-05, 2026-12-09, 2026-12-12 and 2026-12-20, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11.
 
 Install `uv` on Linux x86-64 or ARM64, Apple Silicon macOS, or native Windows x86-64. The lock covers CPU installations. GPU drivers and CUDA depend on the host. On Windows PowerShell, set `$env:PYTHONUTF8 = '1'` for Unicode console output.
 
@@ -173,3 +173,13 @@ The VG01 check on Apple Silicon compared the two JAX pairs with all other packag
 [pytest-xdist 3.9.0](https://github.com/pytest-dev/pytest-xdist/blob/v3.9.0/CHANGELOG.rst) fixes the grouping problem described on 11 November. With pytest 9.2.0, the two-worker test confirmed that all tests in a group ran on one worker. The development minimums also advance to Ruff 0.17.7 and ty 1.4.0.
 
 The documentation tools advance to [Node.js 26.15.0](https://nodejs.org/en/blog/release/v26.15.0) and [pnpm 12.29.0](https://github.com/pnpm/pnpm/releases/tag/v12.29.0). The lock updates the indirect dependency `fast-equals` to 6.4.4.
+
+### Dependency refresh on 20 December 2026
+
+The shared library advances to `v0.19.6` at `e2eb0a1d0134b4f42c01317c4ea709e209197fc0`. The lock takes PyMC 6.5.1 and h5netcdf 1.9.0. PyMC removes the `drop_first` argument from `pm.gp.HSGP` and corrects some float32 calculations. This project calls `pm.gp.HSGP` without that argument. h5netcdf now caches variable and dimension metadata. [Shared library upgrade notes](https://github.com/dseinternational/research/blob/v0.19.6/docs/migrating-to-0.19.md).
+
+On Windows x86-64, the regenerated vocabulary CSV and all 23 prepared-frame hashes match the previous lock. PyMC and `dse-research-utils` change the executable signature used for resume, strict sync and publication. The JAX CPU sampling pin still applies, and PyMC requires `cachetools<8`.
+
+The development minimums advance to Ruff 0.17.8 and ty 1.5.0. JupyterLab 4.7.0 moves its extension manager to `httpx2`, which replaces `httpx` and `httpcore` in the lock with `httpx2` and `httpcore2`. [JupyterLab release notes](https://github.com/jupyterlab/jupyterlab/releases/tag/v4.7.0).
+
+The documentation tools advance to Node.js 26.15.1, pnpm 12.30.1, the Italian spelling dictionary 3.1.8 and Prettier 3.10.3. The lock also refreshes bundled CSpell dictionaries and other indirect packages. [Node.js release notes](https://nodejs.org/en/blog/release/v26.15.1), [pnpm release notes](https://github.com/pnpm/pnpm/releases/tag/v12.30.1), [Prettier release notes](https://github.com/prettier/prettier/releases/tag/3.10.3).
