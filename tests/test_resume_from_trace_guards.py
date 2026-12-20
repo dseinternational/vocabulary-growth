@@ -249,28 +249,46 @@ def test_snapshot_rejects_reduced_source_before_opening_trace(
     assert not list(root.iterdir())
 
 
-@pytest.mark.parametrize("change", ["manifest", "trace"])
-def test_snapshot_refuses_replacement_during_verification(
-    tmp_path, written_manifest, definition, monkeypatch, change
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ("manifest", "retained fit changed"),
+        ("trace_contents", "retained fit changed"),
+        pytest.param(
+            "trace_path",
+            "retained trace changed",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32",
+                reason="Windows prevents replacing the open trace file",
+            ),
+        ),
+    ],
+)
+def test_snapshot_refuses_changes_during_verification(
+    tmp_path, written_manifest, definition, monkeypatch, change, message
 ):
     source = Path(written_manifest())
-    (source / "trace.nc").write_bytes(b"first")
+    trace = source / "trace.nc"
+    trace.write_bytes(b"first")
     root = tmp_path / "output"
     monkeypatch.setattr(_MODULE.env, "output_root", lambda: str(root))
     verify = _MODULE._verify
 
-    def replace_after_verification(*args, **kwargs):
+    def change_after_verification(*args, **kwargs):
         result = verify(*args, **kwargs)
         if change == "manifest":
             (source / _MODULE.FIT_MANIFEST_FILENAME).write_text("{}")
+        elif change == "trace_contents":
+            # A different size detects the edit even with coarse timestamps.
+            trace.write_bytes(b"second")
         else:
             replacement = source / "replacement.nc"
             replacement.write_bytes(b"second")
-            replacement.replace(source / "trace.nc")
+            replacement.replace(trace)
         return result
 
-    monkeypatch.setattr(_MODULE, "_verify", replace_after_verification)
-    with pytest.raises(ValueError, match="retained (fit|trace) changed"):
+    monkeypatch.setattr(_MODULE, "_verify", change_after_verification)
+    with pytest.raises(ValueError, match=message):
         with _MODULE._snapshot(source, MODEL_KEY, definition, CONFIG):
             pytest.fail("a trace from a different fit was accepted")
     assert not list(root.iterdir())
