@@ -193,6 +193,29 @@ jobs:
       - name: Run pytest (fast set)
         run: uv run --no-sync pytest -n auto --dist loadfile -m "not slow" --durations=25
 
+  tests-fast-windows:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-2025
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install the locked environment
+        run: uv sync --locked
+
+      - name: Prepare data
+        run: uv run --no-sync python scripts/prepare_data.py
+
+      - name: Run pytest (fast set)
+        run: uv run --no-sync pytest -n auto --dist loadfile -m "not slow" --durations=25
+
   tests-slow:
     needs: changes
     if: needs.changes.outputs.code == 'true'
