@@ -192,4 +192,6 @@ ArviZ 1.4 changes the tail effective sample size (ESS), which counts towards the
 
 ArviZ 1.4 also changes how `az.loo` treats a row whose log likelihood is the same in every draw, such as a spoken count given no understood words. It now warns and returns a missing Pareto k where 1.3 raised an error. The fit pipeline still drops these rows, so its leave-one-out summaries are unaffected. `scripts/loo_compare.py` does not drop them. It previously skipped such an outcome and now scores it, counting those rows in `pareto_k_nonfinite` and `pareto_k_unusable`. `az.from_dict` no longer adds chain and draw coordinates to xarray inputs, so the trace-plot tests now supply them.
 
+On Windows x86-64, a VG01 `dev` fit with seed 47 produced bit-identical posterior draws under both locks when each used an empty PyTensor compile cache. Earlier fits with the old lock and the shared cache reproduced each other but gave different draws from these. When comparing fits draw by draw, set `base_compiledir` in `PYTENSOR_FLAGS` to a new directory for each one.
+
 JAX 0.12.2 is available. The CPU sampling pin stays because the slowdown that prompted it was measured on Apple Silicon and 0.12.2 has not been timed there. PyMC requires `cachetools<8`. The documentation tools, Node.js 26.15.1, the GitHub Actions and the Hatchling and development minimums were current when checked.
