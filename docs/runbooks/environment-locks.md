@@ -194,4 +194,8 @@ ArviZ 1.4 also changes how `az.loo` treats a row whose log likelihood is the sam
 
 On Windows x86-64, a VG01 `dev` fit with seed 47 produced bit-identical posterior draws under both locks when each used an empty PyTensor compile cache. Earlier fits with the old lock and the shared cache reproduced each other but gave different draws from these. When comparing fits draw by draw, set `base_compiledir` in `PYTENSOR_FLAGS` to a new directory for each one.
 
+The shared library advances to `v0.19.7` at `5bb1992a43a43cf7ea8a7f411f0cffb42e7c7fde` in a second change on the same day. It raises its minimums to versions already in this lock, and its code differs from `v0.19.6` only in the version number. No other package moves. The new version changes the executable signature again. The shared `jax` extra now requires JAX 0.12.2 or later, so this project still declares `jax` and `numpyro` directly. [Shared library upgrade notes](https://github.com/dseinternational/research/blob/v0.19.7/docs/migrating-to-0.19.md).
+
+The `environments` list in `pyproject.toml` now names CPython. Without it, uv also resolved for PyPy on Python 3.15, for which the pinned `jaxlib` has no wheels, and `uv lock` failed for any change to the dependencies. The locked packages for the four supported platforms are the same.
+
 JAX 0.12.2 is available. The CPU sampling pin stays because the slowdown that prompted it was measured on Apple Silicon and 0.12.2 has not been timed there. PyMC requires `cachetools<8`. The documentation tools, Node.js 26.15.1, the GitHub Actions and the Hatchling and development minimums were current when checked.

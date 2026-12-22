@@ -17,7 +17,7 @@ authors = [{ name = "Frank Buckley" }]
 dependencies = [
   "dse-research-utils[columnar,graphs,io,notebook,viz]",
   "filelock",
-  # The shared jax extra requires 0.12.1, so install its two packages directly.
+  # The shared jax extra requires 0.12.2, so install its two packages directly.
   "jax",
   "numpyro"
 ]
@@ -46,10 +46,10 @@ dev = [
 [tool.uv]
 # Resolve the CPU lock on the four supported platforms.
 environments = [
-  "sys_platform == 'linux' and platform_machine == 'x86_64'",
-  "sys_platform == 'linux' and platform_machine == 'aarch64'",
-  "sys_platform == 'darwin' and platform_machine == 'arm64'",
-  "sys_platform == 'win32' and platform_machine == 'AMD64'"
+  "platform_python_implementation == 'CPython' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "platform_python_implementation == 'CPython' and sys_platform == 'linux' and platform_machine == 'aarch64'",
+  "platform_python_implementation == 'CPython' and sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "platform_python_implementation == 'CPython' and sys_platform == 'win32' and platform_machine == 'AMD64'"
 ]
 # JAX 0.12.1 slowed VG01 CPU sampling. See docs/runbooks/environment-locks.md.
 constraint-dependencies = ["jax==0.12.0.1", "jaxlib==0.12.0.1"]
@@ -58,7 +58,7 @@ constraint-dependencies = ["jax==0.12.0.1", "jaxlib==0.12.0.1"]
 # Pin the shared library to a reviewed release tag. For local development, replace
 # this entry with the sibling checkout source below, then refresh the lock.
 # dse-research-utils = { path = "../research/src/python", editable = true }
-dse-research-utils = { git = "https://github.com/dseinternational/research.git", subdirectory = "src/python", tag = "v0.19.6" }
+dse-research-utils = { git = "https://github.com/dseinternational/research.git", subdirectory = "src/python", tag = "v0.19.7" }
 
 [tool.hatch.version]
 path = "src/vocab_growth/__init__.py"
