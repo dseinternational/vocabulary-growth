@@ -1,7 +1,7 @@
 # Reproducing the software environment
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04, 2026-11-18, 2026-12-02, 2026-12-05, 2026-12-09, 2026-12-12 and 2026-12-20, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04, 2026-11-18, 2026-12-02, 2026-12-05, 2026-12-09, 2026-12-12 and 2026-12-20, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11, and from Claude Code/Opus 5.6 on 2026-12-22.
 
 Install `uv` on Linux x86-64 or ARM64, Apple Silicon macOS, or native Windows x86-64. The lock covers CPU installations. GPU drivers and CUDA depend on the host. On Windows PowerShell, set `$env:PYTHONUTF8 = '1'` for Unicode console output.
 
@@ -183,3 +183,13 @@ On Windows x86-64, the regenerated vocabulary CSV and all 23 prepared-frame hash
 The development minimums advance to Ruff 0.17.8 and ty 1.5.0. JupyterLab 4.7.0 moves its extension manager to `httpx2`, which replaces `httpx` and `httpcore` in the lock with `httpx2` and `httpcore2`. [JupyterLab release notes](https://github.com/jupyterlab/jupyterlab/releases/tag/v4.7.0).
 
 The documentation tools advance to Node.js 26.15.1, pnpm 12.30.1, the Italian spelling dictionary 3.1.8 and Prettier 3.10.3. The lock also refreshes bundled CSpell dictionaries and other indirect packages. [Node.js release notes](https://nodejs.org/en/blog/release/v26.15.1), [pnpm release notes](https://github.com/pnpm/pnpm/releases/tag/v12.30.1), [Prettier release notes](https://github.com/prettier/prettier/releases/tag/3.10.3).
+
+### Dependency refresh on 22 December 2026
+
+The Python lock advances seven packages: ArviZ 1.4.0 with its three component packages, PyArrow 27.0.0, `pyreadstat` 1.3.9 and `numpyro` 0.23.0. On Windows x86-64, the regenerated vocabulary CSV and all 23 prepared-frame hashes match the previous lock. ArviZ changes the executable signature used for resume, strict sync and publication. [ArviZ release notes](https://github.com/arviz-devs/arviz/releases/tag/v1.4.0), [arviz-stats release notes](https://github.com/arviz-devs/arviz-stats/releases/tag/v1.4.0), [Arrow release notes](https://arrow.apache.org/release/27.0.0.html), [`numpyro` release notes](https://github.com/pyro-ppl/numpyro/releases/tag/0.23.0).
+
+ArviZ 1.4 changes the tail effective sample size (ESS), which counts towards the convergence gate's minimum of 400. `az.summary` now measures it at the 5.5% and 94.5% quantiles, the ends of the 89% interval that the reports use. ArviZ 1.3 measured it at the 11% and 89% quantiles. In 80 simulated sets of six autocorrelated normal chains with 6,000 draws each, the new value was between 0.998 and 1.265 times the old one, with a median ratio of 1.114. Real posteriors can differ in either direction. Do not compare `ess_tail`, or a minimum ESS that comes from it, between fits made before and after this refresh. In a comparison on simulated data, bulk ESS, R-hat, highest-density intervals and leave-one-out scores were unchanged.
+
+ArviZ 1.4 also changes how `az.loo` treats a row whose log likelihood is the same in every draw, such as a spoken count given no understood words. It now warns and returns a missing Pareto k where 1.3 raised an error. The fit pipeline still drops these rows, so its leave-one-out summaries are unaffected. `scripts/loo_compare.py` does not drop them. It previously skipped such an outcome and now scores it, counting those rows in `pareto_k_nonfinite` and `pareto_k_unusable`. `az.from_dict` no longer adds chain and draw coordinates to xarray inputs, so the trace-plot tests now supply them.
+
+JAX 0.12.2 is available. The CPU sampling pin stays because the slowdown that prompted it was measured on Apple Silicon and 0.12.2 has not been timed there. PyMC requires `cachetools<8`. The documentation tools, Node.js 26.15.1, the GitHub Actions and the Hatchling and development minimums were current when checked.

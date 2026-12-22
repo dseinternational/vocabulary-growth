@@ -113,7 +113,10 @@ def _assert_panels_have_room(figure, n_panels):
 def _trace(shapes):
     rng = np.random.default_rng(0)
     data_vars = {}
+    # Sampled traces carry these coordinates, and ArviZ needs ``chain`` to draw
+    # one line per chain. ``from_dict`` stopped adding them to xarray inputs in 1.4.
+    coords = {"chain": np.arange(2), "draw": np.arange(20)}
     for name, shape in shapes.items():
         dims = ("chain", "draw") + tuple(f"{name}_dim_{i}" for i in range(len(shape)))
         data_vars[name] = (dims, rng.normal(size=(2, 20, *shape)))
-    return az.from_dict({"posterior": xr.Dataset(data_vars)})
+    return az.from_dict({"posterior": xr.Dataset(data_vars, coords=coords)})
