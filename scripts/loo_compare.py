@@ -253,13 +253,14 @@ def per_model_loo(*, allow_stale: bool = False) -> dict[str, list[dict]]:
         rows = []
         # PSIS-LOO can fail numerically for the heavily subject-random-effect
         # models (leaving out one observation swings that child's intercept, so
-        # the importance-weight tail degenerates — "All tail values are the
-        # same"). Guard each az.loo call so one such model is skipped with a
+        # the importance-weight tail degenerates). Guard each az.loo call so one such model is skipped with a
         # warning rather than aborting the whole comparison, matching the
         # missing-trace / missing-log_likelihood skips above. A model whose
         # PSIS-LOO survives numerically but has degenerated is caught after the
         # fact by _warn_if_unusable, which judges the high Pareto-k share rather
-        # than leaving the reader to.
+        # than leaving the reader to. Constant rows, such as spoken counts given
+        # no understood words, raised an error before ArviZ 1.4. They now get a
+        # NaN Pareto k, which the summary row counts as unusable.
         reff = reff_or_default(idata, label=short)
         if short in UNIVARIATE:
             try:

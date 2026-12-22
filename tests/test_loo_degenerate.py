@@ -4,8 +4,8 @@
 """Drop constant pointwise log-likelihood rows before PSIS-LOO.
 
 A nested count with zero trials has zero log likelihood for every draw.
-The helper must avoid the equal-tail failure, count dropped observations,
-preserve ordinary scores and leave the input trace unchanged.
+The helper must keep these rows out of the standard error, count dropped
+observations, preserve ordinary scores and leave the input trace unchanged.
 """
 
 import arviz as az
@@ -35,11 +35,23 @@ def _synthetic_idata(constant_obs, *, var_name=_VAR, nobs=_NOBS, seed=1):
     return az.from_dict(data, dims={var_name: ["obs"]})
 
 
-def test_bare_loo_crashes_on_constant_observation():
-    """Regression guard: without the drop, ``az.loo`` fails on ``n = 0`` rows."""
-    idata = _synthetic_idata([5, 12])
-    with pytest.raises(ValueError, match="tail values are the same"):
-        az.loo(idata, var_name=_VAR)
+def test_bare_loo_gives_constant_observations_no_pareto_k_and_inflates_the_se():
+    """Without the drop, ``n = 0`` rows have no Pareto k and distort the SE.
+
+    ArviZ 1.3 raised an error on these rows. ArviZ 1.4 warns and scores them.
+    """
+    constant = [5, 12]
+    idata = _synthetic_idata(constant)
+    with pytest.warns(UserWarning, match="Pareto distribution not performed"):
+        bare = az.loo(idata, var_name=_VAR, pointwise=True)
+    dropped, _ = loo_dropping_degenerate(idata, var_name=_VAR)
+
+    np.testing.assert_array_equal(
+        np.flatnonzero(np.isnan(bare.pareto_k)), constant
+    )
+    # A certain outcome adds zero to the score but not to its variance.
+    assert float(bare.elpd) == pytest.approx(float(dropped.elpd))
+    assert float(bare.se) > float(dropped.se)
 
 
 def test_drops_degenerate_and_computes_loo():
