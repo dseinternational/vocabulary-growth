@@ -40,8 +40,9 @@ PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 #: Installed distributions whose version is part of the signature. Everything
 #: the numerical path runs through: the sampler and its tensor backend, the
 #: array/statistics libraries, the frame library the prepared-data hash is
-#: computed over, the diagnostics/LOO library every recorded score comes from,
-#: and the shared research utilities.
+#: computed over, the diagnostics and LOO libraries every recorded score comes
+#: from, and the shared research utilities. ``arviz`` is a thin package over
+#: ``arviz-stats``, which does the computing and is versioned separately.
 NUMERICAL_PACKAGES = (
     "pymc",
     "pytensor",
@@ -49,6 +50,7 @@ NUMERICAL_PACKAGES = (
     "scipy",
     "pandas",
     "arviz",
+    "arviz-stats",
     "nutpie",
     "dse-research-utils",
 )
@@ -122,12 +124,16 @@ def describe_difference(recorded, expected: dict) -> str:
     """
     if not isinstance(recorded, dict):
         return "no signature is recorded"
+    if matches(recorded, expected):
+        return "the signatures are the same"
     changes = []
+    recorded_packages = recorded.get("packages") or {}
     for name in NUMERICAL_PACKAGES:
-        was = (recorded.get("packages") or {}).get(name)
+        was = recorded_packages.get(name)
         now = (expected.get("packages") or {}).get(name)
         if was != now:
-            changes.append(f"{name} {_package_label(was)} -> {_package_label(now)}")
+            before = _package_label(was) if name in recorded_packages else "not recorded"
+            changes.append(f"{name} {before} -> {_package_label(now)}")
     recorded_sources = recorded.get("sources")
     if isinstance(recorded_sources, dict):
         expected_sources = expected.get("sources") or {}
