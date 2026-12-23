@@ -236,7 +236,7 @@ team, so the row is held out of the prepared data entirely until the study owner
 has an explanation, rather than reaching ``vocab_combined`` and being masked with
 a reinstatement flag. Removing the
 entry from this tuple and re-running ``scripts/prepare_data.py`` reinstates it.
-This is the same treatment as the ie_02 subject excluded in ``prepare_data.py``.
+This is the same treatment as :data:`IE02_WITHHELD_SUBJECTS`.
 
 Applied at CSV load, so the row is absent from the ``vocab_uk_07`` table, the
 ``vocab_combined`` view, ``vocab_data_merged.csv`` and VG15's cross-tab path
@@ -316,6 +316,15 @@ reinstates it. See ``notes/202608311600-uk01-homonym-fusion.md``.
 """
 
 
+def _drop_subjects(
+    raw: pd.DataFrame, withheld: tuple[str, ...], *, study: str, subject_col: str
+) -> tuple[pd.DataFrame, int]:
+    if subject_col not in raw.columns:
+        raise KeyError(f"{study} withholding requires column: {subject_col}")
+    drop = raw[subject_col].isin(withheld)
+    return raw.loc[~drop].reset_index(drop=True), int(drop.sum())
+
+
 def drop_uk01_withheld_subjects(
     raw: pd.DataFrame,
     *,
@@ -329,10 +338,38 @@ def drop_uk01_withheld_subjects(
     itself: which rows belong to which child is exactly what cannot be
     recovered from the aggregate data.
     """
-    if subject_col not in raw.columns:
-        raise KeyError(f"uk_01 withholding requires column: {subject_col}")
-    drop = raw[subject_col].isin(UK01_WITHHELD_SUBJECTS)
-    return raw.loc[~drop].reset_index(drop=True), int(drop.sum())
+    return _drop_subjects(
+        raw, UK01_WITHHELD_SUBJECTS, study="uk_01", subject_col=subject_col
+    )
+
+
+IE02_WITHHELD_SUBJECTS: tuple[str, ...] = ("ID_79C464EF367C4D5B",)
+"""ie_02 subjects withheld pending source clarification.
+
+The listed child records 477 words understood at both 13 and 16 months, one more
+than the form's 476 words, with 432 and then 456 spoken. The imitated, spoken and
+clearly spoken counts are equal at each visit. No other ie_02 child under 24 months
+records more than 38 words spoken. The pattern suggests one value copied across
+columns, but the aggregate counts cannot confirm it, so both rows are withheld.
+
+``scripts/prepare_data.py`` drops the rows at CSV load, before the database, merged
+CSV and joint-model paths. Remove the tuple entry and rebuild prepared data to
+reinstate them; the form-ceiling guard would still drop both.
+"""
+
+
+def drop_ie02_withheld_subjects(
+    raw: pd.DataFrame,
+    *,
+    subject_col: str = "subject_id",
+) -> tuple[pd.DataFrame, int]:
+    """Drop every row of the ie_02 subjects listed in :data:`IE02_WITHHELD_SUBJECTS`.
+
+    Returns the raw ie_02 CSV frame without those rows, plus the number removed.
+    """
+    return _drop_subjects(
+        raw, IE02_WITHHELD_SUBJECTS, study="ie_02", subject_col=subject_col
+    )
 
 
 IE02_WITHHELD_ADMINISTRATIONS: tuple[tuple[str, str], ...] = (
@@ -592,10 +629,10 @@ reinstates values masked here for sensitivity analysis.
 #: were rounded rather than floored to complete months; the bound below separates
 #: both.) They have no second visit, sit near the
 #: form's ceiling at 286-376 produced of 396, and their ages are the only ones in
-#: the file not recorded as a whole hundredth of a year. The source's own
-#: documentation concludes they came from a different file, plausibly the second
-#: of the two projects its citation names, and records that the workbook carries
-#: no project identifier to confirm it with (``data/vocab_data_us_03.md``).
+#: the file not recorded as a whole hundredth of a year. They plausibly came from
+#: a different file, perhaps the second of the two projects the citation names, but
+#: the supplied workbook has no project identifier that could confirm it. See
+#: ``data/vocab_data_us_03.md``.
 #:
 #: What makes this an exclusion rather than a caveat is the measurement, not the
 #: age: whether those four were given the same 396-word Words and Gestures form
@@ -1327,8 +1364,20 @@ _CEILING_GUARD_KEEP = (
 def vocab_combined_view_sql() -> str:
     """Return the ``CREATE VIEW vocab_combined`` statement.
 
-    The view unions the per-study tables built by ``scripts/prepare_data.py``
-    into the DS analysis relation read by :func:`load_combined_data`.
+    The view is the DS analysis relation read by :func:`load_combined_data`: the
+    rows of :func:`vocab_combined_rows_sql` that pass the form-ceiling guard.
+    """
+    return f"""
+    CREATE VIEW vocab_combined AS
+    SELECT * FROM ({vocab_combined_rows_sql()}) vc
+    WHERE {_CEILING_GUARD_KEEP}
+    """
+
+
+def vocab_combined_rows_sql() -> str:
+    """Return the query behind ``vocab_combined``, before the form-ceiling guard.
+
+    It unions the per-study tables built by ``scripts/prepare_data.py``.
     The comprehension-form guard matches the TD guard in :func:`load_data`.
     ``tests/test_data_utils.py`` checks the per-study transformations. Source
     records in ``data/vocab_data_<study>.md`` explain measurement conventions.
@@ -1340,8 +1389,6 @@ def vocab_combined_view_sql() -> str:
     """
     bivariate_forms_sql_list = _sql_string_list(WORDBANK_BIVARIATE_FORMS)
     return f"""
-    CREATE VIEW vocab_combined AS
-    SELECT * FROM (
     SELECT 'uk_01' as study,
            vuk1.subject_id,
            CASE vuk1.sex WHEN 1 THEN 'M' WHEN 2 THEN 'F' END as sex,
@@ -1530,8 +1577,6 @@ def vocab_combined_view_sql() -> str:
         vuk07.produced,
         vuk07.survey_vocab_max  -- 674, constant, carried in the source
     FROM vocab_uk_07 as vuk07
-    ) vc
-    WHERE {_CEILING_GUARD_KEEP}
     """
 
 

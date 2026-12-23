@@ -896,6 +896,21 @@ def _create_vocab_db(tmp_path):
     return db_path
 
 
+def test_combined_rows_include_the_rows_the_ceiling_guard_drops(tmp_path):
+    with duckdb.connect(str(_create_vocab_db(tmp_path))) as con:
+        con.execute(
+            f"INSERT INTO vocab_us_01 ({_US01_COLUMNS}) VALUES "
+            "('d05', 'WG', 17.0, 'F', 'down_syndrome', 397, 20, 396, TRUE)"
+        )
+        rows = con.execute(data_utils.vocab_combined_rows_sql()).df()
+        view = con.execute("SELECT * FROM vocab_combined").df()
+
+    assert list(rows.columns) == list(view.columns)
+    assert sorted(rows["understood"].dropna()) == [40, 200, 397]
+    assert sorted(view["understood"].dropna()) == [40, 200]
+    assert len(rows) == len(view) + 1
+
+
 # ---- ie_01: comprehension pass-through and the partial baseline wave ----
 #
 # The view previously set ie_01 understood = GREATEST(says_total, understands_total),
@@ -1289,6 +1304,28 @@ def test_uk01_withheld_subject_interleaves_two_modality_profiles():
     assert (signer["spoken"] < 50).all()
     assert (speaker["signed"] == 0).all()
     assert (speaker["spoken"] > 400).all()
+
+
+def test_ie02_withheld_subject_exceeds_the_form_and_is_dropped():
+    # Check the recorded counts behind the source-specific withholding rule.
+    raw = pd.read_csv(
+        os.path.join(data_utils.local_env.DATA_DIR, "vocab_data_ie_02.csv")
+    )
+    subject = data_utils.IE02_WITHHELD_SUBJECTS[0]
+    rows = raw[raw["subject_id"] == subject]
+    assert list(rows["age"]) == [13, 16]
+    assert (rows["understood"] == 477).all()
+    assert (rows["survey_vocab_max"] == 476).all()
+    assert list(rows["spoken"]) == [432, 456]
+
+    kept, dropped = data_utils.drop_ie02_withheld_subjects(raw)
+    assert dropped == 2
+    assert subject not in set(kept["subject_id"])
+    assert kept.loc[kept["age"] < 24, "spoken"].max() == 38
+    assert list(kept.index) == list(range(len(raw) - 2))
+
+    with pytest.raises(KeyError, match="ie_02"):
+        data_utils.drop_ie02_withheld_subjects(raw.drop(columns=["subject_id"]))
 
 
 def test_ie02_withheld_administrations_are_dropped_at_csv_load():
