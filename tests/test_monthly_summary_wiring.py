@@ -168,7 +168,7 @@ def test_n_obs_counts_only_the_administrations_observing_that_outcome(tmp_path):
     assert int(understood["n_obs"].sum()) == 5
 
 
-def test_weighted_monthly_tables_report_observations_per_outcome(tmp_path, monkeypatch):
+def test_weighted_monthly_tables_report_observations_per_outcome(tmp_path):
     frame = pd.DataFrame({
         "age": [12.0, 12.0, 13.0],
         "study_code": [0, 0, 0],
@@ -176,18 +176,14 @@ def test_weighted_monthly_tables_report_observations_per_outcome(tmp_path, monke
         "spoken": [np.nan, 2, np.nan],
     })
     ages = np.array([12.0, 13.0])
-    logits = np.zeros((2, 4))
-    offsets = np.zeros((1, 4))
-    monkeypatch.setattr(
-        cb, "study_marginal_inputs",
-        lambda context, definition: (ages, logits, logits, offsets, offsets, frame, None),
-    )
+    half = np.full((2, 4), 0.5)
+    marginals = SimpleNamespace(ages=ages, frame=frame, weighted_u=half, weighted_s=half)
     context = SimpleNamespace(
         analysis_df=frame,
         reporting=SimpleNamespace(ci_prob=0.89, interval_kind="eti", output_dir=tmp_path),
         dataframes={},
     )
-    tables = cb.write_weighted_monthly_summaries(context, 810)
+    tables = cb.write_weighted_monthly_summaries(context, marginals, 810)
     assert tables["u"]["n_obs"].tolist() == [1, 1]
     assert tables["s"]["n_obs"].tolist() == [1, 0]
 

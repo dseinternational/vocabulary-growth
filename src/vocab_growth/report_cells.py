@@ -2951,7 +2951,7 @@ def render_reference_child_calibration(directory: str = ".") -> None:
         "reports — zero study and child effects, the child in the *average study*. Studies "
         "are segregated by age, so the average study need not be among those sampled at a "
         "given age; the administration-weighted child re-weights the same fit to the studies "
-        "present at each age, and the sample median is the data. "
+        "that recorded the outcome near each age, and the sample median is the data. "
         + (
             f"The largest gap between the reference child and the sample here is "
             f"{largest:+.0f} words. "

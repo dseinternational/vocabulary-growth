@@ -148,31 +148,43 @@ def load_population_trajectory_weighted(
     Unlike :func:`load_population_trajectory`, this curve reflects which studies
     contribute administrations near each age. It is not a sample median or a
     curve averaged over child effects. The frame must be the fit's verified frame.
+
+    The two curves are compared with each other, so both use the administrations
+    that recorded both counts. Use :func:`load_weighted_outcome_trajectory` for
+    one outcome alone.
     """
-    ages, u, s = _weighted_population_trajectory(path, n_trials_, frame, bandwidth=bandwidth, definition=definition)
+    ages, u, s = _weighted_population_trajectory(
+        path, n_trials_, frame, recorded=("understood", "spoken"), bandwidth=bandwidth, definition=definition,
+    )
     return _cap_loaded_trajectory(path, definition, ("understood", "spoken"), ages, u, s)
 
 
 def load_weighted_outcome_trajectory(path, n_trials_, frame, outcome, *, bandwidth=3.0, definition=None):
-    """One weighted outcome, limited by its own cap rather than a joint cap."""
+    """One weighted outcome, limited by its own cap rather than a joint cap.
+
+    The weights use every administration that recorded this outcome.
+    """
     if outcome not in {"understood", "spoken"}:
         raise ValueError(f"Unsupported weighted outcome {outcome!r}")
-    ages, u, s = _weighted_population_trajectory(path, n_trials_, frame, bandwidth=bandwidth, definition=definition)
+    ages, u, s = _weighted_population_trajectory(
+        path, n_trials_, frame, recorded=(outcome,), bandwidth=bandwidth, definition=definition,
+    )
     return _cap_loaded_trajectory(path, definition, (outcome,), ages, u if outcome == "understood" else s)
 
 
-def _weighted_population_trajectory(path, n_trials_, frame, *, bandwidth, definition):
+def _weighted_population_trajectory(path, n_trials_, frame, *, recorded, bandwidth, definition):
     """Compute study-weighted curves on the fitted grid before applying age limits."""
     trace = az.from_netcdf(path)
     ages = np.asarray(_dataset(trace, "constant_data")["X_plot"].values, dtype=float)
     order = np.argsort(ages)
-    weights = administration_weights(frame, ages, bandwidth=bandwidth)
+    weights = administration_weights(frame, ages, recorded=recorded, bandwidth=bandwidth)
     slopes = study_age_slopes(trace, _trajectory_definition(path, definition), ages)
     understood, spoken = weighted_population_curves(
         extract_posterior(trace, "f_u_plot"),
         extract_posterior(trace, "h_plot"),
         extract_posterior(trace, "delta_u"),
         extract_posterior(trace, "delta_q"),
+        weights,
         weights,
         slopes=slopes,
     )

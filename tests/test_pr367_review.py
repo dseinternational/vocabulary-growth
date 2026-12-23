@@ -134,7 +134,7 @@ def _trace(tmp_path, key):
 
 def test_public_trajectory_loaders_apply_caps_before_crossings(tmp_path):
     path = _trace(tmp_path, "vg20")
-    frame = pd.DataFrame({"age": [12., 108.], "study_code": [0, 0]})
+    frame = pd.DataFrame({"age": [12., 108.], "study_code": [0, 0], "understood": [60, 580], "spoken": [30, 290]})
     ages, u, s = c.load_population_trajectory(path, 810)
     assert ages[-1] == 72
     assert np.isnan(c.compute_q_at_U(ages, u, s, np.array([450.]))).all()

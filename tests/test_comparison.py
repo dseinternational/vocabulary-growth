@@ -798,6 +798,8 @@ def _weighted_fixture():
     frame = pd.DataFrame({
         "study_code": [0] * 10 + [1] * 10,
         "age": [12.0] * 10 + [60.0] * 10,
+        "understood": [60.0] * 10 + [500.0] * 10,
+        "spoken": [5.0] * 10 + [300.0] * 10,
     })
     return ages, n_draw, offsets, frame
 
@@ -864,6 +866,17 @@ def test_joint_weighted_child_matches_the_univariate_construction(tmp_path):
     np.testing.assert_allclose(S[:, 0], expit(1.0) * expit(-1.0) * 810, rtol=1e-9)
     np.testing.assert_allclose(U[:, -1], expit(-1.0) * 810, rtol=1e-9)
     np.testing.assert_allclose(S[:, -1], expit(-1.0) * expit(1.0) * 810, rtol=1e-9)
+
+    # Study 1 recorded no spoken count. It has no share of the spoken curve or of
+    # the paired curves, but keeps its share of the understood curve.
+    comprehension_only = frame.assign(spoken=frame["spoken"].where(frame["study_code"] == 0))
+    load = lambda outcome: comparison.load_weighted_outcome_trajectory(  # noqa: E731
+        str(path), 810, comprehension_only, outcome, definition=comparison.MODEL_REGISTRY["vg20"])[1]
+    np.testing.assert_allclose(load("spoken")[:, -1], expit(1.0) * expit(-1.0) * 810, rtol=1e-9)
+    np.testing.assert_allclose(load("understood")[:, -1], expit(-1.0) * 810, rtol=1e-9)
+    _, U, _ = comparison.load_population_trajectory_weighted(
+        str(path), 810, comprehension_only, definition=comparison.MODEL_REGISTRY["vg20"])
+    np.testing.assert_allclose(U[:, -1], expit(1.0) * 810, rtol=1e-9)
 
 
 # ----------------------------------------------------------------------------
