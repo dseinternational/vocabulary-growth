@@ -128,6 +128,7 @@ from vocab_growth.models.observation_arrays import (
 )
 from vocab_growth.models.observation_arrays import (
     prepare_joint_observations,
+    recorded_totals,
     sex_contrast_codes,
 )
 from vocab_growth.models.study_effects import informed_studies, zero_sum_study_offsets
@@ -1668,12 +1669,12 @@ def prior_predictive_checks(context: JointContext):
         ("spoken", p_s, "Words spoken", "prior_samples_s"),
         ("signed", p_sign, "Words signed", "prior_samples_sign"),
     ]:
-        observed = analysis_df[analysis_df[y_col].notna()]
+        observed = recorded_totals(analysis_df, y_col).dropna()
         fig = plot_prior_samples(
             x_plot,
             samples,
-            observed["age"],
-            observed[y_col],
+            analysis_df.loc[observed.index, "age"],
+            observed,
             n_trials=context.model_data.n_trials,
             x_label="Age (months)",
             y_label=y_label,
@@ -2139,21 +2140,15 @@ def posterior_summary(context: JointContext):
     # what probability_summary reports at query ages, which likewise has no Y_*
     # or bucket columns.
     #
-    # n_obs must count the administrations that observed *this* outcome, as the
-    # other engines do by passing their per-outcome x_obs; the three outcomes
-    # have different coverage here, so the whole frame's ages would report the
-    # same total for all three and overstate every one of them.
+    # n_obs counts the administrations that recorded this outcome, including
+    # those that recorded it as cross-tab cells.
     analysis_df = context.analysis_df
     for draws, suffix, column, label in (
         (s.p_u_plot, "u", "understood", "words understood"),
         (s.p_u_plot * s.q_plot, "s", "spoken", "words spoken"),
         (s.p_u_plot * s.r_plot, "sign", "signed", "words signed"),
     ):
-        observed_ages = (
-            analysis_df.loc[analysis_df[column].notna(), "age"]
-            if column in analysis_df.columns
-            else None
-        )
+        observed_ages = analysis_df.loc[recorded_totals(analysis_df, column).notna(), "age"]
         emit_monthly_summary(
             output_dir=od,
             X_plot=s.X_plot,

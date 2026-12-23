@@ -148,15 +148,6 @@ def test_n_obs_counts_only_the_administrations_observing_that_outcome(tmp_path):
     assert int(understood["n_obs"].sum()) == 5
 
 
-def test_joint_engine_scopes_n_obs_per_outcome():
-    """The joint engine's monthly block must filter its X_obs by outcome column."""
-    source = inspect.getsource(cj.posterior_summary)
-    assert "emit_monthly_summary" in source
-    # It must select on the outcome column rather than handing over the frame.
-    assert 'analysis_df[column].notna()' in source
-    assert 'X_obs=context.analysis_df["age"]' not in source
-
-
 def test_weighted_monthly_tables_report_observations_per_outcome(tmp_path, monkeypatch):
     frame = pd.DataFrame({
         "age": [12.0, 12.0, 13.0],

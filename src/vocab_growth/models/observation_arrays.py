@@ -33,6 +33,25 @@ from vocab_growth.models.likelihood_utils import (
     resolve_fallback_treatment,
 )
 
+#: Cells that sum to each modality's total: within understood, then within produced.
+_MODALITY_CELLS = {
+    "spoken": (("spoken_only", "signed_spoken"), ("prod_spoken_only", "prod_signed_spoken")),
+    "signed": (("signed_only", "signed_spoken"), ("prod_signed_only", "prod_signed_spoken")),
+}
+
+
+def recorded_totals(df: pd.DataFrame, outcome: str) -> pd.Series:
+    """Each administration's recorded total, missing where it recorded none.
+
+    Cross-tab rows leave ``spoken`` and ``signed`` missing so that the
+    likelihood does not count them twice. Their totals are sums of cells.
+    """
+    totals = df[outcome].astype(float)
+    for cells in _MODALITY_CELLS.get(outcome, ()):
+        if set(cells) <= set(df.columns):
+            totals = totals.fillna(df[list(cells)].sum(axis=1, skipna=False))
+    return totals
+
 
 @dataclass(frozen=True)
 class BivariateObservations:
