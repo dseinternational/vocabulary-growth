@@ -12,7 +12,7 @@ license = { text = "AGPL-3.0-or-later" }
 authors = [{ name = "Frank Buckley" }]
 
 # Scientific dependency floors come from dse-research-utils. Extras add the
-# columnar store, Graphviz bindings, IO helpers, notebooks and plotting.
+# columnar store, Graphviz bindings, Markdown tables, notebooks and plotting.
 # h5netcdf, h5py and the sampler are shared core dependencies.
 dependencies = [
   "dse-research-utils[columnar,graphs,io,notebook,viz]",
@@ -58,7 +58,7 @@ constraint-dependencies = ["jax==0.12.0.1", "jaxlib==0.12.0.1"]
 # Pin the shared library to a reviewed release tag. For local development, replace
 # this entry with the sibling checkout source below, then refresh the lock.
 # dse-research-utils = { path = "../research/src/python", editable = true }
-dse-research-utils = { git = "https://github.com/dseinternational/research.git", subdirectory = "src/python", tag = "v0.19.7" }
+dse-research-utils = { git = "https://github.com/dseinternational/research.git", subdirectory = "src/python", tag = "v0.19.8" }
 
 [tool.hatch.version]
 path = "src/vocab_growth/__init__.py"
