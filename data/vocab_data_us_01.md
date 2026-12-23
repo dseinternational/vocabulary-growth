@@ -1,7 +1,7 @@
 # Vocabulary data - United States 01 (Edgin)
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and Claude Code/Opus 5.6 on 2026-12-23.
 
 > [!NOTE]
 > Drafted by an LLM-based AI tool (Claude Code/Fable 5).
@@ -38,7 +38,7 @@ The cohort has four developmental-status groups, from the source `DevStatus` (Wo
 | `autism_spectrum` | 3           | 23   |
 | `unrecorded`      | (blank)     | 7    |
 
-The `comparison` group needs care when reading anything derived from the export. Its source code is `0`, which the instrument's `values.csv` maps to an **empty** condition name, and Wordbank's importer links that empty-named condition anyway (`""` is not `None`). Those children therefore appear in the export as `typically_developing = false` with a blank `health_conditions` label — which looks like Down syndrome children whose condition was not recorded. They are a separate group: no child carries both codes. They are also excluded from the typically-developing reference pool by `TD_POOL_EXCLUDED_DATASETS`, so at present they are used nowhere. Their profile (mean 138 words understood at 14.7 months against the Down syndrome group's 69) is consistent with a typically-developing comparison group, but no codebook states this, so it remains an inference.
+The `comparison` group needs care when reading anything derived from the export. Its source code is `0`, which the instrument's `values.csv` maps to an **empty** condition name, and Wordbank's importer links that empty-named condition anyway (`""` is not `None`). Those children therefore appear in the export as `typically_developing = false` with a blank `health_conditions` label — which looks like Down syndrome children whose condition was not recorded. They are a separate group: no child carries both codes. They are also excluded from the typically-developing reference pool by `TD_POOL_EXCLUDED_DATASETS`, so at present they are used nowhere. Their profile (mean 138 words understood at 14.7 months against the Down syndrome group's 71, both on Words & Gestures inside its age window) is consistent with a typically-developing comparison group, but no codebook states this, so it remains an inference.
 
 ## Fields
 
@@ -58,7 +58,7 @@ The `comparison` group needs care when reading anything derived from the export.
 
 ## Administrations outside the form's age window
 
-The source carries every administration Wordbank holds, including the 149 outside their form's registered age window. They are **not** treated as one block, because they are not one thing.
+The source carries every administration Wordbank holds, including the 151 outside their form's registered age window. They are **not** treated as one block, because they are not one thing.
 
 **Above the window: admitted.** 50 Words & Gestures administrations at 19–27 months with ordinary counts (median 110 understood, 10 spoken), from 47 children all of whom are already in the pool — so they are repeat visits carrying within-child information. For a Down syndrome cohort an early-vocabulary form given to a chronologically older child is developmentally appropriate rather than an error, and the age window governs whether Wordbank's *percentile norms* apply, which this project does not use: every model scores raw counts against the 810-item reference with a per-form ceiling guard.
 

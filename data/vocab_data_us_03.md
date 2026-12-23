@@ -1,5 +1,5 @@
 > [!NOTE]
-> Drafted by an LLM-based AI tool (Claude Code/Opus 5). Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17.
+> Drafted by an LLM-based AI tool (Claude Code/Opus 5). Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and Claude Code/Opus 5.6 on 2026-12-23.
 
 # us_03
 

@@ -169,11 +169,12 @@ one wave in the pool with all three checklists recorded (44 comprehension
 records): Checklist 3 adds little below about 300 words on Checklists 1 + 2
 (medians of 0 to 24 words per band), but a median of 100 at 300-400 and 233 at
 400-476, where it is 22-35% of the child's full count. The bands hold 5 to 11
-records each. In ``ie_02``, 17.5% of comprehension counts are at or above 300 and
-the spoken counts are almost all small (90th percentile 42), so masking the study
+records each. In ``ie_02``, 17.5% of the English-speaking comprehension counts are
+at or above 300 and the spoken counts are almost all small (90th percentile 42).
+Without the withheld records these figures are 15.3% and 38. Masking the study
 would have discarded mostly unaffected rows -- 65 children, and 111 of the joint
 models' 251 signed observations -- to remove an understatement concentrated in a
-fifth of one outcome. (Those figures are the pool at the decision; the guard's
+fifth of one outcome. (Those counts are the pool at the decision; the guard's
 one dropped administration makes them 110 of 250 signed observations after it.)
 
 The understatement is real where it occurs, so it has a registered check rather
@@ -691,10 +692,9 @@ def drop_structurally_distinct_subsamples(
 #: visible in the contrast. ``us_03``'s expressive cell is "understands and says
 #: **or signs**" (the study authors' wording; see ``data/vocab_data_us_03.md``)
 #: with no separable sign component at all, so its rows are grouped ``unknown``
-#: while their outcome silently contains the exposure. On the current frame that
-#: is 284 rows into a reference group of 698 -- a 41% enlargement of the very
-#: group the contrast is measured against, by rows whose outcome includes the
-#: thing being contrasted.
+#: while their outcome silently contains the exposure. They would add 284 rows to
+#: a reference group of 592, enlarging by 48% the group the contrast is measured
+#: against, with rows whose outcome includes the thing being contrasted.
 #:
 #: Applied to the produced outcome only. A source could record both a spoken
 #: count and a union, and would then be perfectly usable for VG17's spoken
@@ -1059,9 +1059,11 @@ def exclude_us01_spoken_ceiling_rows(
     """Drop us_01 Words & Sentences observations at its 680-word ceiling.
 
     This is a sensitivity-analysis transformation, not a primary inclusion
-    rule. It isolates the 18 potentially right-censored Edgin WS observations
-    identified in the 2026-07 export. All Words & Gestures observations,
-    including a valid count at its separate 396-word ceiling, remain present.
+    rule. These counts may be right-censored. The default pool has none, because
+    the :data:`CEILING_ONLY_CHILD_STUDIES` rule removes those children first, so
+    this changes only a pool loaded with ``include_ceiling_only_children=True``.
+    All Words & Gestures observations, including a valid count at its separate
+    396-word ceiling, remain present.
     """
     required = {"study", "spoken", "survey_vocab_max"}
     missing = required - set(df.columns)
@@ -1343,7 +1345,7 @@ def _sql_string_list(values: tuple[str, ...]) -> str:
 #   - Reading CDI (uk_07) = 674 words, the University of Reading adaptation used by
 #     the PACT-DS trial, which adds a per-item sign coding. Nothing in the source
 #     reaches the ceiling on any of the four counts.
-#   uk_01, it_01 and uk_07 carry a per-row source ceiling.
+#   uk_01, it_01, ie_02, us_01, us_03 and uk_07 carry a per-row source ceiling.
 #
 # Form-ceiling guard (issues #128/#131): exclude rows whose word count exceeds
 # the native item ceiling of the checklist form they came from

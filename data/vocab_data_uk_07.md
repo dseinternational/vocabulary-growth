@@ -1,7 +1,7 @@
 # Vocabulary data - UK (7)
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-12-08.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-12-08, and Claude Code/Opus 5.6 on 2026-12-23.
 
 > [!NOTE]
 > Drafted by an LLM-based AI tool (Claude Code/Opus 5), from the deposit documentation, the upstream preparation record and the data (2026-08-11).
@@ -42,7 +42,7 @@ The deposit also holds direct child assessments (Mullen, EOWPVT, Action Picture 
 | ------------------ | ----------------------------------------------------------------------------- |
 | `subject_id`       | Anonymised identifier, prefix `ID_`; repeats across a child's three time points |
 | `group`            | `intervention` or `control` — the trial arm                                   |
-| `sex`              | `M` or `F`                                                                     |
+| `sex`              | 1 = male, 2 = female; `vocab_combined` decodes it to `M`/`F`                   |
 | `timepoint`        | `t1` (baseline) / `t2` (post-test) / `t3` (follow-up)                          |
 | `age`              | Chronological age in months at that assessment point (34–95)                   |
 | `understood`       | Items understood                                                               |
