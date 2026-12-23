@@ -32,8 +32,8 @@ Provenance
 Source files are the contributor files committed to the public ``langcog/wordbank``
 repository, which is what populates the Wordbank database.  ``--manifest`` records
 the source URLs, retrieval date, SHA-256 of each downloaded file and the derived row
-counts, per the provenance requirement adopted for Wordbank-derived data on the
-PR #183 thread.
+counts. The URLs follow the repository's default branch, so the script warns when a
+file differs from the one the existing manifest records.
 
 Scoring follows the instruments' own value maps (``*_values.csv``):
 
@@ -51,7 +51,8 @@ against ``wordbank_administration_data.csv`` as a multiset of
 ``(age, comprehension, production)``.  This reproduces 87 WG and 109 WS rows
 apart from the two empty WG administrations excluded from the reconstruction.
 Agreement within the age window checks the scoring and extraction rules; it does
-not establish the validity of every out-of-window record.
+not establish the validity of every out-of-window record. A failed check leaves the
+existing CSV and manifest unchanged.
 
 Usage::
 
@@ -113,19 +114,21 @@ OUTPUT_COLUMNS = (
 )
 
 
-def _fetch(url: str, cache_dir: str | None) -> bytes:
+def _fetch(url: str, cache_dir: str | None) -> tuple[bytes, datetime.date]:
+    """Return a source file and the date it was downloaded."""
     if cache_dir:
         cached = os.path.join(cache_dir, os.path.basename(url))
         if os.path.exists(cached):
             with open(cached, "rb") as handle:
-                return handle.read()
+                payload = handle.read()
+            return payload, datetime.date.fromtimestamp(os.path.getmtime(cached))
     with urllib.request.urlopen(url, timeout=120) as response:
         payload = response.read()
     if cache_dir:
         os.makedirs(cache_dir, exist_ok=True)
         with open(os.path.join(cache_dir, os.path.basename(url)), "wb") as handle:
             handle.write(payload)
-    return payload
+    return payload, datetime.date.today()
 
 
 def _rows(payload: bytes) -> list[dict[str, str]]:
@@ -143,17 +146,18 @@ def _first_present(row: dict[str, str], candidates: tuple[str, ...]) -> str:
 def derive(cache_dir: str | None) -> tuple[list[dict], dict]:
     records: list[dict] = []
     manifest: dict = {
-        "retrieved": datetime.date.today().isoformat(),
         "source_repository": "https://github.com/langcog/wordbank",
         "files": [],
         "excluded_empty_administrations": [],
     }
 
+    retrieved: list[datetime.date] = []
     for form, directory, stem, n_items, (age_min, age_max) in FORMS:
         files = {}
         for kind in ("data", "fields", "values"):
             url = f"{REPO_RAW}/{directory}/{stem}_{kind}.csv"
-            payload = _fetch(url, cache_dir)
+            payload, date = _fetch(url, cache_dir)
+            retrieved.append(date)
             files[kind] = payload
             manifest["files"].append(
                 {
@@ -236,6 +240,7 @@ def derive(cache_dir: str | None) -> tuple[list[dict], dict]:
         }
 
     by_status = collections.Counter(record["dev_status"] for record in records)
+    manifest["retrieved"] = min(retrieved).isoformat()
     manifest["derived_rows"] = len(records)
     manifest["derived_rows_by_dev_status"] = dict(sorted(by_status.items()))
     manifest["derived_down_syndrome_in_window"] = sum(
@@ -295,6 +300,15 @@ def verify(records: list[dict], export_path: str) -> bool:
     return ok
 
 
+def changed_sources(manifest: dict, recorded_path: str) -> list[str]:
+    """URLs whose content differs from the files an existing manifest records."""
+    if not os.path.exists(recorded_path):
+        return []
+    with open(recorded_path) as handle:
+        recorded = {f["url"]: f["sha256"] for f in json.load(handle)["files"]}
+    return [f["url"] for f in manifest["files"] if recorded.get(f["url"]) != f["sha256"]]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", default="./data/vocab_data_us_01.csv")
@@ -311,14 +325,24 @@ def main() -> int:
     records, manifest = derive(args.cache_dir)
     records.sort(key=lambda r: (r["subject_id"], r["form"], r["age"]))
 
-    with open(args.output, "w", newline="\n") as handle:
+    for url in changed_sources(manifest, args.manifest):
+        print(f"WARNING: {url} differs from the file recorded in {args.manifest}", file=sys.stderr)
+
+    if args.verify:
+        print("verifying in-window Down syndrome rows against the by-child export:")
+        if not verify(records, args.export):
+            print("VERIFICATION FAILED: no file was changed", file=sys.stderr)
+            return 1
+
+    with open(args.output + ".tmp", "w", newline="\n") as handle:
         writer = csv.DictWriter(handle, fieldnames=OUTPUT_COLUMNS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(records)
-
-    with open(args.manifest, "w") as handle:
+    with open(args.manifest + ".tmp", "w") as handle:
         json.dump(manifest, handle, indent=2, sort_keys=True)
         handle.write("\n")
+    os.replace(args.output + ".tmp", args.output)
+    os.replace(args.manifest + ".tmp", args.manifest)
 
     print(f"wrote {len(records):,} rows to {args.output}")
     print(f"  by developmental status: {manifest['derived_rows_by_dev_status']}")
@@ -331,12 +355,6 @@ def main() -> int:
             f"  {form}: {summary['source_rows']} source rows, "
             f"{summary['empty_administrations_excluded']} empty administrations excluded"
         )
-
-    if args.verify:
-        print("verifying in-window Down syndrome rows against the by-child export:")
-        if not verify(records, args.export):
-            print("VERIFICATION FAILED", file=sys.stderr)
-            return 1
     return 0
 
 
