@@ -68,6 +68,34 @@ def test_summarise_tolerates_mixed_bool_none_ci_column(tmp_path):
     assert row["max_abs_delta"] == 20.0
 
 
+@pytest.mark.parametrize(
+    ("largest", "named"),
+    [
+        (("Ey_spoken", 36.0, -40.0), "words spoken at 36 months"),
+        (("gap", 36.24, -40.0), "comprehension-production gap at 36.24 months"),
+        (("conc", -1.0, 40.0), "conc"),
+    ],
+)
+def test_the_largest_delta_names_its_quantity_and_age(tmp_path, largest, named):
+    """The maximum runs over words, shares and parameters, so its size needs a name."""
+    quantity, age, delta = largest
+    comparison = pd.DataFrame([
+        {"quantity": "q", "age_months": 30.0, "delta": -0.4, "within_baseline_ci": False},
+        {"quantity": quantity, "age_months": age, "delta": delta, "within_baseline_ci": True},
+    ], index=[7, 7])
+    row = summarise(comparison, str(tmp_path), label="v")
+    assert row["max_abs_delta"] == 40.0
+    assert row["max_abs_delta_quantity"] == named
+
+
+def test_an_empty_comparison_names_no_largest_delta(tmp_path):
+    row = summarise(
+        pd.DataFrame(columns=["quantity", "age_months", "delta", "within_baseline_ci"]),
+        str(tmp_path), label="v",
+    )
+    assert (row["max_abs_delta"], row["max_abs_delta_quantity"]) == (0.0, "")
+
+
 def _write_vg15_outputs(dirpath, q_median, p_any_median, ey_any_median, psi_median, p_psi_gt_1):
     pd.DataFrame({
         "age_months": [30], "q_median": [q_median],

@@ -12,7 +12,6 @@ baseline's 89% intervals, not proof that a model is insensitive to every prior.
 
 from __future__ import annotations
 
-import glob
 import json
 import os
 import re
@@ -25,9 +24,12 @@ from dse_research_utils.statistics.diagnostics import ESS_THRESHOLD, RHAT_MAX
 from vocab_growth.fit_artifacts import (
     ACCEPTED_EXCEPTION_KEY,
     DIAGNOSTICS_SUMMARY_FILENAME,
+    FIT_STATE_FILENAME,
+    FitValidationError,
     convergence_caveats,
     diagnostics_assessable,
     diagnostics_scan_completed,
+    read_json,
     validate_fit_output,
 )
 
@@ -57,6 +59,20 @@ _SERIES: tuple[tuple[str, str, str, str, str], ...] = (
 #: (see :func:`_comparable_ages`). Every other series is compared at exactly
 #: matching ages.
 PLOT_GRID_QUANTITIES: frozenset[str] = frozenset({"gap"})
+
+#: Reader-facing names for the quantities compared at ages. Scalars, which are
+#: model parameters, keep their own names.
+_QUANTITY_LABELS = {
+    "Ey_understood": "words understood",
+    "Ey_spoken": "words spoken",
+    "Ey_signed": "words signed",
+    "Ey": "expected words",
+    "Ey_any": "words said or signed",
+    "q": "spoken share of understood words",
+    "r": "signed share of understood words",
+    "p_any": "share of words said or signed",
+    "gap": "comprehension-production gap",
+}
 
 
 def _read(dirpath: str, name: str) -> pd.DataFrame | None:
@@ -594,18 +610,37 @@ def coverage_report(
 
 
 def failed_fit_dir(failed_root: str, model_id: str, config_name: str) -> str | None:
-    """The most recent retained failed fit for ``<model_id>-<config_name>``.
+    """The most recent retained failed fit for exactly ``<model_id>-<config_name>``.
 
-    A fit stopped by the convergence gate is moved to ``output/failed/`` with a
-    UTC timestamp appended, so it is invisible to a ``models/`` lookup. Finding it
-    is what lets a non-converged variant appear in the matrix **with its reason**
-    rather than as a blank — the requirement recorded in
-    ``notes/202608142000-refit-run-record-and-disk-failure.md`` §5b.
+    ``fit_artifacts.retain_failed_fit`` moves a fit that raised to
+    ``output/failed/`` with a UTC timestamp appended, so a ``models/`` lookup does
+    not see it. Finding it lets the matrix report the variant with its reason
+    rather than as a blank. Only the timestamp may follow the name, because one
+    variant's name can extend another's.
     """
     if not os.path.isdir(failed_root):
         return None
-    matches = sorted(glob.glob(os.path.join(failed_root, f"{model_id}-{config_name}-*")))
-    return matches[-1] if matches else None
+    pattern = re.compile(
+        re.escape(f"{model_id}-{config_name}") + r"-\d{8}T\d{6}Z(?:-[0-9a-f]{8})?"
+    )
+    matches = [name for name in os.listdir(failed_root) if pattern.fullmatch(name)]
+    return os.path.join(failed_root, max(matches)) if matches else None
+
+
+def failed_fit_reason(failed_dir: str) -> str:
+    """Why the fit retained in ``failed_dir`` stopped, from its recorded error."""
+    where = f"retained at failed/{os.path.basename(failed_dir)}"
+    try:
+        error = read_json(os.path.join(failed_dir, FIT_STATE_FILENAME)).get("error")
+    except FitValidationError:
+        error = None
+    if not isinstance(error, dict) or not error.get("type"):
+        return f"FIT FAILED (not assessed), cause not recorded — {where}"
+    if error["type"] == "ConvergenceGateError":
+        return f"FAILED THE CONVERGENCE GATE (not assessed) — {where}"
+    message = " ".join(str(error.get("message") or "").split())
+    cause = f"{error['type']}: {message}" if message else error["type"]
+    return f"FIT FAILED (not assessed), {cause} — {where}"
 
 
 def summarise_absent(label: str, status: str, reason: str, variant_dir: str | None = None) -> dict:
@@ -627,6 +662,7 @@ def summarise_absent(label: str, status: str, reason: str, variant_dir: str | No
         "coverage": None,
         "quantities_outside_ci": "",
         "max_abs_delta": None,
+        "max_abs_delta_quantity": "",
         "caveats": "",
         "verdict": reason,
     }
@@ -688,6 +724,21 @@ def compare_dirs(
     ])
 
 
+def _largest_delta(comparison: pd.DataFrame) -> tuple[float, str]:
+    """The largest absolute difference, and the quantity and age it belongs to.
+
+    Quantities differ in units, so the size cannot be read without the name.
+    """
+    if comparison.empty:
+        return 0.0, ""
+    size = comparison["delta"].abs().reset_index(drop=True)
+    row = comparison.iloc[int(size.idxmax())]
+    label = _QUANTITY_LABELS.get(row["quantity"], row["quantity"])
+    if row["age_months"] >= 0:
+        label += f" at {row['age_months']:.4g} months"
+    return float(size.max()), label
+
+
 def summarise(
     comparison: pd.DataFrame,
     variant_dir: str,
@@ -722,7 +773,7 @@ def summarise(
     n_within = int(within.sum())
     n_checked = int(len(checked))
     outside = sorted(checked.loc[~within, "quantity"].unique().tolist())
-    max_abs_delta = float(comparison["delta"].abs().max()) if len(comparison) else 0.0
+    max_abs_delta, max_abs_delta_quantity = _largest_delta(comparison)
 
     coverage_frac = None
     if coverage is not None:
@@ -791,6 +842,7 @@ def summarise(
         "coverage": coverage_frac,
         "quantities_outside_ci": ", ".join(outside),
         "max_abs_delta": max_abs_delta,
+        "max_abs_delta_quantity": max_abs_delta_quantity,
         "baseline_converged": base_gate.converged if base_gate else None,
         "baseline_max_rhat": base_gate.max_rhat if base_gate else None,
         "baseline_min_ess": base_gate.min_ess if base_gate else None,
