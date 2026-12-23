@@ -126,7 +126,7 @@ def write_pending_figure(path: Path) -> None:
             0.96,
             fill=False,
             linewidth=1.5,
-            edgecolor="#777777",
+            edgecolor=plot_styles.MUTED_TEXT_COLOUR,
             transform=ax.transAxes,
         )
     )
@@ -147,7 +147,7 @@ def write_pending_figure(path: Path) -> None:
         ha="center",
         va="center",
         fontsize=9,
-        color="#555555",
+        color=plot_styles.MUTED_TEXT_COLOUR,
         wrap=True,
         transform=ax.transAxes,
     )

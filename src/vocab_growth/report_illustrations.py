@@ -23,6 +23,12 @@ import os
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from dse_research_utils.plot.styles import (
+    CHART_COLOURS,
+    LINE_COLOUR,
+    MUTED_TEXT_COLOUR,
+    TEXT_COLOUR,
+)
 from scipy.special import expit, logit
 from scipy.stats import beta as beta_dist
 from scipy.stats import binom
@@ -30,7 +36,7 @@ from scipy.stats import binom
 from vocab_growth.data_utils import load_combined_data
 from vocab_growth.intervals import DEFAULT_CI_PROB, INNER_CI_PROB
 from vocab_growth.models.build_utils import CLAMP_SOFTNESS
-from vocab_growth.models.definitions import MODEL_REGISTRY
+from vocab_growth.models.definitions import MODEL_REGISTRY, clamp_targets
 
 RANDOM_SEED = 47
 
@@ -39,10 +45,13 @@ GP_DOMAIN_MONTHS = (8.0, 115.0)
 ELL_MONTHS_RANGE = (6.0, 18.0)
 ELL_UNIT = (3.0, 3.0)
 
-C_DRAWS = "#E8863B"
-C_HIGHLIGHT = "#B4450E"
-C_ANCHOR = "#0F447A"
-C_TREND = "#111111"
+# Words understood and spoken take the colours they have in the reports.
+C_UNDERSTOOD, C_SPOKEN = CHART_COLOURS[:2]
+C_PRIOR, C_POSTERIOR, C_OBSERVED = CHART_COLOURS[:3]
+C_HIGHLIGHT = CHART_COLOURS[3]
+C_ANCHOR = CHART_COLOURS[4]
+C_TREND = TEXT_COLOUR
+C_REFERENCE = MUTED_TEXT_COLOUR
 
 
 def _save(fig, out_dir: str, filename: str) -> str:
@@ -79,24 +88,24 @@ def plot_bayes_update(out_dir, n, rng, true_p, alpha0, beta0, filename):
 
     fig, ax = plt.subplots(figsize=(7, 4))
 
-    ax.plot(p_grid, prior_pdf, label="Prior", c="#0080e0")
+    ax.plot(p_grid, prior_pdf, label="Prior", c=C_PRIOR)
     ax.plot(
-        p_grid, likelihood_norm, label=f"Observed ($n = {n}$, $k = {k}$)", c="#009900"
+        p_grid, likelihood_norm, label=f"Observed ($n = {n}$, $k = {k}$)", c=C_OBSERVED
     )
-    ax.plot(p_grid, post_pdf, label="Posterior", c="#ff7800")
+    ax.plot(p_grid, post_pdf, label="Posterior", c=C_POSTERIOR)
 
     ax.axvline(
         k / n,
         linestyle="--",
         linewidth=1,
-        c="#009900",
+        c=C_OBSERVED,
         label=f"Observed mean = {k/n:.2f}",
     )
     ax.axvline(
         true_p,
         linestyle=":",
         linewidth=1,
-        c="#ff0033",
+        c=C_REFERENCE,
         label=f"True $p$ (simulated) = {true_p:.2f}",
     )
 
@@ -105,7 +114,7 @@ def plot_bayes_update(out_dir, n, rng, true_p, alpha0, beta0, filename):
         prior_mean,
         linestyle="--",
         linewidth=1,
-        c="#0080e0",
+        c=C_PRIOR,
         label=f"Prior mean = {prior_mean:.2f}",
     )
 
@@ -114,7 +123,7 @@ def plot_bayes_update(out_dir, n, rng, true_p, alpha0, beta0, filename):
         posterior_mean,
         linestyle="-.",
         linewidth=1,
-        c="#ff7800",
+        c=C_POSTERIOR,
         label=f"Posterior mean = {posterior_mean:.2f}",
     )
 
@@ -158,12 +167,12 @@ def plot_count_dispersion(out_dir, rng, n, p, kappa, n_draws, filename):
     fig, axes = plt.subplots(2, 1, figsize=(7, 5), sharex=True)
 
     for ax, draws, label, colour in (
-        (axes[0], y_binom, f"Binomial($n = {n}$, $p = {p}$)", "#0080e0"),
+        (axes[0], y_binom, f"Binomial($n = {n}$, $p = {p}$)", CHART_COLOURS[0]),
         (
             axes[1],
             y_betabinom,
             f"Beta-Binomial($n = {n}$, $p = {p}$, $\\kappa = {kappa:g}$)",
-            "#ff7800",
+            CHART_COLOURS[1],
         ),
     ):
         ax.hist(draws, bins=bins, color=colour, label=label)
@@ -171,7 +180,7 @@ def plot_count_dispersion(out_dir, rng, n, p, kappa, n_draws, filename):
             n * p,
             linestyle="--",
             linewidth=1,
-            c="#555555",
+            c=C_REFERENCE,
             label=f"Mean $np = {n * p:.0f}$",
         )
         ax.set_ylabel(f"Draws (of {n_draws})")
@@ -264,7 +273,7 @@ def _draw_anchor_priors(ax, anchors, dists, callouts=None):
             f"{age:.0f} mo anchor\nmedian {med:.0f} words\n"
             f"{DEFAULT_CI_PROB:.0%}: {N_TRIALS * o_lo:.0f}–{N_TRIALS * o_hi:.0f}",
             xy=(age, med), xytext=(age + dx, med + dy), fontsize=8.5,
-            color=C_ANCHOR, ha=ha, va="center", zorder=6,
+            color=C_REFERENCE, ha=ha, va="center", zorder=6,
             arrowprops=dict(arrowstyle="-", color=C_ANCHOR, lw=0.9, alpha=0.6),
         )
 
@@ -300,9 +309,9 @@ def build_prior_structure(out_dir, filename="model_structure_prior_vg01",
 
     fig, ax = plt.subplots(figsize=(11, 7))
     for a in anchors:
-        ax.axvline(a, color="0.85", lw=1.0, zorder=0)
-    ax.plot(ages, counts.T, color=C_DRAWS, alpha=0.16, lw=0.8, zorder=1)
-    ax.plot([], [], color=C_DRAWS, alpha=0.6, lw=1.2,
+        ax.axvline(a, color=LINE_COLOUR, lw=1.0, zorder=0)
+    ax.plot(ages, counts.T, color=C_SPOKEN, alpha=0.16, lw=0.8, zorder=1)
+    ax.plot([], [], color=C_SPOKEN, alpha=0.6, lw=1.2,
             label=f"Prior trajectories ({n_draws} draws)")
 
     # Highlight a draw near the median trend at the high anchor. Prefer monotone
@@ -336,7 +345,7 @@ def build_prior_structure(out_dir, filename="model_structure_prior_vg01",
     ax.set_xlabel("Age (months)")
     ax.set_ylabel(f"Words spoken (of {N_TRIALS})")
     ax.legend(loc="upper left", frameon=True, fontsize="small", framealpha=0.95)
-    ax.grid(True, color="0.92", lw=0.8)
+    ax.grid(True, color=LINE_COLOUR, lw=0.8)
     ax.set_axisbelow(True)
     return _save(fig, out_dir, filename)
 
@@ -374,8 +383,9 @@ def build_gp_anchoring(out_dir, filename="gp_anchoring_vg10",
     i_obs = np.searchsorted(grid, obs_ages)
     i_ref = int(np.searchsorted(grid, ref))
 
-    # Match the definition's choice of whether to flatten the trend.
-    if d.clamp_mean_above_hi_anchor:
+    # The figure shows words understood, which the definition may leave unclamped
+    # while it levels off the spoken share.
+    if clamp_targets(d.clamp_mean_above_hi_anchor)[0]:
         eff_plot, eff_grid = _soft_clamp(plot_ages, anchors), _soft_clamp(grid, anchors)
     else:
         eff_plot, eff_grid = plot_ages, grid
@@ -408,7 +418,7 @@ def build_gp_anchoring(out_dir, filename="gp_anchoring_vg10",
     for col, (g, title) in enumerate(zip((g_free, g_anch), titles, strict=True)):
         ax = axes[0, col]
         ax.plot(plot_ages, (N_TRIALS * expit(trend + g)).T,
-                color=C_DRAWS, alpha=0.14, lw=0.8)
+                color=C_UNDERSTOOD, alpha=0.14, lw=0.8)
         ax.plot(plot_ages, median_trend, color=C_TREND, lw=1.8, ls=(0, (1.5, 2.5)),
                 label="Median trend")
         _draw_anchor_priors(ax, anchors, (d_lo, d_hi))
@@ -419,8 +429,8 @@ def build_gp_anchoring(out_dir, filename="gp_anchoring_vg10",
             ax.legend(loc="upper left", fontsize="small", frameon=True)
 
         ax = axes[1, col]
-        ax.axhline(0.0, color="0.45", lw=1.0)
-        ax.plot(plot_ages, g.T, color=C_DRAWS, alpha=0.14, lw=0.8)
+        ax.axhline(0.0, color=C_REFERENCE, lw=1.0)
+        ax.plot(plot_ages, g.T, color=C_UNDERSTOOD, alpha=0.14, lw=0.8)
         ax.set_ylim(-4.2, 4.2)
         ax.set_xlabel("Age (months)")
         if col == 0:
@@ -428,13 +438,13 @@ def build_gp_anchoring(out_dir, filename="gp_anchoring_vg10",
 
         for a in axes[:, col]:
             a.axvline(ref, color=C_HIGHLIGHT, lw=1.2, ls=(0, (4, 3)), zorder=0)
-            a.grid(True, color="0.93", lw=0.7)
+            a.grid(True, color=LINE_COLOUR, lw=0.7)
             a.set_axisbelow(True)
             a.set_xlim(*GP_DOMAIN_MONTHS)
 
     axes[1, 1].annotate("every draw passes\nthrough zero here",
                         xy=(ref, 0.0), xytext=(ref + 12, 2.9), fontsize=9,
-                        color=C_HIGHLIGHT,
+                        color=C_REFERENCE,
                         arrowprops=dict(arrowstyle="->", color=C_HIGHLIGHT, lw=1.1))
     fig.suptitle("Per-draw GP anchoring: identical prior draws, with and without the constraint",
                  fontsize=13)
