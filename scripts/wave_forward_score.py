@@ -323,8 +323,8 @@ class FoldFitRecord:
     n_scored_rows: int
     wall_seconds: float
     passed: bool
-    max_rhat: float
-    min_ess: float
+    max_rhat: float | None
+    min_ess: float | None
     divergences: int
     bfmi_ok: bool
 
@@ -846,7 +846,7 @@ def main(
     lagged, source_row = lag_source(frame, definition)
     print(
         f"  of the later-wave rows, {int((lagged & (waves > 0)).sum())} carry a "
-        "non-zero lag; the rest enter both arms identically"
+        "non-zero lag; the rest carry no lag term"
     )
 
     arms = {"lag": definition, "control": control_definition(definition)}
@@ -896,10 +896,12 @@ def main(
                 **fold_gate_fields(gate),
             )
             fit_records.append(record)
+            # The diagnostics report no maximum when none was finite.
+            rhat = "n/a" if record.max_rhat is None else f"{record.max_rhat:.4f}"
             print(
                 f"  {arm:8s} {elapsed:6.1f}s  gate "
                 f"{'PASS' if record.passed else 'FAIL'}  "
-                f"max R-hat {record.max_rhat:.4f}  div {record.divergences}"
+                f"max R-hat {rhat}  div {record.divergences}"
             )
 
     if not fit_records:
@@ -997,9 +999,10 @@ def parse_args() -> argparse.Namespace:
         choices=("later-waves", "child"),
         help=(
             "later-waves keeps each fold child's first administration in "
-            "training, so the lag source for every scored row is data the model "
-            "saw; child removes the whole child, making the lag source unseen "
-            "and the child effect a prior draw."
+            "training, so a second visit's lag source is training data; a later "
+            "visit's source can itself be held out, and those rows are reported "
+            "separately. child removes the whole child, so no lag source is in "
+            "training and the child effect is a prior draw."
         ),
     )
     parser.add_argument("--suffix", default="")

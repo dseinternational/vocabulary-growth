@@ -682,7 +682,7 @@ def test_the_marginal_branch_uses_the_product_of_the_two_probabilities():
 # --- The driver's outputs -----------------------------------------------------
 
 
-def _run_driver(monkeypatch, tmp_path, *, max_rhat=1.004, **options):
+def _run_driver(monkeypatch, tmp_path, *, max_rhat=1.004, suffix=""):
     """Run ``main`` on a small frame with every fold fit replaced by constants."""
     frame = _frame([
         (child, age, understood + child, 10 + child)
@@ -700,7 +700,15 @@ def _run_driver(monkeypatch, tmp_path, *, max_rhat=1.004, **options):
     monkeypatch.setattr(wf, "build_analysis_frame", lambda *args: (frame, {}))
     monkeypatch.setattr(wf, "fit_holdout_fold", lambda *args, **kwargs: (trace, gate))
     monkeypatch.setattr(wf, "source_data_hash", lambda _: "test-pool")
-    wf.main("vg16", K=2, sampling_config_name="test", unit="later-waves", **options)
+    wf.main("vg16", K=2, sampling_config_name="test", unit="later-waves", suffix=suffix)
+
+
+def test_a_fold_without_a_finite_rhat_is_recorded_as_a_failure(tmp_path, monkeypatch, capsys):
+    """The diagnostics return no maximum then, and the finished folds must survive."""
+    _run_driver(monkeypatch, tmp_path, max_rhat=None)
+    assert "gate FAIL  max R-hat n/a" in capsys.readouterr().out
+    fits = pd.read_csv(tmp_path / "wave_forward_fits_vg16.csv")
+    assert not fits["passed"].any() and fits["max_rhat"].isna().all()
 
 
 def test_each_runs_files_stay_claimed_and_name_the_model(tmp_path, monkeypatch):
