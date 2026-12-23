@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = {"ruff", "ty"}
-NODE_TOOLS = {"cspell", "prettier", "@cspell/dict-it-it"}
+NODE_TOOLS = {"cspell", "prettier"}
 
 # Documentation that tests read. They also read every Quarto source.
 TESTED_DOCUMENTS = {

@@ -185,9 +185,6 @@ importers:
 
   .:
     devDependencies:
-      '@cspell/dict-it-it':
-        specifier: 3.1.8
-        version: 3.1.8
       cspell:
         specifier: 10.7.0
         version: 10.7.0
@@ -318,9 +315,6 @@ packages:
 
   '@cspell/dict-html@4.0.17':
     resolution: {integrity: sha512-qY/4BGy9sDQj2CUwIikAYAS81Xx5YmWeM1jKpSM+5GoyLpL1BPRxlDYvCgdfsR2rohUUNPHoQpRDbEYQD6vOQA==}
-
-  '@cspell/dict-it-it@3.1.8':
-    resolution: {integrity: sha512-qHgDVoVR/l7yz6vKXEB5r4l2bGkTBbB2O1cwSPFTzv/Mpv9pLj6/SFHbT+b9Nm3ib/oCUFpn9RCAu18asl8pdg==}
 
   '@cspell/dict-java@5.0.13':
     resolution: {integrity: sha512-yh7HF88Mt2m1YcJMg6FIFnYAI79TBE/8sGQm1zZ412KWnNPLBiAYRNlvWufv4ZRh3cfQFjHtOvC+RNgzYOnhDA==}
@@ -740,8 +734,6 @@ snapshots:
   '@cspell/dict-html-symbol-entities@4.0.6': {}
 
   '@cspell/dict-html@4.0.17': {}
-
-  '@cspell/dict-it-it@3.1.8': {}
 
   '@cspell/dict-java@5.0.13': {}
 
