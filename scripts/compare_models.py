@@ -29,8 +29,7 @@ the curves both give 0.4). The book's version, ``compare_ds_td_re.py
 comprehension`` (VG20 vs VG21, with the observed children beside the curve), is
 the one figure of record for that contrast.
 
-Shared helpers (``first_crossing``, ``overlay_age_curves``) and model-path
-resolution (``model_dir``) come from ``vocab_growth.comparison``.
+``overlay_age_curves`` and ``model_dir`` come from ``vocab_growth.comparison``.
 """
 
 from __future__ import annotations

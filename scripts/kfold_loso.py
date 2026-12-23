@@ -178,7 +178,6 @@ from vocab_growth.models.definitions import (
     VG23,
     VG26,
     BivariateModelDefinition,
-    Population,
 )
 from vocab_growth.models.likelihood_utils import (
     SPOKEN_FALLBACK_PRODUCT,
@@ -519,10 +518,6 @@ def holdout_subject_elpds(
 # ============================================================
 # Typically developing models: frames, folds and refusals (#240)
 # ============================================================
-
-
-def is_td_model(definition) -> bool:
-    return definition.population is Population.TYPICALLY_DEVELOPING
 
 
 def td_engine(definition) -> str:

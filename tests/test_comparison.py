@@ -31,35 +31,6 @@ def test_registry_resolution():
     assert comparison.trace_path("vg10").replace("\\", "/").endswith("trace.nc")
 
 
-# ---- first_crossing (scalar, CSV curves) ----
-def test_first_crossing_linear_interpolation():
-    x = np.array([0.0, 1.0, 2.0, 3.0])
-    y = np.array([0.0, 10.0, 20.0, 30.0])
-    assert comparison.first_crossing(x, y, 15.0) == 1.5
-
-
-def test_first_crossing_never_reached_is_none():
-    x = np.array([0.0, 1.0, 2.0])
-    y = np.array([0.0, 1.0, 2.0])
-    assert comparison.first_crossing(x, y, 99.0) is None
-
-
-def test_first_crossing_already_above_is_none():
-    # Curve already exceeds the threshold at the youngest grid point: the true
-    # crossing lies below the observed range, so the milestone is unidentified
-    # rather than clamped to x[0].
-    x = np.array([5.0, 6.0, 7.0])
-    y = np.array([50.0, 60.0, 70.0])
-    assert comparison.first_crossing(x, y, 10.0) is None
-
-
-def test_first_crossing_exactly_at_first_point_returns_first_x():
-    # Equals the threshold exactly at the youngest grid point: a genuine crossing.
-    x = np.array([5.0, 6.0, 7.0])
-    y = np.array([10.0, 60.0, 70.0])
-    assert comparison.first_crossing(x, y, 10.0) == 5.0
-
-
 # ---- per-draw crossing / interpolation ----
 def test_first_crossing_age_recovers_shift():
     ages = np.linspace(0.0, 100.0, 1001)
@@ -68,6 +39,18 @@ def test_first_crossing_age_recovers_shift():
     for n in (10.0, 50.0, 90.0):
         da = comparison.first_crossing_age(S, ages, n) - comparison.first_crossing_age(U, ages, n)
         assert np.allclose(da, 5.0, atol=1e-2)
+
+
+def test_first_crossing_age_takes_one_level_per_draw():
+    ages = np.array([5.0, 6.0, 7.0])
+    Y = np.array([[10.0, 60.0, 70.0]] * 5)
+    # Reached between points, reached at the first point, already passed there,
+    # never reached, and no level to reach.
+    levels = np.array([35.0, 10.0, 5.0, 99.0, np.nan])
+    expected = np.array([5.5, 5.0, np.nan, np.nan, np.nan])
+    np.testing.assert_allclose(comparison.first_crossing_age(Y, ages, levels), expected)
+    for level, age in zip(levels, expected, strict=True):
+        np.testing.assert_allclose(comparison.first_crossing_age(Y, ages, level), age)
 
 
 def test_evaluate_at_ages_interp_and_out_of_range():
@@ -147,7 +130,7 @@ def test_milestone_table_is_median_of_crossings():
         [0.0, 50.0, 100.0, 200.0, 300.0],
         [0.0, 25.0, 50.0, 100.0, 150.0],
     ])
-    assert comparison.first_crossing(ages, np.median(W, axis=0), 100.0) == 20.0
+    assert comparison.first_crossing_age(np.median(W, axis=0)[None], ages, 100.0)[0] == 20.0
     tbl = comparison.milestone_table(W, ages, targets=[100], ci_prob=0.89)
     row = tbl.iloc[0]
     assert row["target_words"] == 100
