@@ -33,6 +33,7 @@ from vocab_growth.glossary import render_model_glossary  # noqa: F401  (re-expor
 from vocab_growth.models.diagnostics_utils import (  # noqa: F401  (re-exported)
     render_convergence_caveats,
 )
+from vocab_growth.render_cache import PAGE_COMPARISON_BASES
 
 MANIFEST_FILENAME = "fit_manifest.json"
 
@@ -1769,13 +1770,9 @@ def render_loo_section(directory: str = ".") -> None:
 # Sensitivity and recovery comparisons
 # ---------------------------------------------------------------------------
 
-#: Where a page finds the comparison outputs, relative to its fit directory.
-_COMPARISON_ROOTS = ("../../comparisons", "comparisons", "../comparisons")
-
-
 def _read_comparison(directory: str, name: str):
     """A comparison table by its path under ``comparisons/``, or ``None``."""
-    for root in _COMPARISON_ROOTS:
+    for root in PAGE_COMPARISON_BASES:
         table = _read(os.path.join(directory, root), name)
         if table is not None:
             return table

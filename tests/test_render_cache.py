@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from vocab_growth import environment as env
-from vocab_growth import render_cache
+from vocab_growth import render_cache, report_cells
 
 MODEL_PAGES = Path(__file__).resolve().parents[1] / "docs" / "models"
 
@@ -97,29 +97,53 @@ def test_a_new_or_changed_comparison_invalidates_only_its_models_render(output_r
     assert files() != rewritten, "a removed recovery file must invalidate the render"
 
 
-def test_the_checkpoint_follows_every_comparison_a_model_page_reads(tmp_path):
-    """The checkpoint's search repeats each page's `comparison_path`; keep them in step.
+def test_the_checkpoint_follows_every_comparison_a_model_page_reads(tmp_path, monkeypatch):
+    """Run each page's comparison cells and record the files they open.
 
-    A page that read a file the checkpoint does not hash, from another base or
-    subdirectory or under a name without the model key, would be served stale.
+    A page that read a file the checkpoint does not hash would be served stale.
     """
+    opened = []
+    read = report_cells._read
+
+    def recorded(directory, name):
+        table = read(directory, name)
+        if table is not None:
+            opened.append((Path(directory) / f"{name}.csv").resolve())
+        return table
+
+    monkeypatch.setattr(report_cells, "_read", recorded)
     checked = 0
     for page in sorted(MODEL_PAGES.glob("vg*/index.qmd")):
-        text = page.read_text(encoding="utf-8")
-        reads = re.findall(r'comparison_path\("([^"]+)"\)', text)
-        if not reads:
+        calls = re.findall(
+            r'^(render_(?:robustness|recovery)_matrix)\("(VG\d\d)"(.*)\)$',
+            page.read_text(encoding="utf-8"),
+            re.MULTILINE,
+        )
+        if not calls:
             continue
-        definition = text[text.index("def comparison_path("):].split("return None", 1)[0]
-        bases = tuple(re.findall(r'Path\("([^"]+)"\)', definition))
-        assert bases == render_cache.PAGE_COMPARISON_BASES, page
-
         key = page.parent.name
-        root = tmp_path / key
-        model_dir = root / "models" / f"{key.upper()}-test"
+        model_dir = tmp_path / key / "models" / f"{key.upper()}-test"
         model_dir.mkdir(parents=True)
-        for name in reads:
-            _touch(root / "comparisons" / name)
-        found = render_cache.page_comparison_inputs(str(model_dir), key.upper())
-        assert sorted(p.name for p in found) == sorted(Path(name).name for name in reads), page
+        comparisons = tmp_path / key / "comparisons"
+        _touch(comparisons / f"sensitivity/robustness_matrix_{key}.csv", "variant\na\n")
+        _touch(comparisons / f"recovery/recovery_matrix_{key}.csv", "replicate\nr01\n")
+        _touch(comparisons / f"recovery/recovery_{key}_r01.csv", "quantity\nrho_uq\n")
+
+        opened.clear()
+        for name, model_id, options in calls:
+            assert model_id == key.upper(), f"{page} shows another model's comparison"
+            quantities = ("rho_uq",) if "quantities=" in options else None
+            getattr(report_cells, name)(
+                model_id,
+                directory=str(model_dir),
+                **({"quantities": quantities} if quantities else {}),
+            )
+        followed = {
+            path.resolve()
+            for path in render_cache.page_comparison_inputs(str(model_dir), key.upper())
+        }
+        # The robustness and recovery tables, and the replicate where one is shown.
+        assert len(opened) == len(calls) + any("quantities=" in c[2] for c in calls), page
+        assert set(opened) <= followed, page
         checked += 1
-    assert checked, "no model page calls comparison_path; this test's pattern has drifted"
+    assert checked, "no model page shows a comparison; this test's pattern has drifted"

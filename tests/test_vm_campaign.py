@@ -187,7 +187,10 @@ def test_stage_p_rerenders_every_page_that_reads_a_comparison():
     assert len(rendered) == len(set(rendered)), "a page is re-rendered twice"
     reading = {
         key for key in CATALOGUE
-        if "comparison_path(" in (MODEL_PAGES / key / "index.qmd").read_text(encoding="utf-8")
+        if re.search(
+            r"render_(?:robustness|recovery)_matrix\(",
+            (MODEL_PAGES / key / "index.qmd").read_text(encoding="utf-8"),
+        )
     }
     # A deferred model has no fit, so its page cannot be rendered.
     assert set(rendered) == reading & set(REFITTED), sorted(set(rendered) ^ (reading & set(REFITTED)))

@@ -359,7 +359,7 @@ stage_P() {
     # a table written by a retried step after a page's first re-render would
     # otherwise never reach it, and the checkpoint skips a page whose inputs are
     # unchanged that day. Pages of deferred models have no fit to render.
-    for model in vg10 vg11 vg12 vg15 vg20 vg21 vg24 vg26; do
+    for model in vg10 vg11 vg12 vg15 vg20 vg21 vg23 vg24 vg25 vg26; do
         specs+=("P-render-$model::${PY[*]} scripts/fit_model.py $model --config rep --render-only")
     done
     serial "${specs[@]}" || return 1
