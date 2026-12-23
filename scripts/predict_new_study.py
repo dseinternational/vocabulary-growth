@@ -644,8 +644,8 @@ def within_child(
     return pd.concat(out, ignore_index=True), lpd
 
 
-def _external_study_check(study: str, model_key: str, model_dir: str) -> str:
-    """Check membership in this fit, including when an archived fit is requested."""
+def _training_studies(model_key: str, model_dir: str) -> tuple[set[str], str]:
+    """The case-folded studies in this fit, which may be archived, and their source."""
     manifest = Path(model_dir) / "fit_manifest.json"
     if not manifest.is_file():
         raise ValueError(f"{model_key}: the fit manifest is missing. Training study membership is unknown.")
@@ -662,14 +662,27 @@ def _external_study_check(study: str, model_key: str, model_dir: str) -> str:
             raise ValueError(f"{model_key}: cannot verify training studies against this fit's analysis frame.")
         studies = frame["study"].unique()
         source = "verified analysis frame"
-    if study.casefold() in {str(name).strip().casefold() for name in studies}:
+    return {str(name).strip().casefold() for name in studies}, source
+
+
+def _external_study_check(study: str, model_key: str, model_dir: str) -> str:
+    studies, source = _training_studies(model_key, model_dir)
+    if study.casefold() in studies:
         raise ValueError(f"{model_key} was fitted on study {study!r}. Its data cannot score external predictions.")
+    return source
+
+
+def _in_sample_study_check(study: str, model_key: str, model_dir: str) -> str:
+    studies, source = _training_studies(model_key, model_dir)
+    if study.casefold() not in studies:
+        raise ValueError(f"{model_key} was not fitted on study {study!r}, so its profile is not in-sample.")
     return source
 
 
 def load_frame(
     path: str, *, require_spoken: bool = True, n_trials: int | None = None,
     study: str | None = None, external_fits: dict[str, str] | None = None,
+    in_sample_fits: dict[str, str] | None = None,
 ) -> tuple[pd.DataFrame, dict]:
     """Read complete observations for the requested outcomes on this form.
 
@@ -679,6 +692,9 @@ def load_frame(
     Use raw counts on the fitted reference scale. A shorter form constrains the
     observed counts. It does not rescale them or censor predictions. When supplied,
     n_trials also bounds every count that can enter the fitted count likelihood.
+
+    The study must be absent from every fit in external_fits. Only a descriptive
+    profile may pass in_sample_fits instead, whose fits must all include it.
     """
     frame = pd.read_csv(path)
     study = study.strip() if study else None
@@ -692,14 +708,18 @@ def load_frame(
             if supplied_study and supplied_study.casefold() != study.casefold():
                 raise ValueError(f"--study {supplied_study!r} conflicts with the CSV study {study!r}.")
     provenance = {}
-    if external_fits:
+    fits, check = (
+        (in_sample_fits, _in_sample_study_check) if in_sample_fits
+        else (external_fits, _external_study_check)
+    )
+    if fits:
         if not study:
             raise ValueError("Supply --study with the source study identifier when the CSV has no study identifier.")
         provenance = {
             "study": study,
             "study_id_source": "--study" if supplied_study else "CSV study column",
             "training_studies_checked": {
-                key: _external_study_check(study, key, directory) for key, directory in external_fits.items()
+                key: check(study, key, directory) for key, directory in fits.items()
             },
         }
     has_spoken = "spoken" in frame and bool(frame["spoken"].notna().any())

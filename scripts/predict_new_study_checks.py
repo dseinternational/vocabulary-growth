@@ -24,6 +24,12 @@ recovers the fitted per-study offsets with the profile estimator.
 visits, and separately for children with one and two visits. It reads
 comprehension only, so it also accepts an external study with no spoken count.
 For profile runs, supply ``--study`` when the frame lacks a study identifier.
+The study must be absent from every model's fit, unless ``--in-sample`` says that
+all of them include it. An in-sample profile estimates the offset again from the
+study's rows, against the population curve. It does not use the study's fitted
+offset or its children's fitted effects, but the curve and the scales were fitted
+with those rows, so it describes the fit and is not a held-out score. Its output
+is marked as in-sample.
 Several bandings
 may be given; the first is the primary one and the rest are there to show how
 much the band-to-band spread depends on where the cuts fall. For each banding
@@ -329,10 +335,16 @@ def run_controls(args, root):
 def run_profile(args, root):
     model_keys = args.models.split(",")
     n_trials = min(MODEL_REGISTRY[key].n_trials for key in model_keys)
+    fits = {key: pns._model_dir(key, root) for key in model_keys}
     frame, counts = pns.load_frame(
         args.frame, require_spoken=False, n_trials=n_trials, study=args.study,
-        external_fits={key: pns._model_dir(key, root) for key in model_keys},
+        **({"in_sample_fits": fits} if args.in_sample else {"external_fits": fits}),
     )
+    if args.in_sample:
+        print(
+            f"[in-sample] {', '.join(model_keys)}: fitted on {args.study}. "
+            "This profile describes the fit and is not a held-out score."
+        )
     odir = _out_dir(root, args.label)
     rng = np.random.default_rng(args.seed)
     records, fine, contributing = [], [], {}
@@ -371,9 +383,12 @@ def run_profile(args, root):
     pd.concat(fine, ignore_index=True).to_csv(
         os.path.join(odir, "oos_offset_by_month.csv"), index=False
     )
-    print("\n=== comprehension offset by age band, visit and pairing")
+    sample = " (in-sample)" if args.in_sample else ""
+    print(f"\n=== comprehension offset by age band, visit and pairing{sample}")
     print(table.T.to_string())
-    _write_manifest(odir, "profile", args, contributing, args.draws, counts)
+    _write_manifest(
+        odir, "profile", args, contributing, args.draws, counts, in_sample=args.in_sample
+    )
 
 
 # ------------------------------------------------------------------------------- null
@@ -664,12 +679,13 @@ def run_collate(args, root):
 # --------------------------------------------------------------------------- manifest
 
 
-def _write_manifest(odir, command, args, contributing, draws, counts=None):
+def _write_manifest(odir, command, args, contributing, draws, counts=None, **record):
     from vocab_growth.comparisons_provenance import fit_manifest_fingerprint
 
     payload = {
         "generated_at_utc": datetime.now(UTC).isoformat(),
         "command": command,
+        **record,
         "arguments": {k: v for k, v in vars(args).items() if k != "func"},
         "posterior_draws_used": int(draws),
         "contributing_fits": {
@@ -684,7 +700,7 @@ def _write_manifest(odir, command, args, contributing, draws, counts=None):
         json.dump(payload, fh, indent=2)
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -704,6 +720,14 @@ def main() -> None:
     p = sub.add_parser("profile")
     p.add_argument("--frame", required=True)
     p.add_argument("--study", help="source study identifier, required when absent from the CSV")
+    p.add_argument(
+        "--in-sample",
+        action="store_true",
+        help=(
+            "profile a study that every model was fitted to; requires --study and "
+            "a --label ending in -in-sample, so that no held-out profile is replaced"
+        ),
+    )
     p.add_argument("--models", default="vg02,vg09,vg10,vg19,vg20,vg22")
     p.add_argument(
         "--bands",
@@ -748,7 +772,17 @@ def main() -> None:
     k.add_argument("--reference", default="vg20")
     k.set_defaults(func=run_collate)
 
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    if args.command == "profile" and args.in_sample:
+        if not args.study:
+            p.error("--in-sample requires --study")
+        if not args.label.endswith("-in-sample"):
+            p.error("--in-sample requires a --label ending in -in-sample")
+    return args
+
+
+def main() -> None:
+    args = parse_args()
     set_output_root(args.out)
     args.func(args, output_root())
 
