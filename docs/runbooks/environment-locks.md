@@ -1,7 +1,7 @@
 # Reproducing the software environment
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04, 2026-11-18, 2026-12-02, 2026-12-05, 2026-12-09, 2026-12-12 and 2026-12-20, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11, and from Claude Code/Opus 5.6 on 2026-12-22.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-09, 2026-10-13, 2026-10-21, 2026-10-26, 2026-10-28, 2026-11-03, 2026-11-04, 2026-11-18, 2026-12-02, 2026-12-05, 2026-12-09, 2026-12-12, 2026-12-20 and 2026-12-23, and from Claude Code/Opus 5.5 on 2026-09-27, 2026-09-28, 2026-10-10 and 2026-11-11, and from Claude Code/Opus 5.6 on 2026-12-22.
 
 Install `uv` on Linux x86-64 or ARM64, Apple Silicon macOS, or native Windows x86-64. The lock covers CPU installations. GPU drivers and CUDA depend on the host. On Windows PowerShell, set `$env:PYTHONUTF8 = '1'` for Unicode console output.
 
@@ -199,3 +199,13 @@ The shared library advances to `v0.19.7` at `5bb1992a43a43cf7ea8a7f411f0cffb42e7
 The `environments` list in `pyproject.toml` now names CPython. Without it, uv also resolved for PyPy on Python 3.15, for which the pinned `jaxlib` has no wheels, and `uv lock` failed for any change to the dependencies. The locked packages for the four supported platforms are the same.
 
 JAX 0.12.2 is available. The CPU sampling pin stays because the slowdown that prompted it was measured on Apple Silicon and 0.12.2 has not been timed there. PyMC requires `cachetools<8`. The documentation tools, Node.js 26.15.1, the GitHub Actions and the Hatchling and development minimums were current when checked.
+
+### Dependency refresh on 23 December 2026
+
+<!-- cspell:words jsonpointer Pygments -->
+
+The Python lock advances `jsonpointer` to 3.13 and Pygments to 2.21.1. The Pygments release fixes cases where highlighting took too long or failed to finish. [jsonpointer release](https://pypi.org/project/jsonpointer/3.13/), [Pygments release notes](https://pygments.org/docs/changelog/#version-2-21-1).
+
+The JAX and `jaxlib` CPU sampling pin remains at 0.12.0.1. PyMC 6.5.1 still requires `cachetools<8`. The shared library, Hatchling, Node.js, pnpm, documentation packages and GitHub Actions had no compatible updates when checked.
+
+On Apple Silicon with Python 3.14.11, the regenerated vocabulary CSV, prepared-frame hashes for all 23 registered models and executable signature match the previous lock.
