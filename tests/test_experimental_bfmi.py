@@ -68,21 +68,21 @@ def experiment(request, tmp_path_factory):
     spec = importlib.util.spec_from_file_location(f"{request.param}_under_test", script)
     module = importlib.util.module_from_spec(spec)
     root = tmp_path_factory.mktemp(request.param)
-    (root / "geom").mkdir()
     values = np.random.default_rng(17).normal(size=(3, 50))
     trace = _trace((("chain", "draw"), values))
     output = io.StringIO()
     isfile = os.path.isfile
     read_csv = pd.read_csv
 
-    # Two archived scripts run on import. Supply synthetic archive reads and
-    # put compare_arms' summary beside a temporary __file__, away from the repo.
+    # verify_geometry runs on import, so supply synthetic archive reads.
     with pytest.MonkeyPatch.context() as patch, contextlib.redirect_stdout(output):
+        patch.syspath_prepend(script.parent)
         patch.setitem(sys.modules, spec.name, module)
-        patch.setattr(module, "__file__", str(root / script.name))
         patch.setattr(az, "from_netcdf", lambda _path: trace)
         patch.setattr(
-            os.path, "isfile", lambda path: str(path).startswith("/scratch/") or isfile(path)
+            os.path,
+            "isfile",
+            lambda path: str(path).startswith(("/scratch/", str(root))) or isfile(path),
         )
         patch.setattr(
             pd,
@@ -94,6 +94,8 @@ def experiment(request, tmp_path_factory):
             ),
         )
         spec.loader.exec_module(module)
+        if request.param == "compare_arms":
+            module.main(str(root))
     return module, trace, output.getvalue(), root
 
 
@@ -158,7 +160,7 @@ def test_recorded_scores_and_gate_decisions_are_preserved(experiment, monkeypatc
     module, trace, output, root = experiment
     expected_bfmi = _previous_bfmi(trace)
     if module.__name__ == "compare_arms_under_test":
-        records = json.loads((root / "geom/summary.json").read_text())
+        records = json.loads((root / "geom-summary.json").read_text())
         assert [row["arm"] for row in records] == module.ARMS
         for row in records:
             assert row["min_bfmi"] == pytest.approx(expected_bfmi.min())

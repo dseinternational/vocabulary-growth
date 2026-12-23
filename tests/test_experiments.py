@@ -47,7 +47,7 @@ def load(monkeypatch):
     def _load(name):
         spec = _spec(name)
         module = importlib.util.module_from_spec(spec)
-        monkeypatch.setattr(sys, "path", list(sys.path))
+        monkeypatch.setattr(sys, "path", [str(EXPERIMENTS), *sys.path])
         monkeypatch.setitem(sys.modules, spec.name, module)
         spec.loader.exec_module(module)
         return module
@@ -392,14 +392,9 @@ def test_an_interrupted_rhat_scan_resumes(load, monkeypatch, output_root):
     assert len(pd.read_csv(out / "rhat_by_parameter.csv")) == 2
 
 
-def test_the_geometry_comparison_creates_its_summary_directory(monkeypatch, tmp_path):
-    """The script has no main guard: importing it with no traces runs it to the end."""
-    spec = _spec("compare_arms")
-    module = importlib.util.module_from_spec(spec)
-    module.__file__ = str(tmp_path / "compare_arms.py")
-    monkeypatch.setattr("os.path.isfile", lambda _path: False)
-    spec.loader.exec_module(module)
-    assert json.loads((tmp_path / "geom" / "summary.json").read_text()) == []
+def test_the_geometry_comparison_writes_its_summary_beside_the_arms(load, tmp_path):
+    load("compare_arms").main(str(tmp_path))
+    assert json.loads((tmp_path / "geom-summary.json").read_text()) == []
 
 
 # --- printed statements ---------------------------------------------------------------

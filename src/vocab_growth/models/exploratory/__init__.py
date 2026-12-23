@@ -84,8 +84,3 @@ def write_exploratory_marker(
         json.dump(payload, handle, indent=2, sort_keys=True)
         handle.write("\n")
     return path
-
-
-def is_exploratory_output(output_dir: str) -> bool:
-    """Whether ``output_dir`` was produced by an exploratory module."""
-    return os.path.isfile(os.path.join(output_dir, EXPLORATORY_MARKER_FILENAME))

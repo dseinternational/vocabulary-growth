@@ -39,13 +39,10 @@ import json
 import os
 import time
 from multiprocessing import freeze_support
-from typing import Any
 
 import numpy as np
 import pandas as pd
-from dse_research_utils.statistics.diagnostics import (
-    bfmi_per_chain as _shared_bfmi_per_chain,
-)
+from _bfmi import bfmi_per_chain
 
 ARMS = ("baseline", "repeaters", "pinned", "pinned-baseline")
 MODEL_KEY = "vg13"
@@ -230,16 +227,6 @@ def _flat(idata, name):
 
 def _scalar_names(idata):
     return [n for n, v in idata.posterior.data_vars.items() if v.values.ndim == 2]
-
-
-def bfmi_per_chain(idata: Any) -> np.ndarray:
-    """Return per-chain values; stop if energy diagnostics are unavailable."""
-    if "energy" not in idata.sample_stats:
-        raise KeyError("energy")
-    values = _shared_bfmi_per_chain(idata)
-    if values is None:
-        raise ValueError("Energy diagnostics cannot be read in chain and draw order")
-    return np.asarray(values, dtype=float)
 
 
 def _summarise(x: np.ndarray) -> dict:
