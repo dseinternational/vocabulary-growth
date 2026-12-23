@@ -4,14 +4,16 @@
 """Check reporting-age policy against recognised fitted-output tables.
 
 Read ages from columns and from age-labelled probability-table headers.
-Several-outcome files need per-series checks. Fit-directory tests skip absent
-fits; policy tests run on a fresh checkout. Filename mapping limits which
-artefacts this audit can classify.
+Several-outcome files need per-series checks. Each check runs on a synthetic
+output directory, with and without a table past its cap, and on any fits in the
+local output root. Filename mapping limits which artefacts this audit can
+classify.
 """
 
 import glob
 import os
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -190,10 +192,8 @@ def test_outcome_mapping_rejects_the_unexpected():
         quantity_for_outcome("signed")
 
 
-@needs_fit
-@pytest.mark.parametrize(("model_id", "output_dir"), FITTED, ids=[m for m, _ in FITTED])
-def test_every_table_respects_its_outcome_cap(model_id, output_dir):
-    """No table may carry an age past its own outcome's reporting cap."""
+def tables_past_their_cap(model_id, output_dir):
+    """List tables with an age past their own outcome's reporting cap."""
     config = MODEL_REGISTRY[model_id]
     offenders = []
     for path in sorted(glob.glob(os.path.join(output_dir, "*.csv"))):
@@ -217,19 +217,11 @@ def test_every_table_respects_its_outcome_cap(model_id, output_dir):
                 continue
             label = getattr(quantity, "value", quantity)
             offenders.append(f"{stem}: max age {ages.max():g} > {label} cap {cap:g}")
-    assert not offenders, (
-        f"{model_id} reports past its caps:\n  " + "\n  ".join(offenders)
-    )
+    return offenders
 
 
-@needs_fit
-@pytest.mark.parametrize(("model_id", "output_dir"), FITTED, ids=[m for m, _ in FITTED])
-def test_age_keyed_columns_respect_their_cap(model_id, output_dir):
-    """``pmf``/``cdf`` carry age in the column names (``pmf_84m``).
-
-    This is the shape a first audit missed, so it gets its own check rather than
-    relying on the age-column scan above.
-    """
+def age_keyed_columns_past_their_cap(model_id, output_dir):
+    """List ``pmf``/``cdf`` columns, which carry age in their names (``pmf_84m``)."""
     config = MODEL_REGISTRY[model_id]
     offenders = []
     for path in sorted(glob.glob(os.path.join(output_dir, "*.csv"))):
@@ -252,20 +244,17 @@ def test_age_keyed_columns_respect_their_cap(model_id, output_dir):
             if float(token) > cap + 1e-6:
                 label = getattr(quantity, "value", quantity)
                 offenders.append(f"{stem}: column {column} > {label} cap {cap:g}")
-    assert not offenders, (
-        f"{model_id} has age-keyed columns past its caps:\n  " + "\n  ".join(offenders)
-    )
+    return offenders
 
 
-@needs_fit
-@pytest.mark.parametrize(("model_id", "output_dir"), FITTED, ids=[m for m, _ in FITTED])
-def test_joint_trajectory_trims_each_series_independently(model_id, output_dir):
-    """The one figure with two outcomes: understood must stop before spoken."""
+def joint_trajectory_problems(model_id, output_dir):
+    """Check the two-outcome tables: understood must stop before spoken."""
     config = MODEL_REGISTRY[model_id]
     u_cap = max_age_for(config, ReportedQuantity.UNDERSTOOD)
     s_cap = max_age_for(config, ReportedQuantity.SPOKEN)
     if u_cap is None or s_cap is None:
-        pytest.skip("model does not cap both outcomes")
+        return []
+    problems = []
     for stem in ("joint_trajectory", "joint_trajectory_intervals"):
         path = os.path.join(output_dir, f"{stem}.csv")
         if not os.path.isfile(path):
@@ -274,22 +263,18 @@ def test_joint_trajectory_trims_each_series_independently(model_id, output_dir):
         ages = pd.to_numeric(table["age_months"], errors="coerce")
         u = pd.to_numeric(table["understood_median"], errors="coerce")
         s = pd.to_numeric(table["spoken_median"], errors="coerce")
-        assert ages.max() <= s_cap + 1e-6, f"{stem} runs past the spoken cap"
-        assert u[ages > u_cap + 1e-6].isna().all(), (
-            f"{stem} reports understood past {u_cap:g}"
-        )
-        assert s[ages <= s_cap + 1e-6].notna().any(), (
-            f"{stem} has no spoken values inside the spoken cap"
-        )
+        if ages.max() > s_cap + 1e-6:
+            problems.append(f"{stem} runs past the spoken cap")
+        if u[ages > u_cap + 1e-6].notna().any():
+            problems.append(f"{stem} reports understood past {u_cap:g}")
+        if s[ages <= s_cap + 1e-6].isna().all():
+            problems.append(f"{stem} has no spoken values inside the spoken cap")
+    return problems
 
 
-@needs_fit
-@pytest.mark.parametrize(("model_id", "output_dir"), FITTED, ids=[m for m, _ in FITTED])
-def test_known_stale_entries_are_still_needed(model_id, output_dir):
-    """A stale-artefact exemption must not outlive the refit that clears it."""
-    stale = KNOWN_STALE.get(model_id)
-    if not stale:
-        pytest.skip("no known-stale artefacts recorded")
+def unneeded_exemptions(model_id, output_dir):
+    """List stale-artefact exemptions that have outlived the refit that clears them."""
+    stale = KNOWN_STALE.get(model_id, set())
     config = MODEL_REGISTRY[model_id]
     unnecessary = []
     for stem in sorted(stale):
@@ -308,32 +293,29 @@ def test_known_stale_entries_are_still_needed(model_id, output_dir):
         ages = pd.to_numeric(table[age_col], errors="coerce").dropna()
         if len(ages) and ages.max() <= cap + 1e-6:
             unnecessary.append(f"{stem} (now complies)")
-    assert not unnecessary, (
-        f"{model_id}: remove these from KNOWN_STALE — they no longer need it:\n  "
-        + "\n  ".join(unnecessary)
-    )
+    return unnecessary
 
 
-@needs_fit
-@pytest.mark.parametrize(("model_id", "output_dir"), FITTED, ids=[m for m, _ in FITTED])
-def test_modality_trajectories_trims_each_series_independently(model_id, output_dir):
-    """Retain the widest shared age column and mask each series beyond its own cap."""
+def modality_trajectory_problems(model_id, output_dir):
+    """Check that each series stops at its own cap on the widest shared age column."""
     path = os.path.join(output_dir, "modality_trajectories.csv")
     if not os.path.isfile(path):
-        pytest.skip("not a trivariate model")
+        return []
     config = MODEL_REGISTRY[model_id]
     u_cap = max_age_for(config, ReportedQuantity.UNDERSTOOD)
     s_cap = max_age_for(config, ReportedQuantity.SPOKEN)
     sign_cap = max_age_for(config, ReportedQuantity.SIGNED)
     if None in (u_cap, s_cap, sign_cap):
-        pytest.skip("model does not cap every modality")
+        return []
 
+    problems = []
     table = pd.read_csv(path)
     ages = pd.to_numeric(table["age_months"], errors="coerce")
     widest = max(u_cap, s_cap, sign_cap)
-    assert ages.max() <= widest + 1e-6, (
-        f"modality_trajectories runs to {ages.max():g}, past the widest cap {widest:g}"
-    )
+    if ages.max() > widest + 1e-6:
+        problems.append(
+            f"modality_trajectories runs to {ages.max():g}, past the widest cap {widest:g}"
+        )
 
     # p_any is a ratio of understood built from the signed ratio: the tighter of
     # the comprehension and signing caps binds (it was min(spoken, signed) until
@@ -346,9 +328,113 @@ def test_modality_trajectories_trims_each_series_independently(model_id, output_
         ("any_median", any_cap),
     ):
         values = pd.to_numeric(table[column], errors="coerce")
-        assert values[ages > cap + 1e-6].isna().all(), (
-            f"modality_trajectories reports {column} past {cap:g}"
+        if values[ages > cap + 1e-6].notna().any():
+            problems.append(f"modality_trajectories reports {column} past {cap:g}")
+        if values[ages <= cap + 1e-6].isna().all():
+            problems.append(f"modality_trajectories has no {column} values inside its cap")
+    return problems
+
+
+CHECKS = (
+    tables_past_their_cap,
+    age_keyed_columns_past_their_cap,
+    joint_trajectory_problems,
+    modality_trajectory_problems,
+    unneeded_exemptions,
+)
+
+
+@needs_fit
+@pytest.mark.parametrize("check", CHECKS)
+@pytest.mark.parametrize(("model_id", "output_dir"), FITTED, ids=[m for m, _ in FITTED])
+def test_the_fits_on_disk_respect_their_caps(model_id, output_dir, check):
+    problems = check(model_id, output_dir)
+    assert not problems, f"{model_id}:\n  " + "\n  ".join(problems)
+
+
+#: The last age VG15 reports in each synthetic table, from its declared caps.
+VG15_LAST_AGE = {
+    "posterior_summary_u": 72,
+    "posterior_summary_s": 90,
+    "posterior_summary_sign": 84,
+    "posterior_summary_q": 72,
+    "signed_rate": 72,
+}
+#: And in each series of the tables that hold several.
+VG15_SERIES = {
+    "joint_trajectory": {"understood_median": 72, "spoken_median": 90},
+    "modality_trajectories": {
+        "understood_median": 72,
+        "spoken_median": 90,
+        "signed_median": 84,
+        "any_median": 72,
+    },
+}
+
+
+def _write_vg15_output(directory, *, past=None):
+    """Write VG15-shaped tables that respect its caps, except the one named ``past``."""
+    grid = np.arange(12, 103, 6)
+    for stem, last in VG15_LAST_AGE.items():
+        ages = grid[grid <= last + 6 * (stem == past)]
+        pd.DataFrame({"age_months": ages, "median": 1.0}).to_csv(
+            directory / f"{stem}.csv", index=False
         )
-        assert values[ages <= cap + 1e-6].notna().any(), (
-            f"modality_trajectories has no {column} values inside its cap"
+    for stem, last in (("pmf_u", 72), ("cdf_sign", 84)):
+        ages = grid[grid <= last + 6 * (stem == past)]
+        pd.DataFrame({f"{stem[:3]}_{age}m": [0.5] for age in ages}).to_csv(
+            directory / f"posterior_predictive_{stem}.csv", index=False
         )
+    for stem, series in VG15_SERIES.items():
+        ages = grid[grid <= 90 + 6 * (past == f"{stem}:age_months")]
+        table = pd.DataFrame({"age_months": ages})
+        for column, last in series.items():
+            limit = last + 6 * (past == f"{stem}:{column}")
+            table[column] = np.where(ages <= limit, 1.0, np.nan)
+        table.to_csv(directory / f"{stem}.csv", index=False)
+
+
+def _problems(model_id, directory):
+    return [problem for check in CHECKS for problem in check(model_id, str(directory))]
+
+
+def test_an_output_directory_within_its_caps_passes(tmp_path):
+    _write_vg15_output(tmp_path)
+    assert _problems("vg15", tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "past",
+    [
+        *VG15_LAST_AGE,
+        "pmf_u",
+        "cdf_sign",
+        "joint_trajectory:age_months",
+        "joint_trajectory:understood_median",
+        "modality_trajectories:age_months",
+        "modality_trajectories:understood_median",
+        "modality_trajectories:signed_median",
+        "modality_trajectories:any_median",
+    ],
+)
+def test_one_age_past_a_cap_is_reported(tmp_path, past):
+    _write_vg15_output(tmp_path, past=past)
+    (problem,) = _problems("vg15", tmp_path)
+    assert past.partition(":")[0] in problem
+
+
+def test_a_single_outcome_table_takes_its_models_outcome(tmp_path):
+    """VG12's probability table names no outcome and is capped at 25 months."""
+    path = tmp_path / "posterior_predictive_pmf.csv"
+    pd.DataFrame({"pmf_24m": [0.5]}).to_csv(path, index=False)
+    assert _problems("vg12", tmp_path) == []
+    pd.DataFrame({"pmf_24m": [0.5], "pmf_27m": [0.5]}).to_csv(path, index=False)
+    assert len(_problems("vg12", tmp_path)) == 1
+
+
+def test_an_exemption_covers_a_stale_table_only_until_it_complies(tmp_path, monkeypatch):
+    monkeypatch.setitem(KNOWN_STALE, "vg15", {"signed_rate"})
+    _write_vg15_output(tmp_path, past="signed_rate")
+    assert _problems("vg15", tmp_path) == []
+    _write_vg15_output(tmp_path)
+    assert _problems("vg15", tmp_path) == ["signed_rate (now complies)"]

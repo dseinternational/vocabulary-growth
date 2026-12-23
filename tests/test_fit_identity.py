@@ -375,16 +375,22 @@ def test_a_missing_definition_is_a_difference_rather_than_a_pass():
         assert differences and differences[0].field == "<definition>"
 
 
-def test_the_structural_variants_each_differ_from_their_parent_in_the_graph():
-    """VG19, VG20 and VG22 are VG10 plus one structure, and it must be graph-class."""
-    for variant in (VG19, VG20, VG22):
-        differences = definition_differences(normalise_for_json(VG10), variant)
-        graph = {
-            difference.field
-            for difference in differences
-            if difference.role is FieldRole.GRAPH
-        }
-        assert graph, f"{variant.model_id} differs from VG10 in no graph field"
+@pytest.mark.parametrize(
+    ("variant", "fields"),
+    [
+        (VG19, {"subject_slope_ref_age_months", "tau_subj_u_sigma", "tau_subj_q_sigma"}),
+        (VG20, {"subject_re_correlation_eta", "sex_effect_sigma"}),
+        (VG22, {"subject_factor"}),
+    ],
+    ids=["vg19", "vg20", "vg22"],
+)
+def test_the_structural_variants_differ_from_vg10_in_the_graph_as_described(
+    variant, fields
+):
+    """Each adds the structure it is named for to VG10, and nothing else in the graph."""
+    differences = definition_differences(normalise_for_json(VG10), variant)
+    graph = {d.field for d in differences if d.role is FieldRole.GRAPH}
+    assert graph == fields
 
 
 # --- what the manifest records --------------------------------------------------

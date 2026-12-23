@@ -86,11 +86,14 @@ def test_the_prose_headline_lists_match_their_commands():
     drifting apart is how VG22 came to be described as a DS model in one place
     and absent from the pool in the other.
     """
-    section = _parallel_section()
-    for bullet in re.finditer(
-        r"^- \*\*(?:DS|TD) models\*\* \(`([^`]+)`\)", section, re.MULTILINE
-    ):
-        prose = set(bullet.group(1).split())
+    bullets = list(
+        re.finditer(
+            r"^- \*\*(DS|TD) models\*\* \(`([^`]+)`\)", _parallel_section(), re.MULTILINE
+        )
+    )
+    assert [bullet.group(1) for bullet in bullets] == ["DS", "TD"]
+    for bullet in bullets:
+        prose = set(bullet.group(2).split())
         command = next(
             (set(group) for group in _model_lists() if set(group) & prose), set()
         )
