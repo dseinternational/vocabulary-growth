@@ -17,7 +17,7 @@
 #   B  refit VG10 for the named data and prior checks only
 #   C  data, fallback and selected VG10 arms, the VG20, VG24 and VG25 arms,
 #      the VG25 wave-forward score and recovery for the DS models, VG11 and VG12
-#   D  the remaining arms of the nine, recovery for VG21, VG23 and VG26,
+#   D  the remaining scheduled arms of the nine, recovery for VG21, VG23 and VG26,
 #      the Gompertz comparison (#330) and the TD held-out k-fold (#240)
 #   P  substantive comparisons, the us_03 profile against VG20, robustness
 #      matrices for the scheduled arms, re-renders of the model pages that read
@@ -37,6 +37,7 @@ set -uo pipefail
 die() { echo "campaign: $*" >&2; exit 1; }
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+SELF=$REPO/scripts/vm/campaign.sh  # absolute, because the script changes directory below
 ENV_FILE=${VG_VM_ENV:-$HOME/.config/vocabulary-growth/vm.env}
 [[ -f $ENV_FILE ]] || die "no $ENV_FILE; run scripts/vm/bootstrap.sh first"
 # shellcheck source=/dev/null
@@ -51,6 +52,7 @@ cd "$REPO" || die "cannot enter $REPO"
 TAG=$(git describe --tags --exact-match --match 'fits/*' HEAD 2>/dev/null) \
     || die "HEAD is not at a fits/* tag; a campaign runs only from a pinned checkout"
 OUT=$DSE_VOCAB_GROWTH_OUTPUT_DIR
+[[ $OUT != *[[:space:]]* ]] || die "the output root may not contain a space: $OUT"
 STATE="$OUT/campaign/${TAG//\//-}"
 POOL=${VG_POOL:-5}               # concurrent DS fits: chains (6) x POOL <= physical cores
 MIN_FREE_GB=${VG_MIN_FREE_GB:-24}  # hold a pooled launch below this much available memory
@@ -173,16 +175,15 @@ D_DS_ARMS=(
     "vg15 conc-hi"
 )
 
-# Stage D, typically developing: every arm of the five TD models (#240),
-# strictly serial.
+# Stage D, typically developing: the arms of the five TD models (#240),
+# strictly serial. DEFERRED_GATE_ARMS lists the three left out.
 D_TD_ARMS=(
     "vg11 tau-wide" "vg11 tau-narrow" "vg11 single-admin" "vg11 anchor-broad"
     "vg11 eta-wide" "vg11 no-study-threshold" "vg11 study-age-slopes"
-    "vg11 a1-tau-age-varying"
     "vg12 single-admin" "vg12 lo-anchor-broad" "vg12 hi-anchor-broad" "vg12 eta-narrow"
-    "vg12 no-study-threshold" "vg12 study-age-slopes" "vg12 a1-tau-age-varying"
+    "vg12 no-study-threshold" "vg12 study-age-slopes"
     "vg21 vague-anchors" "vg21 no-study-threshold" "vg21 study-age-slopes"
-    "vg21 a1-tau-age-varying" "vg21 eta-q-wide" "vg21 single-admin"
+    "vg21 eta-q-wide" "vg21 single-admin"
     "vg23 eta-flat" "vg23 no-study-threshold" "vg23 study-age-slopes" "vg23 eta-q-wide"
     "vg26 no-study-threshold" "vg26 study-age-slopes" "vg26 eta-q-wide"
     "vg26 single-admin" "vg26 vague-anchors"
@@ -212,6 +213,9 @@ DEFERRED_ARMS=(
     "vg10 eta-u-narrow" "vg10 clamp-both" "vg10 a1-tau-age-varying"
     "vg10 paired-only" "vg10 fallback-dispersion" "vg10 marginal-moments"
 )
+# Arms that the convergence gate refuses however well they sample: it cannot
+# assess their constant concentration slope (#434).
+DEFERRED_GATE_ARMS=("vg11 a1-tau-age-varying" "vg12 a1-tau-age-varying" "vg21 a1-tau-age-varying")
 
 deferred() {
     local model entry
@@ -227,6 +231,9 @@ deferred() {
     for entry in "${DEFERRED_ARMS[@]}"; do
         echo "deferred  arm $entry :: VG10 keeps only the named data and prior checks"
     done
+    for entry in "${DEFERRED_GATE_ARMS[@]}"; do
+        echo "deferred  arm $entry :: cannot pass the convergence gate (#434)"
+    done
 }
 
 # sens_spec MODEL: stage P's robustness-matrix step for MODEL. A model with
@@ -234,7 +241,7 @@ deferred() {
 # deferred ones as unfitted.
 sens_spec() {
     local model=$1 entry m v args=""
-    for entry in "${DEFERRED_ARMS[@]}"; do
+    for entry in "${DEFERRED_ARMS[@]}" "${DEFERRED_GATE_ARMS[@]}"; do
         [[ ${entry%% *} == "$model" ]] || continue
         for entry in "${C_DS_ARMS[@]}" "${C_TD_ARMS[@]}" "${D_DS_ARMS[@]}" "${D_TD_ARMS[@]}"; do
             read -r m v <<<"$entry"
@@ -337,15 +344,14 @@ stage_P() {
     done
     specs+=("P-cmp-compare_ds_td_re::${PY[*]} scripts/compare_ds_td_re.py spoken understood comprehension"
             "P-cmp-prior_vs_posterior::${PY[*]} scripts/prior_vs_posterior.py --table --model vg20 --model vg15")
-    # us_03's comprehension offset by month, age band and visit against VG20,
-    # the model of record for comprehension: the check that the refit absorbed
-    # its departure (#289 task 2.3, #415 items 2.5 and 2.8). us_03 is in the
-    # pool now, so this is an in-sample residual profile, not #288's
-    # out-of-sample score, and its expressive count is spoken and signed words
-    # together, so nothing here scores it as speech. The bandings are #288's.
+    # us_03's comprehension offset from VG20's population curve by month, age
+    # band and visit (#289 task 2.3, #415 items 2.5 and 2.8). VG20 is fitted to
+    # us_03, so this describes the fit and is not #288's held-out score. The
+    # study's expressive count is spoken and signed words together, so nothing
+    # here scores it as speech. The bandings are #288's.
     bands="--bands 17-19,20-25,29-32,33-35 --bands 17-19,20-25,29-35 --bands 17-25,29-35"
     bands+=" --bands 17-19,20-23,24-31,32-35 --bands 18-19,20-20,21-25,29-33,34-35"
-    specs+=("P-cmp-us_03-profile::${PY[*]} scripts/predict_new_study_checks.py --label us_03-in-sample profile --frame data/vocab_data_us_03.csv --models vg20 --max-age 36 $bands")
+    specs+=("P-cmp-us_03-profile::${PY[*]} scripts/predict_new_study_checks.py --label us_03-in-sample profile --in-sample --study us_03 --frame data/vocab_data_us_03.csv --models vg20 --max-age 36 $bands")
     for model in vg10 vg11 vg12 vg15 vg20 vg21 vg23 vg24 vg25 vg26; do
         specs+=("$(sens_spec "$model")")
     done
@@ -364,7 +370,7 @@ stage_P() {
     step P-render-report "${PY[@]}" scripts/render_reports.py docs/report
 }
 
-usage() { sed -n '5,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '5,27p' "$SELF" | sed 's/^# \{0,1\}//'; exit 2; }
 
 run_stages() {
     local stage rc=0
@@ -401,7 +407,12 @@ case $command in
         # from selecting a process in this campaign when memory runs out.
         unit="vg-campaign-$(date -u +%Y%m%dT%H%M%S)"
         setsid nohup systemd-run --user --scope --collect --unit="$unit" -p OOMPolicy=continue \
-            -- "${BASH_SOURCE[0]}" run "$@" >"$STATE/launch-$unit.out" 2>&1 </dev/null &
+            -- "$SELF" run "$@" >"$STATE/launch-$unit.out" 2>&1 </dev/null &
+        pid=$!
+        sleep 2
+        if ! kill -0 "$pid" 2>/dev/null && ! wait "$pid"; then
+            die "$unit stopped at once; read $STATE/launch-$unit.out"
+        fi
         echo "launched $unit; follow: tail -f $STATE/campaign.log"
         ;;
     status)
