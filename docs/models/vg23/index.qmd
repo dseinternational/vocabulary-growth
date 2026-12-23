@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (Claude Code/Opus 5).
@@ -108,6 +108,10 @@ render_priors_table()
 ```
 
 VG23 inherits VG13's trajectory and scale priors and adds sex effects and an LKJ(2) child correlation. This correlation prior favours values near zero but remains informative about magnitude. Use the current prior table and sensitivity output to assess its influence.
+
+## Prior predictive checks {#sec-prior-predictive}
+
+These figures simulate vocabularies from the priors alone, before the data are seen. They plot population-level trajectories, so they do not show the prior on the correlation between child effects.
 
 ![Trajectories for words understood drawn from the priors.](prior_samples_u.png){#fig-prior-samples-u .lightbox fig-align="left"}
 
@@ -246,7 +250,7 @@ render_family_notes()
 
 ![Expected spoken vocabulary against expected understood vocabulary. The curve stays below the diagonal by construction, since a child cannot say more words than they understand.](understood_vs_spoken.png){#fig-understood-vs-spoken .lightbox fig-align="left"}
 
-## Posterior predictions -- words understood
+## Observed counts and dispersion -- words understood
 
 ![Median predicted understood vocabulary against the observed data. The band is **subject-marginal and predictive**: every draw samples a new child's effect and then one administration's count for them, so it approximates where one more child's counts would fall. It is not an uncertainty interval on the population trajectory, which is much narrower.](posterior_predictive_median_trend_u.png){#fig-trend-u .lightbox fig-align="left"}
 
@@ -260,7 +264,7 @@ render_dispersion_scope()
 
 ![How the understood dispersion parameter changes with age, with uncertainty intervals.](posterior_kappa_u.png){#fig-kappa-u .lightbox fig-align="left"}
 
-## Posterior predictions -- words spoken
+## Observed counts and dispersion -- words spoken
 
 ![Median predicted spoken vocabulary against the observed data. The band is **subject-marginal and predictive** in the same sense as the understood figure, and each draw's spoken count is drawn from that same draw's understood count, so it carries the understood spread as well as the production ratio's.](posterior_predictive_median_trend_s.png){#fig-trend-s .lightbox fig-align="left"}
 

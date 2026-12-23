@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 <!-- Robustness section added with assistance from Claude Code/Opus 5.5 on 2026-12-06. -->
 
 ::: {.callout-note}
@@ -450,7 +450,7 @@ The child shifts do not enter the cell likelihoods that identify $\psi$, so $\ps
 
 ![Total expressive vocabulary under the fitted association and under independence. Independence is a comparison assumption, not a general upper bound.](p_any_identified_vs_bound.png){#fig-p-any .lightbox fig-align="left"}
 
-## What signing is worth to the child {#sec-signing-value}
+## What signing is worth to the child {#what-signing-is-worth-to-the-child}
 
 ![Expressive vocabulary split into sign-only, sign-and-speech and speech-only word counts.](signing_composition_words.png){#fig-signing-composition .lightbox fig-align="left"}
 

@@ -1,7 +1,7 @@
 # Model inventory
 
 > [!NOTE]
-> Drafted with assistance from Claude Code and OpenAI Codex. Revised by OpenAI Codex/GPT-6 and Claude Code/Opus 5.5.
+> Drafted with assistance from Claude Code and OpenAI Codex. Revised by OpenAI Codex/GPT-6, Claude Code/Opus 5.5 and Claude Code/Opus 5.6.
 
 > [!WARNING]
 > This study is in progress. A model's reporting role does not certify an existing fit. Validate its definition, data, convergence and provenance before using its output.
@@ -34,7 +34,7 @@ The tables use DS for children with Down syndrome and TD for typically developin
 | [VG13](vg13/index.qmd) | TD         | Understood and spoken         | Joint model at 8–18 months with study and child intercepts.                                           |
 | [VG14](vg14/index.qmd) | DS         | Understood, spoken and signed | Adds a signed share; assumes speech and signing are independent within understood words.              |
 | [VG15](vg15/index.qmd) | DS         | Understood, spoken and signed | Adds the sign–speech association and study and child intercepts.                                      |
-| [VG16](vg16/index.qmd) | DS         | Understood and spoken         | VG09 with earlier comprehension as a predictor of the later spoken share.                             |
+| [VG16](vg16/index.qmd) | DS         | Understood and spoken         | VG10 with earlier comprehension as a predictor of the later spoken share.                             |
 | [VG19](vg19/index.qmd) | DS         | Understood and spoken         | VG10 with child slopes on comprehension and the spoken share.                                         |
 | [VG20](vg20/index.qmd) | DS         | Understood and spoken         | VG10 with correlated child intercepts and a sex covariate.                                            |
 | [VG21](vg21/index.qmd) | TD         | Understood and spoken         | Widens VG13's window to 8–22 months; includes sex.                                                    |
@@ -63,7 +63,7 @@ A model of record supplies a specified reported quantity. A TD reference supplie
 | VG19, VG22                                                 | **Development steps** for child rates of change. Their rate magnitudes are not adopted for reporting.                                                       |
 | VG13                                                       | **Superseded** by VG21 for matched-comprehension comparisons; retained as the narrower-window comparison for VG23.                                          |
 
-VG25 and VG26 are unclassified candidates. Registration alone does not establish a reporting role. On 2026-12-06 the study owner kept both unclassified for the next fit tag ([#415](https://github.com/dseinternational/vocabulary-growth/issues/415) item 1.2). Each therefore keeps full publication validation. The campaign runs the checks that decide each role: [#297](https://github.com/dseinternational/vocabulary-growth/issues/297)'s adoption checks for VG25 and [#240](https://github.com/dseinternational/vocabulary-growth/issues/240)'s checks for VG26.
+VG25 and VG26 are unclassified candidates. Registration alone does not establish a reporting role. On 22 December 2026 the study owner kept both unclassified and out of the paper ([reporting plan](reporting-plan.md#4-keep-vg25-and-vg26-out-of-the-paper)). Each therefore keeps full publication validation. [#297](https://github.com/dseinternational/vocabulary-growth/issues/297) holds the adoption checks for VG25 and [#240](https://github.com/dseinternational/vocabulary-growth/issues/240) those for VG26.
 
 These roles follow the [promotion record](../../notes/202608190900-vg20-promotion.md), [VG20/VG22 decision](../../notes/202609091200-vg20-vg22-gate-resolved.md) and [September role decisions](../../notes/202609091600-model-roles-settled.md). Update this table and the catalogue together when a role changes.
 
@@ -125,7 +125,7 @@ Girls are coded `+1/2`, boys `-1/2`, and children with unrecorded sex `0`. A chi
 
 The univariate engine has `beta_sex`; the bivariate engine has `beta_sex_u` and `beta_sex_q`; the joint signing engine also has `beta_sex_sign`. Joint-engine coefficients enter both marginal and cross-tabulation likelihoods. Unlike VG25's fitted within-child lag baseline, sex is a fixed observed covariate.
 
-The report reads each fit's sex coverage from its verified frame. A common sex effect and coding missing sex at the midpoint are assumptions, especially when missingness occurs within a study. The `sex_known_only` sensitivity restricts DS data to recorded sex; it is not the reporting default.
+The report reads each fit's sex coverage from its verified frame. A common sex effect and coding missing sex at the midpoint are assumptions, especially when missingness occurs within a study. The `sex_known_only` field restricts DS data to children with recorded sex. No registered variant uses it; only [the VG20 sex experiment](../../scripts/experiments/vg20_sex_arm.py) does.
 
 Fits write by-sex outcome and ratio tables, expected-count differences and coefficient summaries. Univariate and bivariate engines also produce new-child predictions by sex. The joint signing engine's by-sex tables contain expected counts only.
 

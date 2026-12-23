@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
 Drafted by LLM-based AI tools (Claude Code/Opus 5; form-audit update by OpenAI Codex/GPT-6; role update by Claude Code/Opus 5.5).
@@ -98,82 +98,47 @@ Two consequences follow, and both are registered rather than argued:
 - The baseline is **within-child** (@sec-baseline), not VG16's population-relative one — which is also why the lag is confined to the spoken marginal (@sec-scope).
 - VG25 derives from VG24's definition, so VG24 is its exact nested null and VG24's own fingerprint is untouched.
 
-## The five design decisions {#sec-design}
+## The design decisions {#sec-design}
 
-[#297](https://github.com/dseinternational/vocabulary-growth/issues/297) named four choices that had to be made before this model could be registered, and measurement added a fifth. Each is stated with what decided it, because each moves either the estimand or the evidence.
+Six choices settle either what the coefficient estimates or how much evidence it has. The [registration record](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609111704-vg25-registration-and-the-boundary-share.md) and the [revised design](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609151930-vg25-lag-out-of-the-cells.md) give the measurements behind them.
 
 ### Questionnaire changes {#sec-form}
 
-The signed share is a ratio of counts from a questionnaire. A common numerical denominator cancels in that ratio, but a change in the selected words need not. The 13 September source-provenance audit found seven DSE-to-Oxford-CDI transitions among VG25's then 191 lagged rows, all in `uk_02`, and no unknown source or target inventory. All seven remain among the 110 supporting rows once the lag is confined to the spoken marginal (@sec-scope). The frame contains no same-child, same-age observations with usable signed shares on different forms, so it cannot directly establish that those shares agree across forms.
+The signed share is a ratio of counts from a questionnaire. A common numerical denominator cancels in that ratio, but a change in the selected words need not. In the [audit of 13 September 2026](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609131044-model-review-implementation.md#form-audit-and-a-vg25-sensitivity), seven of the lagged rows followed a change from the DSE form to the Oxford CDI, all in `uk_02`. The frame contains no same-child, same-age observations with usable signed shares on different forms, so it cannot directly establish that those shares agree across forms.
 
-The registered `sign-lag-same-form` sensitivity removes those seven lags and retains all 1,707 observation rows. It uses the latest earlier wave and then checks the form; it does not search back for an older matching wave. Unknown form membership also removes the lag. The default model remains unrestricted. These are audit counts, not results of a sensitivity fit, and the effect on the coefficient remains unmeasured. See the [implementation record](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609131044-model-review-implementation.md#form-audit-and-a-vg25-sensitivity) and `scripts/audit_sign_lag_forms.py`.
+The registered `sign-lag-same-form` sensitivity removes those seven lags and keeps every observation row. It uses the latest earlier wave and then checks the form; it does not search back for an older matching wave. Unknown form membership also removes the lag. The main model does not restrict the form. @sec-robustness gives the variant's result.
 
 ### Which likelihoods the lag enters {#sec-scope}
 
-**Registered: the spoken marginal only.** VG25 was registered with the lag in the cross-tab compositions as well, and was moved out of them on 2026-09-15, after its first reporting-quality fit.
-
-VG15 keeps its **child shifts** out of the four-cell and produced-cell Dirichlet-Multinomials, deliberately: a free per-child offset is co-identified with the association $\psi$ on those thin rows, and letting it in moved $\psi$ from $1.78$ to about $2.8$. The lag was let in anyway, on the argument that $\beta_{sign\,lag}$ is **one scalar multiplying a covariate fixed by the data**, with no per-child freedom to chase a composition with.
-
-That argument holds for the population baseline and not for this one. Under the within-child baseline (@sec-baseline) the predictor subtracts the child's **estimated** signing intercept at the prior wave, so the term carried a per-child quantity into exactly the likelihoods the child shifts are kept out of. The first `rep` fit, on 2026-09-15, found two modes and never moved between them:
-
-| | VG24 | within, in the cells: four chains | within, in the cells: two chains | **within, spoken marginal only** |
-| --- | ---: | ---: | ---: | ---: |
-| $\beta_{sign\,lag}$ | — | $+0.69$ | $-0.50$ | $+0.44$ |
-| $\tau_{subj,sign}$ | $1.19$ | $1.57$ | $1.87$ | $1.12$ |
-| $\rho_{u,sign}$ | $0.26$ | $-0.02$ | $0.41$ | $0.26$ |
-| $\rho_{sign,q}$ | $0.39$ | $0.26$ | $0.38$ | $0.34$ |
-| $\psi$ | $2.52$ | $2.92$ | $2.98$ | $2.51$ |
-
-The coefficient changes sign between the modes, and both modes reshape VG24's child signing block to buy it. Twelve-chain probes on the real frame found one mode for each of the other three combinations of baseline and scope, and the within-child baseline on the spoken marginal leaves the child block and $\psi$ where VG24 has them — the last column, from those probes rather than from a fit of record. [`notes/202609151930`](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609151930-vg25-lag-out-of-the-cells.md) records the fits and the probes.
+**Registered: the spoken marginal only.** Under the within-child baseline (@sec-baseline) the predictor subtracts the child's **estimated** signing intercept at the earlier wave. In the cross-tabulation likelihoods, that would bring back the per-child quantity which VG15 and VG24 keep out of them, because it is hard to tell apart from the association $\psi$ on so few rows. A first fit with the lag in the cross-tabulations as well had two modes, with $\beta_{sign\,lag}$ at $+0.69$ in one and $-0.50$ in the other. Confined to the spoken marginal, the model has a single mode and leaves the child correlations and $\psi$ close to VG24's.
 
 ::: {.callout-warning}
 ## What it costs
 
-Confining the lag to the spoken marginal costs evidence. On the 2026-09-15 frame the coefficient rests on **110 supporting observations from 79 children**, against 190 from 128 with the compositions, and `uk_07` contributes nothing because its rows carry no spoken marginal. Two arms bring the excluded evidence back by the two routes that stay unimodal: `sign-lag-in-cells` puts the lag in the compositions under the population baseline, whose covariate really is fixed, and `sign-lag-uk07-marginal` moves `uk_07`'s rows to the marginal likelihood, taking the support to 162 observations from 106 children.
+On the frame of 15 September 2026 the coefficient rests on **110 supporting observations from 79 children**, against 190 from 128 with the cross-tabulations. `uk_07` contributes nothing, because its rows carry no spoken marginal. Two variants bring the excluded evidence back by routes that keep a single mode. `sign-lag-in-cells` puts the lag in the cross-tabulations under the population baseline, whose covariate is fixed. `sign-lag-uk07-marginal` moves `uk_07`'s rows to the marginal likelihood, taking the support to 162 observations from 106 children.
 :::
 
 ### The baseline {#sec-baseline}
 
 **Registered: within-child.** The predictor is the prior wave's signed-share logit minus the model's expectation for *that child* at that wave, so a child is compared with their own persistent signing standing rather than with the population's.
 
-VG16 registered the **population-relative** baseline for its own lag, and the difference between the two models is not an inconsistency. VG16 carries no $\rho_{uq}$, so its population baseline still had a between-child association to measure. VG25 inherits $\rho_{sign\,q}$, so that baseline would be a second, noisier reading of a quantity already in the model. It is registered as the `sign-lag-population` sensitivity on this model's own scope, and as `sign-lag-in-cells` in the compositions (@sec-scope), where it is the only baseline that can go.
+VG16 uses the **population-relative** baseline for its own lag. VG16 has no $\rho_{uq}$, so its population baseline still had a between-child association to measure. VG25 inherits $\rho_{sign\,q}$, so that baseline would be a second, noisier reading of a quantity already in the model. It is registered as the `sign-lag-population` sensitivity on the spoken marginal, and as `sign-lag-in-cells` in the cross-tabulations (@sec-scope).
 
 ### `nz_01`'s denominator {#sec-nz01}
 
 **Registered: `nz_01` supplies no lag source.** Its cross-tab partitions *produced* words, so the only share it measures is the signed share of **production** — a different variable, not a differently-denominated version of this one. Putting the two under one coefficient would make $\beta_{sign\,lag}$ mean two things at once. Its rows still enter every likelihood they always did.
 
-::: {.callout-warning}
-## This one costs real support
-
-28 of `nz_01`'s 33 children have more than one wave. Admitting a produced denominator would have taken the coefficient from **191 supporting observations over 129 children to 269 over 157**, measured on the 2026-09-11 frame with the lag then in the compositions — the 28 children [#297](https://github.com/dseinternational/vocabulary-growth/issues/297) anticipated, at a median gap of 6 months. That is 41% more observations, declined.
-
-It is declined on the argument and not on the count, which is the only way the rule survives the next `nz_01` follow-up: a coefficient whose meaning depends on how much data a denominator happens to bring is not a coefficient anyone can interpret.
-:::
+The exclusion costs support: 28 of `nz_01`'s 33 children have more than one wave, and admitting them would have raised the support from 191 observations of 129 children to 269 of 157 on the frame of 11 September 2026.
 
 ### The gap {#sec-gap}
 
-The model assumes **one coefficient across every gap it sees**. A prospective association measured over a year is not obviously the same quantity as one measured over three months, and nothing in the graph says so — the assumption [#242](https://github.com/dseinternational/vocabulary-growth/issues/242) asked to be checked rather than asserted. The `sign-lag-gap-12` arm is registered with the model rather than after a reviewer asks for it. @sec-support reports the gap distribution this fit actually rests on.
+The model assumes **one coefficient across every gap it sees**. A prospective association measured over a year is not obviously the same quantity as one measured over three months. The `sign-lag-gap-12` variant drops lags of more than a year, and @sec-support reports the gaps this fit rests on.
 
-### Boundary shares: the fifth decision, which measurement forced {#sec-boundary}
+### Boundary shares {#sec-boundary}
 
-**Registered: the continuity correction, not VG16's clip.**
+**Registered: the continuity correction, not VG16's clip.** The predictor is $\mathrm{logit}(\text{signed}/\text{understood})$, and a signed share of exactly $0$ is common. The clip puts every such wave at $\mathrm{logit}(10^{-4}) = -9.21$, so a child who understood 2 words and signed none enters identically to a child who understood 406 and signed none. The continuity correction $(k+0.5)/(n+1)$ derives each value from its own wave's denominator instead: $-1.61$ for the 2-word wave, $-6.70$ for the 406-word one.
 
-The predictor is $\mathrm{logit}(\text{signed}/\text{understood})$, and a signed share of exactly $0$ is common here in a way an understood count of exactly $0$ is not. On the 2026-09-11 frame **26 of the 191 supporting rows** have a source wave at which the child signed none of what they understood, and 2 more at which they signed all of it — **14.7% of the support on a logit boundary**, against 7 of VG16's 477 rows (1.5%).
-
-The clip puts all 26 at $\mathrm{logit}(10^{-4}) = -9.21$ whatever the wave measured, so a child who understood 2 words and signed none enters identically to a child who understood 406 and signed none. The continuity correction $(k+0.5)/(n+1)$ derives each from its own wave's denominator instead: $-1.61$ for the 2-word wave, $-6.70$ for the 406-word one.
-
-What that is worth, measured on the **source signed-share logit** — the predictor's observed input, before the model's own baseline is subtracted, which is the part that can be measured without a fit:
-
-| treatment | SD | range | boundary rows' share of its sum of squares |
-| --- | ---: | --- | ---: |
-| clip | 3.34 | $[-9.21, +9.21]$ | **76.1%** |
-| continuity | 1.79 | $[-6.70, +4.89]$ | 45.8% |
-
-Under the clip, 14.7% of the rows would carry three quarters of the variation the coefficient is estimated from — which is to say $\beta_{sign\,lag}$ would be fixed mostly by a floor constant. That is not an artefact of the raw scale: residualising the source logit on the source wave's age and study, as a stand-in for the baseline the model actually subtracts, leaves the same picture (SD $2.77$ against $1.56$; boundary leverage $66.1\%$ against $42.3\%$).
-
-Those figures are the 2026-09-11 measurement, with the lag then in the compositions. On the spoken marginal alone, on the 2026-09-15 frame, the boundary is a larger share of a smaller support: 27 of 110 rows (24.5%), carrying 50.6% of the source logit's sum of squares under the continuity correction.
-
-`sign-lag-clip` is the arm that measures the difference on a fit rather than on this arithmetic.
+The choice matters because these rows carry much of the predictor's variation. On the frame of 15 September 2026, 27 of the 110 supporting rows (24.5%) have a source share of exactly 0 or 1, and they carry 50.6% of the source logit's sum of squares under the continuity correction. On the larger support measured on 11 September, the boundary rows carried 45.8% under the correction and 76.1% under the clip. `sign-lag-clip` measures the difference on a fit (@sec-robustness).
 
 ## What identifies the coefficient {#sec-support}
 
@@ -626,7 +591,7 @@ $\psi$ is the second of @sec-three-quantities' three quantities. It describes th
 
 ![Total expressive vocabulary under the fitted association and under independence. Independence is a comparison assumption, not a general upper bound.](p_any_identified_vs_bound.png){#fig-p-any .lightbox fig-align="left"}
 
-## What signing is worth to the child {#sec-signing-value}
+## What signing is worth to the child {#what-signing-is-worth-to-the-child}
 
 ![Expressive vocabulary split into sign-only, sign-and-speech and speech-only word counts.](signing_composition_words.png){#fig-signing-composition .lightbox fig-align="left"}
 
@@ -685,7 +650,7 @@ render_loo_section()
 
 The lag predictor reads an earlier wave's signed and understood counts as fixed covariates of every later row it feeds, so leaving one of those observations out of the likelihood does not remove it from the model — the score would still condition on the held-out outcome, and the Pareto-$k$ diagnostic checks the importance-sampling approximation rather than this leakage, so it cannot flag it. Both are therefore **not computed** ([#242](https://github.com/dseinternational/vocabulary-growth/issues/242)), and neither is the administration-level score, which also bundles composition terms. The current lag is confined to the spoken marginal. This is the same finding and the same remedy as VG16's on the other engine, where understood LOO is suppressed for the same reason.
 
-What remains in the table above is the spoken score, and it is prediction of a spoken count **conditional on the child's observed sign history** (and, on the conditional branch, the same administration's understood count). That is a defined and useful target, but it is not unconditional new-observation prediction and it is not comparable with the multi-outcome totals VG15 and VG24 report. The registered replacement for what is suppressed is the forward-chaining score in `scripts/wave_forward_score.py`, which fits its own folds and compares this model against itself with the coefficient removed. Consult the recorded run and its validation before drawing a conclusion about later-wave prediction.
+What remains in the table above is the spoken score, and it is prediction of a spoken count **conditional on the child's observed sign history** (and, on the conditional branch, the same administration's understood count). That is a defined and useful target, but it is not unconditional new-observation prediction and it is not comparable with the multi-outcome totals VG15 and VG24 report. The replacement for what is suppressed is the forward-chaining score in `scripts/wave_forward_score.py`, which fits its own folds and compares this model against itself with the coefficient removed. On 13 December 2026 it favoured the lag by 13.35 in expected log predictive density over 73 later-wave rows, with a standard error of 9.42 ([record](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202612131500-refit-campaign-fits-2026-12-12.md)). That is weak evidence.
 :::
 
 ## Robustness {#sec-robustness}
@@ -718,5 +683,5 @@ render_recovery_matrix("VG25")
 - **One coefficient across every gap** (@sec-gap). A prospective association over a year and one over three months are assumed to be the same quantity, and `sign-lag-gap-12` is the check rather than the fix.
 - **The boundary treatment is a modelling choice, not a measurement** (@sec-boundary). About one supporting row in four has a source share of exactly 0 or 1 (27 of 110), where the value the predictor takes is set by the correction rather than by the data. Under the registered correction those rows still carry 51% of the source logit's variation, so `sign-lag-clip` is a sensitivity on a choice that matters, not a formality.
 - **The out-of-sample scores that would leak are not computed** (@sec-loo), so ordinary pointwise LOO cannot establish unconditional prediction. Use a suitable sequential or held-out-child score.
-- **Parameter recovery is registered but not complete.** [#297](https://github.com/dseinternational/vocabulary-growth/issues/297)'s gate 4 asks for recovery in three designed cells — $(\beta = 0, \rho \neq 0)$, $(\beta \neq 0, \rho = 0)$ and both nonzero — whose purpose is to show the lag can be told apart from the correlation. VG25 is a registered recovery target, the simulator selects the wave-sequential order for it automatically, and since 2026-09-12 the harness can *set* a parameter in the truth draw (`--set-truth beta_sign_lag=0` and `--set-truth subject_re=independent`), so all three cells are runnable. Use the current recovery records to establish which cells have completed. VG16's own recovery returned `beta_lag` 29% low on its one assessable replicate at `test` ([`notes/202609111500`](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609111500-vg16-recovery-and-the-blocker-that-was-not-there.md)), so a small recovery run should not be treated as a calibration guarantee. Each replicate must pass its convergence checks.
-- **No role has been assigned.** VG25 is `UNCLASSIFIED` in the catalogue, which fails closed: it keeps full publication strictness and stays in the default refit scope. The study owner kept it unclassified for the fit tag after 2026-12-06 ([#415](https://github.com/dseinternational/vocabulary-growth/issues/415) item 1.2). Whether it becomes a model of record, a development step or neither is decided after that campaign, from [#297](https://github.com/dseinternational/vocabulary-growth/issues/297)'s adoption checks (#415 item 4.4).
+- **Parameter recovery is a spot check, and it leaned high.** In December 2026 three replicates converged in each of three designed cells ([record](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202612131500-refit-campaign-fits-2026-12-12.md)). With both the lag and the correlation present, true lags of 0.47, 0.52 and 0.59 were estimated as 0.48, 0.56 and 0.75. With a true lag of zero the estimates were 0.06, 0.17 and 0.07, and one of the three 89% intervals excluded zero. With the correlation set to zero the errors went both ways. The fitted lag may therefore overstate the association; three replicates cannot say by how much.
+- **No role has been assigned.** VG25 is an unclassified candidate, so it keeps full publication checks. On 22 December 2026 the study owner kept it unclassified and out of the paper ([reporting plan](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/reporting-plan.md)). [#297](https://github.com/dseinternational/vocabulary-growth/issues/297) holds the checks that would decide its role.

@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-12. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-12, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 <!-- Robustness and parameter-recovery sections added with assistance from Claude Code/Opus 5.5 on 2026-12-06. -->
 
 ::: {.callout-note}
@@ -67,7 +67,7 @@ render_model_at_a_glance()
 #| output: asis
 from vocab_growth.report_cells import render_reading_routes
 
-render_reading_routes('reference', joint=True, robustness=True, recovery=True)
+render_reading_routes('candidate', instead='VG21')
 ```
 
 ![The model's structure. VG26 differs from VG21 by one node.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
@@ -89,6 +89,7 @@ It is not "VG23 with a wider window". VG21's priors were calibrated to its own w
 **Shared reporting can affect both counts.** The model has no separate informant or occasion term. These effects may contribute to the fitted correlation and scales, but their direction and size are not established.
 
 **Check measurement support above 18 months.** Words & Sentences records a production proxy and is excluded from comprehension models at every age. Paired Words & Gestures data remain available beyond 18 months, including Italian data, but ceiling effects become more common at older ages. The 8–22-month window follows the assessment in `notes/202608211100-window-22-adopted.md`. Compare its correlation with VG23's shorter-window estimate alongside the changes in support and priors.
+:::
 
 ## How to read this report
 
@@ -111,6 +112,10 @@ render_priors_table()
 ```
 
 Every prior is VG21's, unchanged. The one addition is the LKJ concentration on the child-effect correlation, $\eta = 2$ — a gentle pull toward independence, so that a correlation has to be evidenced rather than assumed.
+
+## Prior predictive checks {#sec-prior-predictive}
+
+These figures simulate vocabularies from the priors alone, before the data are seen. They plot population-level trajectories, so they do not show the prior on the correlation between child effects.
 
 ![Trajectories for words understood drawn from the priors.](prior_samples_u.png){#fig-prior-samples-u .lightbox fig-align="left"}
 
@@ -304,7 +309,7 @@ render_family_notes()
 
 ![Expected spoken vocabulary against expected understood vocabulary. The curve stays below the diagonal by construction, since a child cannot say more words than they understand.](understood_vs_spoken.png){#fig-understood-vs-spoken .lightbox fig-align="left"}
 
-## Posterior predictions -- words understood
+## Observed counts and dispersion -- words understood
 
 ![Median predicted understood vocabulary against the observed data. The band is **subject-marginal and predictive**: every draw samples a new child's effect and then one administration's count for them, so it approximates where one more child's counts would fall. It is not an uncertainty interval on the population trajectory, which is much narrower.](posterior_predictive_median_trend_u.png){#fig-trend-u .lightbox fig-align="left"}
 
@@ -318,7 +323,7 @@ render_dispersion_scope()
 
 ![How the understood dispersion parameter changes with age, with uncertainty intervals.](posterior_kappa_u.png){#fig-kappa-u .lightbox fig-align="left"}
 
-## Posterior predictions -- words spoken
+## Observed counts and dispersion -- words spoken
 
 ![Median predicted spoken vocabulary against the observed data. The band is **subject-marginal and predictive** in the same sense as the understood figure, and each draw's spoken count is drawn from that same draw's understood count, so it carries the understood spread as well as the production ratio's.](posterior_predictive_median_trend_s.png){#fig-trend-s .lightbox fig-align="left"}
 
@@ -482,7 +487,7 @@ render_recovery_matrix("VG26", quantities=("rho_uq", "tau_subj_u", "tau_subj_q")
 
 - **The reporter confound is the first limit, not a footnote.** The model has no same-administration or informant term, so the fitted correlation can include unseparated reporting variation.
 - **Measurement support and ceiling effects change towards the top of the window.** Read $\rho_{uq}$ against VG23's 8–18-month value, above, before treating it as a property of the whole window.
-- **VG21 and VG23 retain their separate roles.** VG26 remains an unclassified candidate. Assess matched comprehension and the between-child association separately under [the proposed checks](https://github.com/dseinternational/vocabulary-growth/issues/240) before deciding whether to transfer either role.
+- **VG21 and VG23 retain their separate roles.** VG26 remains an unclassified candidate. On 22 December 2026 the study owner kept it so and out of the paper ([reporting plan](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/reporting-plan.md)). [#240](https://github.com/dseinternational/vocabulary-growth/issues/240) holds the checks that would decide whether it takes over either role.
 - **Check VG26's own sensitivities.** Five variants are registered, including single-administration and wider-anchor variants. Their fitted status and findings are in @sec-robustness, not in an inherited description of VG13.
 - **The reference scale is the 810-item inventory**, as elsewhere in this project, and the source forms are shorter. Counts near a short form's ceiling are effectively right-censored, which binds towards the top of this window.
 - **Nothing here establishes a causal reading.** A correlation between a child's two deviations says they move together, not that one produces the other.

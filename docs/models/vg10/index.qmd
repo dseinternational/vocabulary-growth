@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (OpenAI Codex/GPT-5, revised with Claude Code/Opus 5 and Claude Code/Fable 5).
@@ -105,9 +105,9 @@ Spoken words are modelled _through_ comprehension rather than beside it. For a r
 The production ratio $q$ has the same shape as the understood trajectory — a straight line on the logit scale plus a Gaussian process term:
 
 $$f_U(a, s, i) = \text{intercept}_U + \text{slope}_U \cdot a_z + \tilde g_U(a) + \delta_U[s] + \delta^{\text{subj}}_U[i]$$
-$$h(a, s, i) = \text{intercept}_q + \text{slope}_q \cdot a_z + \tilde g_q(a) + \delta_q[s] + \delta^{\text{subj}}_q[i]$$
+$$h(a, s, i) = \text{intercept}_q + \text{slope}_q \cdot a_z^{\text{eff}} + \tilde g_q(a) + \delta_q[s] + \delta^{\text{subj}}_q[i]$$
 
-where $a_z$ is age standardised, $\delta[s]$ is the offset of study $s$, $\delta^{\text{subj}}[i]$ the offset of child $i$, and $\tilde g$ the anchored Gaussian process described below. The likelihood's $q$ is the _child's_ ratio, $\operatorname{logit}^{-1} h(a, s, i)$, including both random effects — not the population curve plotted later in this report.
+where $a_z$ is age standardised, $a_z^{\text{eff}}$ is the same age levelled off above the high anchor (@sec-clamp), $\delta[s]$ is the offset of study $s$, $\delta^{\text{subj}}[i]$ the offset of child $i$, and $\tilde g$ the anchored Gaussian process described below. The likelihood's $q$ is the _child's_ ratio, $\operatorname{logit}^{-1} h(a, s, i)$, including both random effects — not the population curve plotted later in this report.
 
 Priors on expected proportions at two reference ages define each straight-line trend. The Gaussian process is projected away from the trend basis on observed rows, then shifted to zero at its reference age. That shift can restore a constant component, so the result need not remain orthogonal to the basis. It need not be zero at the trend anchors either. The anchors describe the trend component rather than the complete fitted curve. The understood anchors and the high spoken-share anchor use this project's data. The low spoken-share anchor uses an independent typically developing estimate. Agreement with data-informed anchors is not independent validation; the broad-anchor sensitivities assess their influence. See [the prior guide](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/PRIORS.md).
 
@@ -125,7 +125,7 @@ The fix removes the redundancy directly. On every posterior draw the unit-amplit
 
 $$\tilde g_U(a) = \eta_U\Big[\big(\tilde u_U(a) - B(a)^{\top}\hat c\big) - \big(\tilde u_U(a_{\text{ref}}) - B(a_{\text{ref}})^{\top}\hat c\big)\Big], \qquad \hat c = \arg\min_c \lVert \tilde u_U - Bc \rVert^2_{\text{observed rows}}$$
 
-with $B = [\,1,\ a_z\,]$ the mean's own basis, and the same construction for $\tilde g_q$. Both parts matter, but they do different work: shifting to zero at the reference age fixes the GP's _level_ against the intercept, while removing the linear direction is what stops the GP trading off against the _slope_. The second is the part that actually resolves VG09's geometry, and a constraint that only pinned a constant would not have.
+with $B = [\,1,\ a_z\,]$ the mean's own basis. The construction for $\tilde g_q$ is the same with $B = [\,1,\ a_z^{\text{eff}}\,]$, because the levelled age is the direction in which that mean can move. Both parts matter, but they do different work: shifting to zero at the reference age fixes the GP's _level_ against the intercept, while removing the linear direction is what stops the GP trading off against the _slope_. The second is the part that actually resolves VG09's geometry, and a constraint that only pinned a constant would not have.
 
 The reference age is a deliberate model choice — see the glance box above for where it sits relative to the two trend anchors — and it is an identifiability device, not a claim about development. It changes how the model is written, not what shapes it can express.
 

@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (OpenAI Codex/GPT-5, revised with Claude Code/Opus 5).
@@ -104,7 +104,7 @@ Population-level trajectories set both random effects to zero. Predictive count 
 
 Only the infant forms contribute words-understood observations here. The toddler form records a comprehension field, but that field behaves as a proxy for production rather than a measure of comprehension, so those rows are excluded rather than harmonised.
 
-That single exclusion drives three facts about this report at once. It is why the fitted frame is markedly smaller than its spoken-vocabulary counterpart VG11; it is why the observed age range stops well short of the ages this report queries; and it is why the upper end of every trajectory figure here rests on far less data than the lower end. The Data section shows where the observations actually stop.
+That single exclusion has two effects on this report. It is why the fitted frame is markedly smaller than its spoken-vocabulary counterpart VG11, and it is why the upper end of every trajectory figure here rests on far less data than the lower end. The Data section shows where the observations actually stop.
 
 :::
 
@@ -124,7 +124,7 @@ The low-age anchor is tied to an independent published comprehension norm at tha
 
 Dispersion follows `kappa(age) = kappa_min + exp(a_kappa + b_kappa * z)`. The age term is given priors at two reference ages rather than as an intercept at the pool's mean age plus a slope, so each prior is directly comparable with a per-age dispersion estimate and neither shifts meaning if the pool's age distribution changes. See `docs/models/PRIORS.md`.
 
-Because this model carries study and child offsets, its dispersion anchors are calibrated on the conditional scale — the spread left once a child's own level is known — which is a much smaller quantity than the raw spread between children at an age. The sign of the age term is unconstrained, which matters here: the fitted dispersion _rises_ with age, and the earlier parameterisation could not represent that at any setting.
+Because this model carries study and child offsets, its dispersion anchors are calibrated on the conditional scale — the spread left once a child's own level is known — which is a much smaller quantity than the raw spread between children at an age. The sign of the age term is unconstrained, which matters here: the dispersion figure in the Findings section shows whether the fitted $\kappa$ rises with age, and the earlier parameterisation could not represent a rise at any setting.
 
 ::: {.callout-note title="Why a rising $\\kappa$ is not a statement about children"}
 
@@ -214,7 +214,7 @@ The normality tests in this table, where present, are reported for completeness.
 
 Note also that no single checklist holds the whole reference inventory, and the comprehension forms hold a good deal less of it than the production forms do. Counts are harmonised onto the common scale, so the largest count any child could have recorded is well below it — which is why the observed maximum in this table falls short of the inventory size, and why the upper tail of every count figure in this report is bounded by an instrument rather than by children.
 
-**The `age` row of this table is the one to check before reading any trajectory figure.** It is where the comprehension observations actually stop, and this report queries the model beyond that point.
+**The `age` row of this table is the one to check before reading any trajectory figure.** It is where the comprehension observations actually stop.
 
 :::
 
@@ -323,7 +323,7 @@ The between-child row is a different estimand again: it is how much children of 
 
 ::: {.callout-note title="Sensitivity variants"}
 
-Several deliberate one-change variants of this model are registered and can be refitted with `scripts/fit_sensitivity.py`: broader low and high anchor priors, a narrower GP amplitude, a variant retaining a single administration per child with the child effects removed, and `free-scales`, which reverts to the two free scales this model carried before the variance partition. **None of them is reported here.** The high-anchor variant is the important one, because that anchor has no independent norm behind it, as the Priors section explains — it is the model's key un-normed sensitivity test, and this fit does not settle it.
+Each registered variant of this model changes one thing: a prior, the study effects or the rows it is fitted to. @sec-robustness lists the variants and what each changed. `hi-anchor-broad` is the important one, because the high anchor has no independent norm behind it, as the Priors section explains.
 
 :::
 
@@ -400,7 +400,7 @@ The child intercept accounts for persistent differences between children. Read t
 
 ## Expected vocabulary by month {#sec-monthly}
 
-A finer companion to the table above: one row per whole month, with the expected count, the range a single child might fall in, and the probability of scoring below given thresholds. The `n_obs` column gives the number of observations near each age, which is the honest guide to where these expectations rest on data and where they rest on the model — and, unlike the query-age table, this grid stops where the observations do.
+A finer companion to the table above: one row per whole month, with the expected count, the range a single child might fall in, and the probability of scoring below given thresholds. The `n_obs` column gives the number of observations near each age, which is the honest guide to where these expectations rest on data and where they rest on the model.
 
 ![Expected understood vocabulary by month, with both the mean-trajectory and single-child intervals. The gap between the two bands is what the between-child scale in the Findings section buys you.](expected_counts_by_month.png){#fig-expected-counts-by-month .lightbox fig-align="left"}
 
@@ -470,7 +470,7 @@ render_loo_section()
 - **The population curve is the average study.** It is not the curve of any contributing dataset, and the between-study row in the Findings section says how far individual datasets sit from it.
 - **The reported ages stop where the observations do.** This pool carries no comprehension above 25 months, and `report_max_age_understood = 25` caps every reported quantity there, so the query grid's 27- and 30-month rows are filtered out rather than extrapolated into. Nothing reported here is beyond the observed support; the limit is that there is no evidence past 25 months at all.
 - **Language and dataset cannot be separated.** The pool spans English, Italian and Spanish (European), and each non-English language enters through a single dataset, so any language effect is reported as between-dataset heterogeneity and cannot be isolated.
-- **The top of the reported range rests on two datasets, and its last month on one.** Four to six of the six retained studies contribute at every age from 8 to 18 months, but only Caselli and Floccia contribute at 19 through 24, and only Floccia at 25 (36 administrations). Nothing here is extrapolation — 25 months is an observed month and the reporting cap stops there — but above 18 months the shape of the trajectory is estimated from two laboratories rather than six, and the model carries study intercepts without study-specific age slopes, so study, language and shape are least separable exactly where the support is thinnest. Counted in `notes/202609062350-td-common-age-support.md`. A study-specific age slope is the structure that would show whether this matters, and no such variant is registered against this model — [#240](https://github.com/dseinternational/vocabulary-growth/issues/240) records it as warranted.
+- **The top of the reported range rests on two datasets, and its last month on one.** Four to six of the six retained studies contribute at every age from 8 to 17 months and three at 18, but only Caselli and Floccia contribute at 19 through 24, and only Floccia at 25 (36 administrations). Nothing here is extrapolation — 25 months is an observed month and the reporting cap stops there — but above 18 months the shape of the trajectory is estimated from two laboratories rather than six, and the model carries study intercepts without study-specific age slopes, so study, language and shape are least separable exactly where the support is thinnest. Counted in `notes/202609062350-td-common-age-support.md`. The registered `study-age-slopes` variant tests how much this matters: @sec-robustness gives its result.
 - **The high anchor is un-normed.** The high-age anchor is regularisation rather than an independent comprehension norm. Check its sensitivity in the current robustness output.
 - **The GP amplitude is close to its prior.** This is a recorded, unresolved calibration defect. It does not affect the reported developmental quantities directly, but the amplitude itself should not be read as data-driven.
 - **Age is not a mechanism.** Everything reported is an association with age, not an effect of it.

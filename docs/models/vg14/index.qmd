@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (OpenAI Codex/GPT-5, revised with Claude Code/Opus 5).
@@ -67,7 +67,7 @@ render_reading_routes('development', instead='VG15')
 
 **VG14 is a development step, not a source for reported numbers.** The study owner confirmed on 2026-08-06 that it is wholly replaced by [VG15](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/vg15/index.qmd) for reporting; see the role table in [the model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md). VG15 supplies everything VG14 does — including this model's independence-based total, which VG15 emits alongside its own as `p_any_indep` — on a better-specified model. This page is retained to show how the signing structure was built.
 
-VG14 differs from VG15 in two ways, and the second matters more than the first:
+Two of the differences between VG14 and VG15 decide how to read this page, and the second matters more than the first:
 
 1. **It assumes conditional independence between signing and speaking.** Its total-expressive estimate depends on that assumption. At fixed margins, positive association makes the independence total too high; negative association makes it too low. Use the current VG15 posterior to assess the association.
 2. **It carries no study or child random effects.** Its likelihood treats administrations as independent given age, so age patterns can also reflect study composition and repeated visits. A comparison with VG15 changes this structure as well as the association assumption. It does not isolate either change's effect. VG15 reports an independence comparison at its own fitted margins for that purpose.
@@ -175,7 +175,7 @@ Dispersion is handled in two different ways in this one model, which the table a
 
 ::: {.callout-warning title="The anchored dispersion priors were calibrated for a different graph"}
 
-The understood and spoken two-anchor blocks are shared with VG09, VG10, VG15, VG16 and VG20, and they are the **conditional** calibration: $\kappa$ given study and child random effects, describing what is left over once a child's own level is known. VG14 has no random effects, so its $\kappa$ is *marginal* dispersion — a different, much smaller quantity, because it must also absorb between-child, between-study and repeat-visit variation. Applying the calibration procedure to VG14's own graph gives understood targets of roughly 13.7 at 18 months and 3.2 at 72, against the imported components' 92.6 and 14.0 — the imported priors favour substantially less unexplained variation than this model's estimand carries, and the matching targets sit in their extreme lower tails. This is a known mismatch, retained because VG14 is superseded and supplies no reported number ([#238](https://github.com/dseinternational/vocabulary-growth/issues/238)); it is one more reason the dispersion and predictive intervals on this page should not be quoted.
+The understood and spoken two-anchor blocks are shared with the other Down syndrome models from VG09 onwards, and they are the **conditional** calibration: $\kappa$ given study and child random effects, describing what is left over once a child's own level is known. VG14 has no random effects, so its $\kappa$ is *marginal* dispersion — a different, much smaller quantity, because it must also absorb between-child, between-study and repeat-visit variation. Applying the calibration procedure to VG14's own graph gives understood targets of roughly 13.7 at 18 months and 3.2 at 72, against the imported components' 92.6 and 14.0 — the imported priors favour substantially less unexplained variation than this model's estimand carries, and the matching targets sit in their extreme lower tails. This is a known mismatch, retained because VG14 is superseded and supplies no reported number ([#238](https://github.com/dseinternational/vocabulary-growth/issues/238)); it is one more reason the dispersion and predictive intervals on this page should not be quoted.
 
 :::
 
@@ -418,7 +418,7 @@ Of the quantities below, the signed trajectory, the signed ratio's rise and fall
 
 ![Expected words understood, spoken and signed on one axis, with uncertainty intervals, against the observed data.](joint_trajectory.png){#fig-joint-trajectory .lightbox fig-align="left"}
 
-Read this as the ordering the whole model is built around: comprehension leads throughout, speech starts far behind and closes on it only later, and signing sits between the two for part of the preschool period before receding as speech takes over.
+Comprehension bounds the other two curves by construction. Read from the figure the ages, if any, at which signing runs ahead of speech and the age at which speech overtakes it.
 
 ## Total expressive vocabulary
 
@@ -442,7 +442,7 @@ summary_p_any
 `uk_02` is the only source that records each understood word as sign-only, sign-and-speech, speech-only, or understood-only, so the independence assumption can be tested directly against raw counts rather than inferred. Two comparisons are recorded, both in the table below:
 
 - `independence_bias_pp` — build the independence union $1-(1-r)(1-q)$ from `uk_02`'s **own** observed sign and speech fractions and compare it with `uk_02`'s **observed** union over the stated window. This isolates the cost of the assumption itself, on one study's data, with no model involved. It is positive because signing and speaking are positively associated, so independence over-states the union.
-- `model_gap_pp` — compare VG14's fitted union with the same observed union, evaluated **per posterior draw at the ages of the rows the observed mean is taken over** so the two sides share one empirical age distribution, and summarised with an 89% interval (`model_gap_pp_ci_lo`/`_hi`). That is narrower than "`uk_02`'s observed ages": 74 of the 130 rows in the window have a missing four-cell entry, so the observed mean has always been taken over the other 56, while the model side took all 130 — different age distributions (39.2 against 38.6 months) behind a claim that they matched. Both now use the 56, and `usable_rows`/`window_rows` in the table record the split. An earlier version averaged the model's pointwise median over an equally spaced grid, so part of any reported gap was age weighting rather than model behaviour, and no interval was supplied (#238). A negative value means the fitted union sits _below_ the observed one. This is not a measure of the independence assumption: it also carries every difference between `uk_02` and the wider pool of signing studies, which VG14 has no study random effect to absorb.
+- `model_gap_pp` — compare VG14's fitted union with the same observed union, evaluated **per posterior draw at the ages of the rows the observed mean is taken over** so the two sides share one empirical age distribution, and summarised with an 89% interval (`model_gap_pp_ci_lo`/`_hi`). Only `uk_02` rows with all four cells recorded are used, on both sides; `usable_rows` and `window_rows` in the table give their number and the number of rows in the window. A negative value means the fitted union sits _below_ the observed one. This is not a measure of the independence assumption: it also carries every difference between `uk_02` and the wider pool of signing studies, which VG14 has no study random effect to absorb.
 
 The two therefore answer different questions, and the second is not bounded by the first: if `model_gap_pp` is larger in magnitude than `independence_bias_pp`, the fitted union's distance from this study is dominated by pooling, not by independence — which is an argument for VG15 rather than a correction to it. This check also rests on one study over a narrow age window, so it cannot speak to the ages where the figures above are nonetheless drawn.
 
@@ -503,7 +503,7 @@ The expected difference, in words, between what a child understands and what the
 
 ![The gap between expected words understood and expected words spoken, with uncertainty intervals.](comprehension_production_gap.png){#fig-gap .lightbox fig-align="left"}
 
-The gap widens and then narrows: comprehension pulls ahead first, and speech closes on it later. The age and size of the widest point are in the findings table above. This quantity is not part of the supersession — it involves no union — but it comes from a model with no random effects, and VG20 and VG15 both estimate it with that structure in place.
+A gap that widens and then narrows means that comprehension pulls ahead first and speech closes on it later. The age and size of the widest point are in the findings table above. This quantity is not part of the supersession — it involves no union — but it comes from a model with no random effects, and VG20 and VG15 both estimate it with that structure in place.
 
 ## Posterior predictions -- words understood
 
@@ -717,12 +717,12 @@ render_loo_section()
 
 - **Superseded for reporting.** VG15 replaces this model for every total-expressive number, for the signed peak age, and for the sign-to-speech hand-over. This page is a record of how the signing structure was built.
 - **No hierarchy.** No study effects and no repeated-child effects, so the age curves absorb source composition and the uncertainty is not a fair estimate of uncertainty about a new child.
-- **The dispersion priors were calibrated for a different graph.** The anchored $\kappa$ blocks are the conditional (random-effects) calibration shared with VG09/VG10/VG15/VG16/VG20; VG14's marginal dispersion is a different estimand, and a calibration matching this graph would sit far lower. See the priors section.
+- **The dispersion priors were calibrated for a different graph.** The anchored $\kappa$ blocks are the conditional (random-effects) calibration shared with the other Down syndrome models from VG09 onwards; VG14's marginal dispersion is a different estimand, and a calibration matching this graph would sit far lower. See the priors section.
 - **The likelihood is a pragmatic composite, not exact marginalisation.** Rows with a usable understood count use a conditional ratio likelihood and rows without fall back to a marginal one, and both share a single dispersion curve per outcome — but a conditional ratio and its marginal product do not generally share a Beta-Binomial dispersion, so the two row types mix generative variance meanings.
 - **The total assumes independence.** VG14 cannot determine how much signed and spoken vocabulary overlap. Its total is not a general upper or lower bound; VG15 estimates the association.
 - **The middle signed anchor is fixed.** The Gaussian-process departure can shift the peak of the complete signed-ratio curve, and multiplying by comprehension can shift the peak of signed counts again.
 - **Signing rests on a minority of the studies and thins sharply with age.** See the support tables above before quoting anything at the edges of the range.
 - **The independence check rests on one study.** It reads `uk_02` only, over a narrow age window; `uk_07`, `es_01` and `nz_01` also carry cross-tabulations with materially different associations, so this is a uk_02-specific check, not a general validation of conditional independence. VG15 identifies the association from all four.
-- **`uk_01`'s signing is masked, and the alternative is not a fitted sensitivity.** Reinstating it means changing the model definition and refitting; no such variant exists on disk, unlike the fitted sensitivity variants of VG10 and VG15.
+- **`uk_01`'s signing is masked, and the alternative is not a fitted sensitivity.** Reinstating it means changing the model definition and refitting; no such variant is registered, unlike the fitted sensitivity variants of VG10 and VG15.
 - **Age is not a mechanism.** Everything reported is an association with age, not an effect of it.
 - **The reference inventory is a harmonisation.** Counts from different checklists are placed on a common scale; it is a unit of measurement, not an instrument any child sat.

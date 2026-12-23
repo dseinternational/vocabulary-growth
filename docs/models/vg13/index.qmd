@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (OpenAI Codex/GPT-5, revised with Claude Code/Opus 5).
@@ -131,7 +131,7 @@ The $q(a)$ anchors are probabilities conditional on understanding, not word coun
 
 ::: {.callout-important title="These are not the family's baseline $q$ priors"}
 
-VG13 is the one model in the family that **rejected** the shared bivariate production-ratio baseline, and the rejection was made on measured evidence rather than taste.
+The typically-developing joint models do not use the Down syndrome models' shared production-ratio baseline. That choice was made on measured evidence rather than taste.
 
 That baseline is tuned to the much older and wider Down syndrome age window. Applied to a young typically-developing population it sits far above the ratio these children actually show, and because spoken vocabulary is the product of the understood trajectory and the ratio, the two errors compound: the prior predicted spoken vocabularies several times larger than anything observed. VG13 therefore uses window-appropriate anchors set at or just below the floor implied by published norms — the ratio of median production to median comprehension in the norming data — rather than the family default. The priors table above gives the settings; `docs/models/PRIORS.md` records their derivation.
 
@@ -231,7 +231,7 @@ This model's typically-developing pool is scoped to English **and** two Romance 
 
 Language is very nearly collinear with dataset here: each added language enters through its own contributing dataset, so a language effect cannot be separated from a sample effect. The project's model definitions are explicit that it must therefore be **reported as between-dataset heterogeneity**, which is what the study-effect scales in the Findings section are measuring. Part of the spread between studies reported there is language, unseparably, and neither this model nor any model in the family can tell you which part.
 
-This engine writes no per-study table, so the datasets and their languages are not listed on this page at all. Closing that gap needs a change to the fitting engine.
+The study table above lists the contributing datasets but not their languages.
 
 :::
 
@@ -285,7 +285,7 @@ render_prior_posterior_contraction()
 
 ::: {.callout-important title="What the energy diagnostic caveat means for this report"}
 
-Where the caveat block above reports an energy (BFMI) shortfall, it should not be read as incidental. In this model it appears on every chain rather than on one unlucky one, which makes it a property of the posterior's geometry rather than of an individual run.
+Where the caveat block above reports an energy (BFMI) shortfall, it should not be read as incidental. On most or all chains, rather than one unlucky one, it is a property of the posterior's geometry and not of an individual run.
 
 A low energy fraction means the sampler moved between energy levels more slowly than it moved within them. It is a **global** warning about how thoroughly the posterior was explored, not a diagnostic that localises the damage to any particular summary: it cannot certify that central estimates are unbiased. Poor energy exploration does tend to show first in the extremes, so preferring medians and 50% inner bounds to the 89% outer bounds is a sensible reading order — but it is a precaution, not a guarantee, and **every** posterior summary in this report remains subject to this warning until the quantities it rests on have been shown stable across independent fits or an alternative parameterisation. Where a conclusion turns on any of them, treat it as provisional.
 
@@ -297,7 +297,7 @@ The recorded cause in this model family is structural rather than technical: mos
 
 The parameters to watch here are the two study-effect scales, the anchored GP hyperparameters, and the production-ratio trajectory, because weak behaviour in any of them bears directly on the comprehension-production interpretation this model exists to support. This report should not merely direct you to them and stop, so:
 
-**The hierarchy terms are the weakest part of the fit and still clear the gate.** The lowest effective sample sizes and the highest R-hat values in the diagnostics table sit on the study-effect scales rather than on the trajectory parameters — which is what the sparse-replication problem above predicts — but they sit inside the thresholds, and the caveat block above states whether any exception was needed.
+**Look first at the hierarchy terms.** The sparse-replication problem above predicts that the lowest effective sample sizes and the highest R-hat values in the diagnostics table will sit on the study-effect scales rather than on the trajectory parameters. The caveat block above states whether any exception to the thresholds was needed.
 
 A small fitted Gaussian-process contribution does not establish that the underlying developmental curve is linear. Its apparent size depends on the amplitude and length-scale priors, the projection constraints and the age window. Check the current contraction table and sensitivity fits. Limited change in a marginal distribution alone does not show that curvature is absent.
 
@@ -329,7 +329,7 @@ Read them with three things in mind. **The plotted population curves are the ave
 
 ::: {.callout-note title="Sensitivity variants"}
 
-Four deliberate one-change variants of this model are registered and can be refitted with `scripts/fit_sensitivity.py`: retaining a single administration per child with the child effects removed (`single-admin`), and three observation-window variants (`window-22`, `window-25` and `window-22-vague-anchors`). **Nothing in this report is a result from any of them.** The window pair was fitted on 2026-08-20 at this model's own reporting settings, and the study owner adopted the 8–22-month specification for the matched-comprehension comparison while rejecting 8–25 as ceiling-contaminated (`notes/202608211100-window-22-adopted.md`). That promotion has landed: [VG21](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/vg21/index.qmd) is registered and was fitted at `rep` on 2026-09-02, so the window question is settled in its own model rather than by this variant, and the `window-22` and `window-25` rows here are retained as the measurement that decided it. Use the current robustness output for the fitted status of other variants.
+Each registered variant of this model changes one thing: `single-admin` keeps one administration per child and drops the child effects, and three others move the observation window. @sec-robustness gives their results. The study owner adopted the 8–22-month window for comparisons at matched comprehension and rejected 8–25 months, where many children reach the form's ceiling ([record](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202608211100-window-22-adopted.md)). [VG21](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/vg21/index.qmd) is the model fitted to the 8–22-month window.
 
 :::
 
@@ -593,7 +593,7 @@ These calibration checks replicate observations using fitted child effects. They
 - **A narrow window, deliberately.** This model says nothing about ages outside the range in the glance callout above, in either direction, and should not be extended to them. For the comprehension trajectory over a much wider range, use VG12; VG04 is the no-hierarchy, English-only, subsampled predecessor of both.
 - **The population curves are the average study.** They are not the curves of any contributing dataset, and the study composition is not constant across the window.
 - **Language and dataset cannot be separated.** The pool spans English, Italian and Spanish (European), and each non-English language enters through a single dataset, so any language effect is reported as between-dataset heterogeneity and cannot be isolated.
-- **Interval bounds are the weakest numbers on this page**, wherever the diagnostics section reports an energy shortfall — as it does for this fit, on every chain. Medians are then the most reliable summaries and the outer interval endpoints the least.
+- **Interval bounds are the weakest numbers on this page**, wherever the diagnostics section reports an energy shortfall. Medians are then the most reliable summaries and the outer interval endpoints the least.
 - **Anchor and smoothing priors matter.** Check their sensitivity in compatible fitted outputs. A small GP contribution does not establish linearity.
 - **$q(a)$ is a conversion proportion, not a mechanism.** It does not say that raising a child's comprehension would raise their production by the corresponding amount.
 - **The reference inventory is a harmonisation.** Counts from different checklists are placed on a common scale; it is a unit of measurement, not an instrument any child sat, and both contributing forms reach well under its top.
