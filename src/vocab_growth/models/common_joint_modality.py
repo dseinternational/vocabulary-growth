@@ -2419,7 +2419,7 @@ def run_joint_plots(context: JointContext):
         color="C0",
         label="Expressive vocabulary as a multiple of spoken",
     )
-    ax.axhline(1.0, ls=":", color="grey", label="speech alone")
+    ax.axhline(1.0, ls=":", color=plot_styles.MUTED_TEXT_COLOUR, label="speech alone")
     ax.set_xlabel("Age (months)")
     ax.set_ylabel("p_any / spoken")
     ax.legend(loc="upper right", frameon=True)
@@ -2467,7 +2467,9 @@ def run_joint_plots(context: JointContext):
     # 3) psi posterior
     fig, ax = plt.subplots(figsize=plot_styles.FIGSIZE_MD)
     ax.hist(s.psi, bins=60, color="C4", alpha=0.8)
-    ax.axvline(1.0, ls=":", color="grey", label="independence (psi=1)")
+    ax.axvline(
+        1.0, ls=":", color=plot_styles.MUTED_TEXT_COLOUR, label="independence (psi=1)"
+    )
     ax.axvline(
         float(np.median(s.psi)),
         ls="-",

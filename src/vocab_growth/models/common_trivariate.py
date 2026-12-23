@@ -1120,6 +1120,7 @@ def _plot_ratio_prior_samples(context, prior_samples, var_name, y_label, filenam
     plt.close(fig)
 
 
+@plotting.closing_new_figures()
 def prior_predictive_checks(context: TrivariateContext):
     """Run prior predictive checks."""
     with context.model:
@@ -1898,6 +1899,7 @@ def plot_modality_trajectories(
 # overlay and nothing to distinguish a real reversal from a change of recording form.
 # Adding them would need a new graph node and two new frame columns, i.e. a
 # frame-hash change and a refit, on a model already superseded for reporting by VG15.
+@plotting.closing_new_figures()
 def _run_trivariate_outcome_plots(
     samples: TrivariateModelSamples,
     y_plot: np.ndarray,
@@ -2098,7 +2100,9 @@ def plot_p_any_validation(
     edges = np.arange(lo, hi + 4, 4)
     centers, obs_means, indep_means = [], [], []
     for j in range(len(edges) - 1):
-        m = (raw["age"] >= edges[j]) & (raw["age"] < edges[j + 1]) & usable
+        # The last bin includes the top of the window, as the scored rows do.
+        below = raw["age"] <= hi if j == len(edges) - 2 else raw["age"] < edges[j + 1]
+        m = (raw["age"] >= edges[j]) & below & usable
         if int(m.sum()) >= 3:
             centers.append((edges[j] + edges[j + 1]) / 2)
             obs_means.append(float(raw.loc[m, "union_obs"].mean()))
@@ -2112,7 +2116,7 @@ def plot_p_any_validation(
     ax.plot(Xw, union_med, lw=3, color="C3", label="VG14 p_any / p_U (median)")
     ax.scatter(
         raw["age"], raw["union_obs"], s=14, alpha=0.25, color="C2",
-        label="uk_02 observed union (per child)",
+        label="uk_02 observed union (per administration)",
     )
     if centers:
         ax.plot(
@@ -2127,7 +2131,7 @@ def plot_p_any_validation(
     ax.set_ylabel("Union fraction of understood words produced")
     ax.set_ylim(0, 1)
     ax.legend(loc="upper left", frameon=True)
-    ax.set_title("p_any validation: independence over-states the observed union")
+    ax.set_title("Total expressive share of understood words: observed in uk_02 and under independence")
 
     # Use the same usable rows for observed and model means.
     scored = raw.loc[usable]
@@ -2200,7 +2204,7 @@ def plot_p_any_validation(
             ("Independence bias within uk_02 (pp)", round(indep_bias_pp, 1)),
             ("VG14 p_any / p_U at observed ages (median)", round(mod_mean, 3)),
             (
-                "VG14 vs observed union (pp, median [89% ETI])",
+                f"VG14 vs observed union (pp, median [{union_pct}% ETI])",
                 f"{model_gap_pp:.1f} [{gap_lo:.1f}, {gap_hi:.1f}]",
             ),
         ],

@@ -349,7 +349,7 @@ def plot_prior_joint_association(curves, definition, *, output_dir=None):
         u = curves["understood"][:, j]
         s = curves["spoken"][:, j]
         ax.scatter(u, s, s=8, alpha=0.35, color=_CHILD_PAIR_COLOUR)
-        ax.plot([0, n_trials], [0, n_trials], ls="--", lw=1, color="grey")
+        ax.plot([0, n_trials], [0, n_trials], ls="--", lw=1, color=plot_styles.MUTED_TEXT_COLOUR)
         r = float(np.corrcoef(u, s)[0, 1]) if np.std(u) > 0 and np.std(s) > 0 else np.nan
         ax.set_title(f"{ages[j]:.0f} mo (r = {r:+.2f})")
         ax.set_xlabel("Words understood")

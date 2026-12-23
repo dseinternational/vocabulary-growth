@@ -11,9 +11,12 @@ series' own cap.
 import ast
 import inspect
 import pathlib
+from types import SimpleNamespace
 
 import numpy as np
+import pandas as pd
 import pytest
+from matplotlib.collections import PathCollection
 
 from vocab_growth.models import common_bivariate, common_trivariate
 
@@ -273,8 +276,6 @@ def _stub_samples(*, with_observed: bool):
 def test_the_observed_overlay_is_optional(tmp_path, func):
     """The age-cap tests build stubs without observed counts; the overlay must not
     demand them, and must write its own CSV only when it drew something."""
-    import pandas as pd
-
     plot = getattr(common_bivariate, func)
     plot(_stub_samples(with_observed=False), n_trials=810, output_dir=str(tmp_path), filename="bare")
     assert (tmp_path / "bare.csv").exists()
@@ -290,11 +291,58 @@ def test_the_observed_overlay_is_optional(tmp_path, func):
         assert table["median"].between(0, 1).all()
 
 
+def test_the_top_observed_bin_holds_a_maximum_on_its_edge():
+    understood = np.array([20.0] * 10 + [100.0] * 10)
+    table = common_bivariate._observed_by_level(understood, understood)
+    assert table["level"].tolist() == [25.0, 125.0]
+    assert table["n"].sum() == understood.size
+
+
+def test_the_zero_effect_curve_is_not_called_the_median_child():
+    """A product of two transformed effects is not the median child's count."""
+    fig = common_bivariate.plot_understood_vs_spoken(_stub_samples(with_observed=False), n_trials=810)
+    text = " ".join([fig.axes[0].get_title(), *(t.get_text() for t in fig.axes[0].get_legend().get_texts())])
+    assert "Reference child" in text
+    assert "median child" not in text and "population" not in text.lower()
+
+
+def test_joint_trajectory_shows_observations_or_names_its_bands(tmp_path):
+    samples = _stub_samples(with_observed=True)
+    tables = []
+    for stem, show_observed, scatters, labels in (("points", True, 2, 2), ("bands", False, 0, 6)):
+        fig = common_bivariate.plot_understood_spoken_trajectory(
+            samples, 810, output_dir=str(tmp_path), filename=stem,
+            max_age_months_understood=40, max_age_months_spoken=60, show_observed=show_observed,
+        )
+        ax = fig.axes[0]
+        assert sum(isinstance(c, PathCollection) for c in ax.collections) == scatters
+        assert len(ax.get_legend().get_texts()) == labels
+        tables.append(pd.read_csv(tmp_path / f"{stem}.csv"))
+    pd.testing.assert_frame_equal(*tables)
+    assert tables[0].loc[tables[0]["understood_median"].notna(), "age_months"].max() <= 40
+    assert 40 < tables[0]["age_months"].max() <= 60
+
+
+def test_p_any_validation_bins_every_row_it_scores(tmp_path, monkeypatch):
+    """The scored window includes its upper end, so the last bin must too."""
+    top = common_trivariate.P_ANY_VALIDATION_WINDOW[1]
+    pd.DataFrame({
+        "age": [top] * 3, "comprehension": 100, "signed_only": 10, "spoken_only": 20, "signed_spoken": 30,
+    }).to_csv(tmp_path / "vocab_data_uk_02.csv", index=False)
+    monkeypatch.setattr(common_trivariate.local_env, "DATA_DIR", str(tmp_path))
+    X_plot = np.linspace(10.0, 72.0, 63)
+    samples = SimpleNamespace(
+        X_plot=X_plot, p_u_plot=np.full((63, 5), 0.5), p_any_plot=np.full((63, 5), 0.3),
+    )
+    ax = common_trivariate.plot_p_any_validation(samples).axes[0]
+    (binned,) = [line for line in ax.lines if "binned" in line.get_label()]
+    assert binned.get_xdata() == [top - 2]
+    assert binned.get_ydata() == pytest.approx([0.6])
+
+
 def test_administration_weights_sum_to_one_and_follow_age_coverage():
     """Weights are the studies present at each age, so a study sampled only at 60
     months gets no weight at 12 and all of it at 60."""
-    import pandas as pd
-
     frame = pd.DataFrame({"study_code": [0] * 20 + [1] * 20, "age": [12.0] * 20 + [60.0] * 20})
     X = np.array([12.0, 36.0, 60.0])
     w = common_bivariate.administration_weights(frame, X, bandwidth=3.0)

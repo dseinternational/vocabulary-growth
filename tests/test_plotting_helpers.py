@@ -4,11 +4,13 @@
 import os
 import types
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
 from matplotlib.figure import Figure
 
+from vocab_growth import plotting
 from vocab_growth.plotting import (
     _maybe_savgol,
     _resolve_savgol_window_length,
@@ -51,10 +53,9 @@ def test_plot_comprehension_production_gap_returns_figure_and_writes_files(tmp_p
 
 
 def test_predictive_histogram_shows_counts_at_the_checklist_ceiling():
-    fig = plot_posterior_predictive_count_distributions_by_query_age(
-        np.array([12]), np.full((1, 10), 810), n_trials=810, bin_width=5,
-    )
-    ax = fig.axes[0]
+    fig, ax = plt.subplots()
+    plotting._draw_ppc_count_distribution(ax, 12, np.full(10, 810), 810, 5, 0.89, "eti", 810)
+    plt.close(fig)
     last_bin = ax.patches[-1]
     left, right = ax.get_xlim()
     assert last_bin.get_height() == 1.0
@@ -162,22 +163,20 @@ def test_maybe_savgol_passthrough_when_disabled():
 
 
 def test_count_distributions_writes_individual_files_and_csv_not_combined(tmp_path):
-    # issue #123: one figure is written per query age. The combined grid plot is
-    # no longer written (reports embed the per-age figures), but the CSV remains.
+    # issue #123: one figure is written per query age, with one summary table.
     rng = np.random.default_rng(0)
     X_query = np.array([12.0, 24.0])
     y_query = rng.integers(0, 800, size=(2, 200))
-    fig = plot_posterior_predictive_count_distributions_by_query_age(
+    opened = plt.get_fignums()
+    plot_posterior_predictive_count_distributions_by_query_age(
         X_query=X_query,
         y_query=y_query,
         n_trials=800,
         output_dir=str(tmp_path),
         filename="ppc",
     )
-    assert isinstance(fig, Figure)
-    # summary table is still written
+    assert plt.get_fignums() == opened
     assert os.path.exists(os.path.join(str(tmp_path), "ppc.csv"))
-    # combined grid figure is NOT written any more
     for ext in ("png", "svg"):
         assert not os.path.exists(os.path.join(str(tmp_path), f"ppc.{ext}"))
     # one figure per query age
@@ -285,3 +284,18 @@ def test_posterior_kappa_writes_a_draw_wise_endpoint_contrast(tmp_path):
     assert row["p_widens"] == 1.0
     assert row["vif_ratio_ci_lo"] > 1.0
     assert row["vif_old_median"] > row["vif_young_median"]
+
+
+def test_closing_new_figures_leaves_earlier_figures_open():
+    earlier = plt.figure()
+
+    @plotting.closing_new_figures()
+    def draw():
+        return plt.figure()
+
+    try:
+        kept = draw()
+        assert plt.fignum_exists(earlier.number)
+        assert not plt.fignum_exists(kept.number)
+    finally:
+        plt.close(earlier)

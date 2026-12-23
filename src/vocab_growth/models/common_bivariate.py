@@ -968,6 +968,7 @@ def extract_model_samples(trace: xr.DataTree) -> BivariateModelSamples:
 # ============================================================
 
 
+@plotting.closing_new_figures()
 def prior_predictive_checks(
     context: BivariateContext, definition: BivariateModelDefinition
 ):
@@ -1764,136 +1765,53 @@ def plot_understood_spoken_trajectory(
     filename: str | None = None,
     max_age_months_understood: float | None = None,
     max_age_months_spoken: float | None = None,
+    *,
+    show_observed: bool = True,
 ):
-    """Plot both understood and spoken posterior predictive median trends on one figure.
+    """Plot understood and spoken posterior predictive medians with their intervals.
 
-    This figure carries **two** outcomes with different evidence, so it takes two
-    caps rather than one: understood stops at its comprehension cap and spoken at
-    its own, and each series is trimmed independently. A single
-    ``max_age_months`` could only have been the narrower of the two, which would
-    have thrown away the spoken tail the figure exists to show. See
-    :mod:`vocab_growth.reporting_ages`.
+    The bands are equal-tailed and summarise predictive counts, not the mean
+    trajectory. With ``show_observed`` the figure adds the administrations;
+    without it the legend names each band instead.
 
-    The companion CSV keeps one row per age out to the wider cap, and blanks the
-    understood columns beyond the narrower one — so a reader can see that
-    comprehension stops being reported rather than inferring it from a short row.
-    """
-    X_plot = samples.X_plot
-
-    outer, inner = intervals.DEFAULT_CI_PROB, intervals.INNER_CI_PROB
-
-    # Understood
-    y_u_median = np.quantile(samples.y_u_plot, 0.50, axis=1)
-    y_u_ci = intervals.bands(samples.y_u_plot, outer, "eti", sample_axis=1)
-    y_u_ci50 = intervals.bands(samples.y_u_plot, inner, "eti", sample_axis=1)
-
-    # Spoken
-    y_s_median = np.quantile(samples.y_s_plot, 0.50, axis=1)
-    y_s_ci = intervals.bands(samples.y_s_plot, outer, "eti", sample_axis=1)
-    y_s_ci50 = intervals.bands(samples.y_s_plot, inner, "eti", sample_axis=1)
-
-    ku = np.ones_like(X_plot, dtype=bool) if max_age_months_understood is None \
-        else X_plot <= max_age_months_understood
-    ks = np.ones_like(X_plot, dtype=bool) if max_age_months_spoken is None \
-        else X_plot <= max_age_months_spoken
-
-    fig, ax = plt.subplots(figsize=plot_styles.FIGSIZE_XL)
-
-    # Understood bands
-    ax.fill_between(X_plot[ku], y_u_ci[ku, 0], y_u_ci[ku, 1], alpha=0.15, color="C0")
-    ax.fill_between(X_plot[ku], y_u_ci50[ku, 0], y_u_ci50[ku, 1], alpha=0.25, color="C0")
-    ax.plot(X_plot[ku], y_u_median[ku], lw=3, color="C0", label="Words understood (median)")
-
-    # Spoken bands
-    ax.fill_between(X_plot[ks], y_s_ci[ks, 0], y_s_ci[ks, 1], alpha=0.15, color="C1")
-    ax.fill_between(X_plot[ks], y_s_ci50[ks, 0], y_s_ci50[ks, 1], alpha=0.25, color="C1")
-    ax.plot(X_plot[ks], y_s_median[ks], lw=3, color="C1", label="Words spoken (median)")
-
-    # Observed data, each modality trimmed with its own curve.
-    X_obs = samples.X_obs
-    u_cap = np.inf if max_age_months_understood is None else max_age_months_understood
-    s_cap = np.inf if max_age_months_spoken is None else max_age_months_spoken
-    u_mask = ~np.isnan(samples.y_u_obs) & (X_obs <= u_cap)
-    if u_mask.any():
-        ax.scatter(X_obs[u_mask], samples.y_u_obs[u_mask], s=10, alpha=0.2, color="C0")
-    s_mask = ~np.isnan(samples.y_s_obs) & (X_obs <= s_cap)
-    if s_mask.any():
-        ax.scatter(X_obs[s_mask], samples.y_s_obs[s_mask], s=10, alpha=0.2, color="C1")
-
-    ax.set_xlabel("Age (months)")
-    ax.set_ylabel("Word count")
-    ax.legend(loc="upper left", frameon=True)
-    ax.set_ylim(-20, n_trials + 50)
-
-    if output_dir is not None and filename is not None:
-        fig.savefig(os.path.join(output_dir, f"{filename}.png"), dpi=300)
-        fig.savefig(os.path.join(output_dir, f"{filename}.svg"))
-        blank_u = np.where(ku, 1.0, np.nan)
-        blank_s = np.where(ks, 1.0, np.nan)
-        plot_io.save_plot_data(output_dir, filename, pd.DataFrame({
-            "age_months": X_plot,
-            "understood_median": y_u_median * blank_u,
-            "understood_ci50_lo": y_u_ci50[:, 0] * blank_u,
-            "understood_ci50_hi": y_u_ci50[:, 1] * blank_u,
-            "understood_ci_lo": y_u_ci[:, 0] * blank_u,
-            "understood_ci_hi": y_u_ci[:, 1] * blank_u,
-            "spoken_median": y_s_median * blank_s,
-            "spoken_ci50_lo": y_s_ci50[:, 0] * blank_s,
-            "spoken_ci50_hi": y_s_ci50[:, 1] * blank_s,
-            "spoken_ci_lo": y_s_ci[:, 0] * blank_s,
-            "spoken_ci_hi": y_s_ci[:, 1] * blank_s,
-        })[ku | ks])
-
-    return fig
-
-
-def plot_understood_spoken_trajectory_intervals(
-    samples: BivariateModelSamples,
-    n_trials: int,
-    output_dir: str | None = None,
-    filename: str | None = None,
-    max_age_months_understood: float | None = None,
-    max_age_months_spoken: float | None = None,
-):
-    """Plot understood and spoken posterior predictive medians with 50% and 89% equal-tailed intervals.
-
-    The bands summarise the posterior predictive draws (``y_u_plot`` / ``y_s_plot``),
-    not the mean trajectory, and are equal-tailed per the house convention in
-    :mod:`vocab_growth.intervals` — counts are not on the HDI short-list.
-
-    Two caps, one per outcome, for the reason given in
-    :func:`plot_understood_spoken_trajectory`.
+    Each outcome has its own evidence, so each has its own age cap (see
+    :mod:`vocab_growth.reporting_ages`). The companion CSV keeps one row per age
+    out to the wider cap and leaves an outcome blank beyond its own.
     """
     X_plot = samples.X_plot
     outer, inner = intervals.DEFAULT_CI_PROB, intervals.INNER_CI_PROB
     pct = int(round(outer * 100))
 
-    ku = np.ones_like(X_plot, dtype=bool) if max_age_months_understood is None \
-        else X_plot <= max_age_months_understood
-    ks = np.ones_like(X_plot, dtype=bool) if max_age_months_spoken is None \
-        else X_plot <= max_age_months_spoken
-
-    # Understood bands (equal-tailed)
-    y_u_median = np.median(samples.y_u_plot, axis=1)
-    y_u_ci = intervals.bands(samples.y_u_plot, outer, "eti", sample_axis=1)
-    y_u_ci50 = intervals.bands(samples.y_u_plot, inner, "eti", sample_axis=1)
-
-    # Spoken bands (equal-tailed)
-    y_s_median = np.median(samples.y_s_plot, axis=1)
-    y_s_ci = intervals.bands(samples.y_s_plot, outer, "eti", sample_axis=1)
-    y_s_ci50 = intervals.bands(samples.y_s_plot, inner, "eti", sample_axis=1)
-
     fig, ax = plt.subplots(figsize=plot_styles.FIGSIZE_XL)
+    table = {"age_months": X_plot}
+    reported = np.zeros_like(X_plot, dtype=bool)
+    for outcome, draws, observed, cap, colour in (
+        ("understood", samples.y_u_plot, samples.y_u_obs, max_age_months_understood, "C0"),
+        ("spoken", samples.y_s_plot, samples.y_s_obs, max_age_months_spoken, "C1"),
+    ):
+        cap = np.inf if cap is None else cap
+        keep = X_plot <= cap
+        reported |= keep
+        columns = {"median": np.median(draws, axis=1)}
+        for name, probability in (("ci50", inner), ("ci", outer)):
+            band = intervals.bands(draws, probability, "eti", sample_axis=1)
+            columns[f"{name}_lo"], columns[f"{name}_hi"] = band[:, 0], band[:, 1]
+        table |= {
+            f"{outcome}_{name}": np.where(keep, values, np.nan)
+            for name, values in columns.items()
+        }
 
-    # Understood bands
-    ax.fill_between(X_plot[ku], y_u_ci[ku, 0], y_u_ci[ku, 1], alpha=0.15, color="C0", label=f"Words understood ({pct}% interval)")
-    ax.fill_between(X_plot[ku], y_u_ci50[ku, 0], y_u_ci50[ku, 1], alpha=0.25, color="C0", label="Words understood (50% interval)")
-    ax.plot(X_plot[ku], y_u_median[ku], lw=3, color="C0", label="Words understood (median)")
-
-    # Spoken bands
-    ax.fill_between(X_plot[ks], y_s_ci[ks, 0], y_s_ci[ks, 1], alpha=0.15, color="C1", label=f"Words spoken ({pct}% interval)")
-    ax.fill_between(X_plot[ks], y_s_ci50[ks, 0], y_s_ci50[ks, 1], alpha=0.25, color="C1", label="Words spoken (50% interval)")
-    ax.plot(X_plot[ks], y_s_median[ks], lw=3, color="C1", label="Words spoken (median)")
+        for name, alpha, width in (("ci", 0.15, pct), ("ci50", 0.25, 50)):
+            ax.fill_between(
+                X_plot[keep], columns[f"{name}_lo"][keep], columns[f"{name}_hi"][keep],
+                alpha=alpha, color=colour,
+                label=None if show_observed else f"Words {outcome} ({width}% interval)",
+            )
+        ax.plot(X_plot[keep], columns["median"][keep], lw=3, color=colour, label=f"Words {outcome} (median)")
+        if show_observed:
+            shown = ~np.isnan(observed) & (samples.X_obs <= cap)
+            # Above both outcomes' bands and below both medians.
+            ax.scatter(samples.X_obs[shown], observed[shown], s=10, alpha=0.2, color=colour, zorder=1.5)
 
     ax.set_xlabel("Age (months)")
     ax.set_ylabel("Word count")
@@ -1903,29 +1821,13 @@ def plot_understood_spoken_trajectory_intervals(
     if output_dir is not None and filename is not None:
         fig.savefig(os.path.join(output_dir, f"{filename}.png"), dpi=300)
         fig.savefig(os.path.join(output_dir, f"{filename}.svg"))
-        blank_u = np.where(ku, 1.0, np.nan)
-        blank_s = np.where(ks, 1.0, np.nan)
-        plot_io.save_plot_data(output_dir, filename, pd.DataFrame({
-            "age_months": X_plot,
-            "understood_median": y_u_median * blank_u,
-            "understood_ci50_lo": y_u_ci50[:, 0] * blank_u,
-            "understood_ci50_hi": y_u_ci50[:, 1] * blank_u,
-            "understood_ci_lo": y_u_ci[:, 0] * blank_u,
-            "understood_ci_hi": y_u_ci[:, 1] * blank_u,
-            "spoken_median": y_s_median * blank_s,
-            "spoken_ci50_lo": y_s_ci50[:, 0] * blank_s,
-            "spoken_ci50_hi": y_s_ci50[:, 1] * blank_s,
-            "spoken_ci_lo": y_s_ci[:, 0] * blank_s,
-            "spoken_ci_hi": y_s_ci[:, 1] * blank_s,
-        })[ku | ks])
+        plot_io.save_plot_data(output_dir, filename, pd.DataFrame(table)[reported])
 
     return fig
 
 
-#: Ages marked along a path whose x axis is comprehension rather than age. The
-#: reparameterised figures hid age entirely, which is what let a reader take the
-#: population path for a statement about children at a level (issue #233); a
-#: marker every year restores it without changing the curve.
+#: Ages marked along a path whose x axis is comprehension rather than age, so
+#: that the path is not read as a statement about children at a level (issue #233).
 _AGE_MARKER_STEP_MONTHS = 12.0
 
 #: Width of the comprehension bins the observed children are summarised in, and
@@ -1967,7 +1869,8 @@ def _observed_by_level(understood, values):
     :func:`vocab_growth.report_cells.observed_production_ratio_at_levels` prints
     beside the curve, binned rather than windowed so the marks tile the axis.
     """
-    edges = np.arange(0, np.nanmax(understood) + _OBSERVED_BIN_WORDS, _OBSERVED_BIN_WORDS)
+    n_bins = int(np.nanmax(understood) // _OBSERVED_BIN_WORDS) + 1
+    edges = np.arange(n_bins + 1) * _OBSERVED_BIN_WORDS
     rows = []
     for lo, hi in zip(edges[:-1], edges[1:], strict=True):
         inside = (understood >= lo) & (understood < hi)
@@ -2002,7 +1905,7 @@ def _draw_age_markers(ax, ages, x, y, *, colour="C0"):
         ax.plot(x[i], y[i], "o", ms=6, color=colour, zorder=4)
         ax.annotate(
             f"{a:.0f} mo", (x[i], y[i]), xytext=(6, -11), textcoords="offset points",
-            fontsize=9, color=plot_styles.TEXT_COLOUR,
+            fontsize=9, color=plot_styles.MUTED_TEXT_COLOUR,
         )
 
 
@@ -2083,7 +1986,7 @@ def plot_production_rate_by_understood(
     ax.set_ylabel("Share of understood words that are spoken")
     ax.set_ylim(0, 1)
     ax.legend(loc="upper left", frameon=True)
-    ax.set_title("Production ratio: the population's path through age, and the children at each level")
+    ax.set_title("Production ratio: the reference child's path through age, and the children at each level")
 
     if output_dir is not None and filename is not None:
         fig.savefig(os.path.join(output_dir, f"{filename}.png"), dpi=300)
@@ -2168,7 +2071,7 @@ def plot_production_rate_predictive(
     ax.set_xlabel("Age (months)")
     ax.set_ylabel("Words spoken / words understood")
     ax.set_ylim(0, 1.05)
-    ax.axhline(1.0, ls=":", lw=1, color="grey", alpha=0.5)
+    ax.axhline(1.0, ls=":", lw=1, color=plot_styles.MUTED_TEXT_COLOUR)
     ax.legend(loc="upper left", frameon=True)
     ax.set_title("Posterior predictive production ratio")
 
@@ -2236,7 +2139,7 @@ def plot_understood_vs_spoken(
 
     ax.plot(
         E_u_median, E_s_median, lw=3, color="C0", zorder=3,
-        label="Population path by age (median child)",
+        label="Reference child by age (zero study and child effects)",
     )
     _draw_age_markers(ax, X_plot, E_u_median, E_s_median)
     _draw_observed_levels(
@@ -2252,7 +2155,7 @@ def plot_understood_vs_spoken(
     ax.set_ylabel("Words spoken")
     ax.set_xlim(0, limit)
     ax.set_ylim(0, limit)
-    ax.set_title("Words spoken against words understood: the population path and the children")
+    ax.set_title("Words spoken against words understood: the reference child and the children observed")
     ax.legend(loc="upper left", frameon=True)
 
     if output_dir is not None and filename is not None:
@@ -2317,7 +2220,7 @@ def plot_understood_vs_spoken_predictive(
         )
 
     ax.plot(y_u_median, y_s_median, lw=3, color="C0", zorder=3,
-            label="Population path by age (median child)")
+            label="New child by age (median of each count)")
     _draw_age_markers(ax, X_plot, y_u_median, y_s_median)
 
     limit = float(n_trials)
@@ -2378,6 +2281,7 @@ def _optional_posterior_predictive(trace, name: str, dim: str) -> np.ndarray | N
     return posterior_analysis.extract_posterior_predictive_float(trace, name, dim)
 
 
+@plotting.closing_new_figures()
 def _run_bivariate_outcome_plots(
     samples: BivariateModelSamples,
     y_plot: np.ndarray,
@@ -2679,39 +2583,24 @@ def run_bivariate_joint_plots(
     has_u = analysis_df["understood"].notna()
     has_s = analysis_df["spoken"].notna()
 
-    # ---- Joint trajectory plot ----
+    # ---- Joint trajectory plots ----
 
-    fig = plot_understood_spoken_trajectory(
-        samples,
-        n_trials=context.model_data.n_trials,
-        output_dir=context.reporting.output_dir,
-        filename="joint_trajectory",
-        max_age_months_understood=reporting_ages.max_age_for(
-            context.model_config, reporting_ages.ReportedQuantity.UNDERSTOOD
-        ),
-        max_age_months_spoken=reporting_ages.max_age_for(
-            context.model_config, reporting_ages.ReportedQuantity.SPOKEN
-        ),
-    )
-    context.plots["joint_trajectory"] = fig
-    plt.close(fig)
-
-    # ---- Joint trajectory interval plot ----
-
-    fig = plot_understood_spoken_trajectory_intervals(
-        samples,
-        n_trials=context.model_data.n_trials,
-        output_dir=context.reporting.output_dir,
-        filename="joint_trajectory_intervals",
-        max_age_months_understood=reporting_ages.max_age_for(
-            context.model_config, reporting_ages.ReportedQuantity.UNDERSTOOD
-        ),
-        max_age_months_spoken=reporting_ages.max_age_for(
-            context.model_config, reporting_ages.ReportedQuantity.SPOKEN
-        ),
-    )
-    context.plots["joint_trajectory_intervals"] = fig
-    plt.close(fig)
+    for stem, show_observed in (("joint_trajectory", True), ("joint_trajectory_intervals", False)):
+        fig = plot_understood_spoken_trajectory(
+            samples,
+            n_trials=context.model_data.n_trials,
+            output_dir=context.reporting.output_dir,
+            filename=stem,
+            max_age_months_understood=reporting_ages.max_age_for(
+                context.model_config, reporting_ages.ReportedQuantity.UNDERSTOOD
+            ),
+            max_age_months_spoken=reporting_ages.max_age_for(
+                context.model_config, reporting_ages.ReportedQuantity.SPOKEN
+            ),
+            show_observed=show_observed,
+        )
+        context.plots[stem] = fig
+        plt.close(fig)
 
     # ---- Per-study fans and the administration-weighted child ----
 

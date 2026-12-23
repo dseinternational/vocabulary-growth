@@ -967,6 +967,7 @@ def build_model_graph(
     return build_report
 
 
+@plotting.closing_new_figures()
 def prior_predictive_checks(
     context: ModelFitContext,
     outcome_col: str,
@@ -1674,6 +1675,7 @@ def emit_monthly_summary(
     return monthly
 
 
+@plotting.closing_new_figures()
 def run_standard_plots(
     context: ModelFitContext,
     *,

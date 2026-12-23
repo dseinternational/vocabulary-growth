@@ -9,6 +9,7 @@ Helper-only tests would miss references to fields an engine does not supply.
 import inspect
 from types import SimpleNamespace
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
@@ -94,6 +95,25 @@ def test_outcome_plot_helpers_accept_the_p_plot_argument(helper, samples_class, 
     for outcome in outcomes:
         assert f"p_{outcome}_plot" in fields
         assert f"y_{outcome}_plot" in fields
+
+
+@pytest.mark.parametrize("helper", [cb._run_bivariate_outcome_plots, ct._run_trivariate_outcome_plots])
+def test_outcome_plot_helpers_leave_no_figure_open(helper, tmp_path):
+    """One process can report many models, and pyplot keeps every open figure."""
+    X_plot, p_plot, y_plot = _grid()
+    ages = np.array([12.0, 24.0, 48.0])
+    at_ages = [int(np.argmin(np.abs(X_plot - age))) for age in ages]
+    kappa = np.full_like(p_plot, 20.0)
+    opened = plt.get_fignums()
+    helper(
+        SimpleNamespace(X_plot=X_plot, X_query=ages), y_plot, y_plot[at_ages],
+        np.log(p_plot / (1 - p_plot)), p_plot, kappa, kappa[at_ages],
+        pd.Series([12.0, 24.0]), pd.Series([5, 100]), n_trials=810, ci_prob=0.89,
+        interval_kind="eti", output_dir=str(tmp_path), suffix="u",
+        outcome_label="Words understood", y_label="Words understood",
+    )
+    assert (tmp_path / "posterior_predictive_count_distributions_u.csv").exists()
+    assert plt.get_fignums() == opened
 
 
 def test_joint_engine_reads_only_fields_its_samples_have():
