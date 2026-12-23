@@ -134,7 +134,8 @@ def test_a_model_that_supplies_no_number_is_skipped_rather_than_fatal(
 ):
     """Report failed development-fit validation without blocking required fits.
 
-    The invalid development fit contributes no cached figures.
+    The invalid development fit contributes no cached figures, and those cached
+    from an earlier fit of the model are removed.
     """
     valid = MODEL_REGISTRY[publication_models()[0]]
     step = MODEL_REGISTRY[models_with_role(ModelRole.DEVELOPMENT_STEP)[0]]
@@ -146,7 +147,12 @@ def test_a_model_that_supplies_no_number_is_skipped_rather_than_fatal(
     # Past the model loop the script writes the convergence records and names
     # the figure cache; neither belongs in the checkout during a test.
     monkeypatch.setattr(_MODULE, "_write_convergence_records", lambda sources: None)
-    monkeypatch.setattr(env, "REPORT_FIGS_DIR", str(tmp_path / "figures"))
+    figures = tmp_path / "figures"
+    monkeypatch.setattr(env, "REPORT_FIGS_DIR", str(figures))
+    skipped = f"{step.model_id}-{step.config_name}"
+    for name in (skipped, "comparisons"):
+        (figures / name).mkdir(parents=True)
+        (figures / name / "posterior_summary.csv").write_text("earlier fit")
     monkeypatch.setattr(
         sys,
         "argv",
@@ -167,6 +173,9 @@ def test_a_model_that_supplies_no_number_is_skipped_rather_than_fatal(
         env.set_output_root(None)
 
     out = capsys.readouterr().out
-    assert f"[skip] {step.model_id}-{step.config_name}: development-step" in out
+    assert f"[skip] {skipped}: development-step" in out
+    assert f"[removed] {skipped}" in out
+    assert [path.name for path in figures.iterdir()] == ["comparisons"]
+    assert (output_root / "models" / skipped / "trace.nc").exists()
     assert len(sync_calls) == 1
     assert sync_calls[0][0].endswith(f"{valid.model_id}-{valid.config_name}")

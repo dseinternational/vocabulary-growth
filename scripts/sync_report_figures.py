@@ -4,9 +4,9 @@
 """Sync fitted figures and summary tables into the report's figure store.
 
 The Quarto technical report reads its plots and per-model summary tables **only**
-from ``docs/report/figures/`` (see ``docs/report/_report_data.qmd``), never from
-``output/`` directly, so the report stays renderable from a checkout without the
-multi-gigabyte traces. This script refreshes that store from the latest fits:
+from ``docs/report/figures/``, never from ``output/`` directly, so the report
+stays renderable from a checkout without the multi-gigabyte traces. This script
+refreshes that store from the latest fits:
 
 * ``output/models/<MODEL>-<config>/`` -> ``docs/report/figures/<MODEL>-<config>/``
 * ``output/comparisons/``             -> ``docs/report/figures/comparisons/``
@@ -327,6 +327,12 @@ def main() -> None:
                     "outputs failed validation."
                 )
 
+            # Figures cached from an earlier fit would otherwise pass for this one's.
+            for name, _role_value, _errors in skipped_by_role:
+                cached = os.path.join(env.REPORT_FIGS_DIR, name)
+                if os.path.isdir(cached):
+                    shutil.rmtree(cached)
+                    print(f"[removed] {name}: cached figures of a skipped model")
 
             for name, src in model_sources:
                 n = _sync_dir(src, os.path.join(env.REPORT_FIGS_DIR, name))

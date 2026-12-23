@@ -444,6 +444,60 @@ def test_model_render_reuses_present_outputs_and_force_rebuilds(
     assert len(calls) == 4
 
 
+def test_an_input_edited_during_a_render_leads_to_another_render(
+    output_root, monkeypatch
+):
+    module = _script("fit_model")
+    from vocab_growth import render_cache
+
+    directory = output_root / "model"
+    directory.mkdir()
+    (directory / "index.qmd").write_text("report")
+    inputs = {"template": "first"}
+    monkeypatch.setattr(render_cache, "render_inputs", lambda *a: dict(inputs))
+    rendered = []
+
+    def render(*args, **kwargs):
+        rendered.append(inputs["template"])
+        (directory / "index.html").write_text(inputs["template"])
+        inputs["template"] = "edited during the first render"
+
+    monkeypatch.setattr(module.subprocess, "run", render)
+    module._render_output(str(directory))
+    module._render_output(str(directory))
+    module._render_output(str(directory))
+    assert rendered == ["first", "edited during the first render"]
+
+
+def test_a_model_page_staged_before_its_render_is_reused(output_root, monkeypatch):
+    """The staged template is an input, so it must be hashed after staging."""
+    module = _script("fit_model")
+    from vocab_growth import render_cache, reporting
+
+    directory = output_root / "model"
+    directory.mkdir()
+    monkeypatch.setattr(
+        reporting,
+        "stage_report_sources",
+        lambda model_id, output: Path(output, "index.qmd").write_text("report"),
+    )
+    monkeypatch.setattr(
+        render_cache,
+        "render_inputs",
+        lambda output, model_id: {"files": sorted(p.name for p in Path(output).glob("*.qmd"))},
+    )
+    calls = []
+
+    def render(*args, **kwargs):
+        calls.append(args)
+        (directory / "index.html").write_text("rendered report")
+
+    monkeypatch.setattr(module.subprocess, "run", render)
+    module._render_output(str(directory), "VG01")
+    module._render_output(str(directory), "VG01")
+    assert len(calls) == 1
+
+
 @pytest.mark.parametrize("target", ["docs/report", "docs/comparison/index.qmd"])
 def test_book_and_comparison_renders_reuse_only_complete_outputs(
     output_root, monkeypatch, target
