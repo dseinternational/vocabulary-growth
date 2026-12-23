@@ -117,18 +117,113 @@ def test_comparison_reuses_only_the_same_invocation_and_contributors(
     assert len(calls) == 7
 
 
-def test_comparison_that_does_not_refresh_provenance_cannot_create_a_checkpoint(
+def _write_entries(comparisons, entries):
+    """Merge entries into the comparison manifest, as each writer does."""
+    path = comparisons / "comparison_manifest.json"
+    scripts = json.loads(path.read_text())["scripts"] if path.is_file() else {}
+    for label, entry in entries.items():
+        for name in entry["outputs"]:
+            (comparisons / name).write_text(f"{label} {entry['generated']}")
+        scripts[label] = {"source_data_hash": "data", **entry}
+    path.write_text(json.dumps({"scripts": scripts}))
+
+
+def test_comparison_that_records_several_entries_is_reused_and_rerun_as_a_whole(
     output_root, monkeypatch
 ):
     module = _script("resume_comparison")
-    result = output_root / "old-result.csv"
-    result.write_text("old result")
+    comparisons = output_root / "comparisons"
+    comparisons.mkdir()
+    monkeypatch.setattr(module, "comparison_code_signature", lambda _: {})
+    monkeypatch.setattr(module, "source_data_hash", lambda _: "data")
+    script = "compare_ds_td_re.py"
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        _write_entries(
+            comparisons,
+            {
+                f"{script} ({outcome})": {
+                    "outputs": [f"{outcome}.csv"],
+                    "generated": len(calls),
+                }
+                for outcome in command[2:]
+            },
+        )
+
+    monkeypatch.setattr(module.subprocess, "run", run)
+    outcomes = ["spoken", "understood"]
+    assert module.run_comparison(script, outcomes)
+    assert not module.run_comparison(script, outcomes)
+    # Either output, or either entry, invalidates the whole invocation.
+    for outcome in outcomes:
+        (comparisons / f"{outcome}.csv").write_text("edited")
+        assert module.run_comparison(script, outcomes)
+        assert not module.run_comparison(script, outcomes)
+        _write_entries(
+            comparisons,
+            {
+                f"{script} ({outcome})": {
+                    "outputs": [f"{outcome}.csv"],
+                    "generated": "another run",
+                }
+            },
+        )
+        assert module.run_comparison(script, outcomes)
+        assert not module.run_comparison(script, outcomes)
+
+
+@pytest.mark.parametrize(
+    "label", ["kfold_loso.py", "kfold_loso.py (subject: VG10)"]
+)
+def test_comparison_claims_only_the_entries_its_own_run_refreshed(
+    output_root, monkeypatch, label
+):
+    """A typically developing k-fold's entry is not a Down syndrome run's output."""
+    module = _script("resume_comparison")
+    comparisons = output_root / "comparisons"
+    comparisons.mkdir()
+    monkeypatch.setattr(module, "comparison_code_signature", lambda _: {})
+    monkeypatch.setattr(module, "source_data_hash", lambda _: "data")
+    other = {
+        "kfold_loso.py (td subject: VG12)": {"outputs": ["td.csv"], "generated": 0}
+    }
+    _write_entries(comparisons, other)
     monkeypatch.setattr(
-        module,
-        "comparison_inputs",
-        lambda *a: ({"entry": {"generated": "old"}}, [result]),
+        module.subprocess,
+        "run",
+        lambda *a, **kw: _write_entries(
+            comparisons, {label: {"outputs": ["ds.csv"], "generated": 1}}
+        ),
     )
-    monkeypatch.setattr(module.subprocess, "run", lambda *a, **kw: None)
+    assert module.run_comparison("kfold_loso.py", [])
+    checkpoint = json.loads(
+        (output_root / "workflow-checkpoints/kfold_loso.py.json").read_text()
+    )
+    assert list(checkpoint["inputs"]["entries"]) == [label]
+    assert [Path(name).name for name in checkpoint["outputs"]] == ["ds.csv"]
+    # The other run's files can change without making this one stale.
+    (comparisons / "td.csv").write_text("refitted")
+    assert not module.run_comparison("kfold_loso.py", [])
+
+
+def test_comparison_that_refreshes_only_another_scripts_entry_is_refused(
+    output_root, monkeypatch
+):
+    module = _script("resume_comparison")
+    comparisons = output_root / "comparisons"
+    comparisons.mkdir()
+    old = {"compare_models.py": {"outputs": ["old.csv"], "generated": 0}}
+    _write_entries(comparisons, old)
+    monkeypatch.setattr(
+        module.subprocess,
+        "run",
+        lambda *a, **kw: _write_entries(
+            comparisons,
+            {"compare_models_v2.py": {"outputs": ["new.csv"], "generated": 1}},
+        ),
+    )
     with pytest.raises(RuntimeError, match="did not refresh"):
         module.run_comparison("compare_models.py", [])
     assert not (output_root / "workflow-checkpoints/compare_models.py.json").exists()

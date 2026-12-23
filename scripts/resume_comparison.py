@@ -47,21 +47,52 @@ def _fit_inputs(fit: Path) -> dict:
     }
 
 
-def comparison_inputs(script: str, arguments: list[str]) -> tuple[dict, list[Path]]:
+def _recorded_entries(script: str) -> dict[str, dict]:
+    """The manifest entries ``script`` owns, by label.
+
+    A label is the script name alone, or that name followed by a space and the
+    details of one run. One script can own several.
+    """
+    path = Path(env.comparisons_output_dir()) / COMPARISON_MANIFEST_FILENAME
+    if not path.is_file():
+        return {}
+    return {
+        label: entry
+        for label, entry in json.loads(path.read_text()).get("scripts", {}).items()
+        if label == script or label.startswith(f"{script} ")
+    }
+
+
+def _checkpoint_labels(checkpoint: Path) -> list[str]:
+    return list(json.loads(checkpoint.read_text())["inputs"]["entries"])
+
+
+def comparison_inputs(
+    script: str, arguments: list[str], labels: list[str]
+) -> tuple[dict, list[Path]]:
+    """The inputs and outputs of the entries that one invocation recorded."""
     directory = Path(env.comparisons_output_dir())
-    record = json.loads((directory / COMPARISON_MANIFEST_FILENAME).read_text())
-    entry = record["scripts"][script]
-    if not entry.get("outputs") or not any(
-        entry.get(key)
-        for key in ("contributing_fits", "source_files", "source_data_hash")
-    ):
-        raise ValueError("Comparison has no recorded inputs or outputs")
+    recorded = _recorded_entries(script)
+    entries = {label: recorded[label] for label in sorted(labels)}
     models = Path(env.models_output_dir())
     files = []
-    for label in entry.get("contributing_fits", {}):
-        if Path(label).name != label:
-            raise ValueError("Invalid contributing fit path")
-        files.append(models / label / "fit_manifest.json")
+    outputs = []
+    for entry in entries.values():
+        if not entry.get("outputs") or not any(
+            entry.get(key)
+            for key in ("contributing_fits", "source_files", "source_data_hash")
+        ):
+            raise ValueError("Comparison has no recorded inputs or outputs")
+        for label in entry.get("contributing_fits", {}):
+            if Path(label).name != label:
+                raise ValueError("Invalid contributing fit path")
+            files.append(models / label / "fit_manifest.json")
+        for item in entry.get("source_files", {}).values():
+            files.append(Path(env.ROOT_DIR) / item["path"])
+        for name in entry["outputs"]:
+            if Path(name).name != name:
+                raise ValueError("Invalid comparison output path")
+            outputs.append(directory / name)
     # Every fit on disk, not only the recorded contributors: loo_compare.py and
     # prior_vs_posterior.py skip a model without a usable trace, so a fit that
     # appears or changes after the checkpoint must rerun the comparison.
@@ -70,19 +101,12 @@ def comparison_inputs(script: str, arguments: list[str]) -> tuple[dict, list[Pat
         for fit in (sorted(models.iterdir()) if models.is_dir() else [])
         if fit.is_dir() and not fit.name.startswith(".")
     }
-    for item in entry.get("source_files", {}).values():
-        files.append(Path(env.ROOT_DIR) / item["path"])
-    outputs = []
-    for name in entry["outputs"]:
-        if Path(name).name != name:
-            raise ValueError("Invalid comparison output path")
-        outputs.append(directory / name)
     return {
         "script": script,
         "arguments": arguments,
         "implementation": comparison_code_signature(script),
         "runtime": runtime_identity(),
-        "entry": entry,
+        "entries": entries,
         "contributors": file_hashes(files),
         "fit_inputs": fits,
         "data": source_data_hash(env.DATA_DIR),
@@ -97,25 +121,33 @@ def run_comparison(script: str, arguments: list[str], *, fresh: bool = False) ->
         raise ValueError("Name a comparison script in scripts/")
     checkpoint = Path(env.output_root()) / "workflow-checkpoints" / f"{script}.json"
     try:
-        inputs, _ = comparison_inputs(script, arguments)
-        previous_entry = inputs["entry"]
+        inputs, _ = comparison_inputs(
+            script, arguments, _checkpoint_labels(checkpoint)
+        )
     except OSError, ValueError, KeyError, TypeError:
         inputs = None
-        previous_entry = None
     if not fresh and inputs is not None and checkpoint_matches(checkpoint, inputs):
         print(f"Reusing current comparison: {script}")
         return False
     # A failed attempt must not leave a checkpoint that can stand for success.
     checkpoint.unlink(missing_ok=True)
+    before = _recorded_entries(script)
     subprocess.run(
         [sys.executable, str(Path(env.ROOT_DIR) / "scripts" / script), *arguments],
         cwd=env.ROOT_DIR,
         check=True,
         env={**os.environ, env.OUTPUT_DIR_ENV_VAR: env.output_root()},
     )
-    inputs, outputs = comparison_inputs(script, arguments)
-    if inputs["entry"] == previous_entry:
+    # Claim only what this invocation wrote. An entry left by another run of the
+    # same script, such as a k-fold over a different model set, is not its output.
+    refreshed = [
+        label
+        for label, entry in _recorded_entries(script).items()
+        if entry != before.get(label)
+    ]
+    if not refreshed:
         raise RuntimeError(f"{script} did not refresh its comparison manifest entry.")
+    inputs, outputs = comparison_inputs(script, arguments, refreshed)
     record_checkpoint(checkpoint, inputs, outputs)
     return True
 
