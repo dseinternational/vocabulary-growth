@@ -23,6 +23,7 @@ import numpy as np
 from scipy.stats import betabinom
 
 from vocab_growth.models.definitions import subject_factor_spec, subject_scale_spec
+from vocab_growth.models.sex_covariate import logit
 from vocab_growth.models.subject_effects import (
     DEFAULT_SLOPE_REF_AGE_MONTHS,
     slope_reference_age,
@@ -62,11 +63,6 @@ def _flat_or_zeros(prior, name, n_draws):
     same structure at the same shape, so every consumer keeps its two arrays.
     """
     return _flat(prior, name) if name in prior else np.zeros(n_draws)
-
-
-def _logit(p):
-    p = np.clip(np.asarray(p, dtype=float), 1e-12, 1 - 1e-12)
-    return np.log(p / (1.0 - p))
 
 
 def _sigmoid(x):
@@ -270,7 +266,7 @@ def plot_unseen_child_trajectories(curves, definition, *, output_dir=None):
         (axes[1], "q_population", "delta_q", "Production ratio $q$"),
     ):
         scale = n_trials if delta_key == "delta_u" else 1.0
-        base = _logit(np.median(curves[pop_key], axis=0))
+        base = logit(np.median(curves[pop_key], axis=0))
         deltas = curves[delta_key]
         if np.allclose(deltas, 0.0):
             # A one-sided definition (VG08: a child effect on U, none on q)

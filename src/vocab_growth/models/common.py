@@ -14,6 +14,7 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from importlib import metadata as importlib_metadata
 from typing import Any, Generic, TypeVar
 
@@ -49,6 +50,7 @@ from preliz.distributions.distributions import Continuous
 
 import vocab_growth.data_utils as vocab_data_utils
 import vocab_growth.environment as local_env
+import vocab_growth.intervals as intervals
 import vocab_growth.plotting as plotting
 import vocab_growth.posterior_analysis as posterior_analysis
 import vocab_growth.reporting as vg_reporting
@@ -1421,13 +1423,8 @@ def diagnostics(
 
     dropped_by_label: dict[str, int] = {}
     if loo_var_names is None:
-        loocv, n_dropped = loo_dropping_degenerate(context.trace, reff=reff)
-        dropped_by_label["all"] = n_dropped
-        if n_dropped:
-            console.print(
-                f"[yellow]LOO: dropped {n_dropped} degenerate "
-                f"(constant log-likelihood) observation(s).[/yellow]"
-            )
+        # A single-outcome model has no nested term, so nothing is dropped.
+        loocv, dropped_by_label["all"] = loo_dropping_degenerate(context.trace, reff=reff)
         context.set_loocv(loocv)
         heading("LOO-CV", style="bold cyan")
         console.print(loocv)
@@ -1445,8 +1442,8 @@ def diagnostics(
             dropped_by_label[label] = n_dropped
             if n_dropped:
                 console.print(
-                    f"[yellow]LOO ({label}): dropped {n_dropped} degenerate "
-                    f"(constant log-likelihood) observation(s).[/yellow]"
+                    f"[yellow]LOO ({label}): dropped {n_dropped} "
+                    f"zero-trial observation(s).[/yellow]"
                 )
         # Leave-one-administration-out, alongside the per-outcome scores rather
         # than instead of them (issue #266 finding 4). Every factor belonging to
@@ -1459,18 +1456,12 @@ def diagnostics(
                 context.trace, administration_factors
             )
             if attached:
-                loocv_by_name[ADMINISTRATION_VAR], n_dropped = (
+                loocv_by_name[ADMINISTRATION_VAR], dropped_by_label[ADMINISTRATION_LABEL] = (
                     loo_dropping_degenerate(
                         context.trace, var_name=ADMINISTRATION_VAR, reff=reff
                     )
                 )
                 by_label[ADMINISTRATION_LABEL] = loocv_by_name[ADMINISTRATION_VAR]
-                dropped_by_label[ADMINISTRATION_LABEL] = n_dropped
-                if n_dropped:
-                    console.print(
-                        f"[yellow]LOO ({ADMINISTRATION_LABEL}): dropped "
-                        f"{n_dropped} degenerate observation(s).[/yellow]"
-                    )
             else:
                 # Loud, because a silently absent administration score would
                 # leave the per-outcome ones reading as whole-administration
@@ -2335,6 +2326,22 @@ PRIORS_STAGE_NAME = "Priors and hyperparameters"
 BUILD_STAGE_NAME = "Model definition and initialisation"
 
 
+def reporting_configuration(
+    definition, output_root_dir: str, *, model_name: str | None = None
+) -> reporting.ReportingConfiguration:
+    """Return the project's interval policy for one definition's outputs.
+
+    ``model_name`` replaces the model id in the output directory's name.
+    """
+    return reporting.ReportingConfiguration(
+        model_name=definition.model_id if model_name is None else model_name,
+        config_name=definition.config_name,
+        output_root_dir=output_root_dir,
+        ci_prob=intervals.DEFAULT_CI_PROB,
+        interval_kind="eti",
+    )
+
+
 def run_fit_pipeline(
     config: str,
     definition,
@@ -2361,13 +2368,7 @@ def run_fit_pipeline(
     package_metadata.report_package_versions(PACKAGE_LIST)
 
     output_root = local_env.output_root()
-    canonical_reporting = reporting.ReportingConfiguration(
-        model_name=definition.model_id,
-        config_name=definition.config_name,
-        output_root_dir=output_root,
-        ci_prob=0.89,
-        interval_kind="eti",
-    )
+    canonical_reporting = reporting_configuration(definition, output_root)
     # Refuse before sampling, not after hours of it, to replace a fit of record
     # made under other code (issue #362, guard a). Checked again at promotion,
     # because the directory can change while this fit samples.
@@ -2382,23 +2383,16 @@ def run_fit_pipeline(
     # The model *id*, not the label: the label already names the directory
     # inside this root, and repeating it can push a long variant's paths past
     # Windows' MAX_PATH. See create_staging_root.
+    sampling_configuration = sampling.get_sampling_configuration(config)
     staging_root = create_staging_root(output_root, definition.model_id)
     context = ModelFitContext(
-        reporting=reporting.ReportingConfiguration(
-            model_name=definition.model_id,
-            config_name=definition.config_name,
-            output_root_dir=staging_root,
-            ci_prob=0.89,
-            interval_kind="eti",
-        ),
-        sampling=sampling.get_sampling_configuration(config),
+        reporting=reporting_configuration(definition, staging_root),
+        sampling=sampling_configuration,
         sampling_config_name=config,
     )
-
-    os.makedirs(context.reporting.output_dir, exist_ok=True)
-    write_fit_state(
+    record_state = partial(
+        write_fit_state,
         context.reporting.output_dir,
-        "initialising",
         model_id=definition.model_id,
         config_name=definition.config_name,
         sampling_config_name=config,
@@ -2408,15 +2402,10 @@ def run_fit_pipeline(
     run_started = time.perf_counter()
 
     try:
+        os.makedirs(context.reporting.output_dir, exist_ok=True)
+        record_state("initialising")
         for stage_index, (name, fn) in enumerate(stages):
-            write_fit_state(
-                context.reporting.output_dir,
-                "running",
-                model_id=definition.model_id,
-                config_name=definition.config_name,
-                sampling_config_name=config,
-                stage=name,
-            )
+            record_state("running", stage=name)
             with section(name, timings=timings):
                 fn(context)
                 if stage_index == 0:
@@ -2457,13 +2446,7 @@ def run_fit_pipeline(
                 "Fit pipeline reached finalisation without required artefact(s): "
                 + ", ".join(os.path.basename(path) for path in missing)
             )
-        write_fit_state(
-            context.reporting.output_dir,
-            "complete",
-            model_id=definition.model_id,
-            config_name=definition.config_name,
-            sampling_config_name=config,
-        )
+        record_state("complete")
         with fit_write_lock(canonical_reporting.output_dir):
             refusal = model_of_record_replacement_refusal(
                 canonical_reporting.output_dir,
@@ -2481,14 +2464,7 @@ def run_fit_pipeline(
         context.reporting.output_root_dir = output_root
     except BaseException as exc:
         if os.path.isdir(context.reporting.output_dir):
-            write_fit_state(
-                context.reporting.output_dir,
-                "failed",
-                model_id=definition.model_id,
-                config_name=definition.config_name,
-                sampling_config_name=config,
-                error=exc,
-            )
+            record_state("failed", error=exc)
             retained = retain_failed_fit(context.reporting.output_dir, output_root)
             if retained is not None:
                 console.print(f"[yellow]Failed fit retained for diagnosis: {retained}[/yellow]")
@@ -2514,13 +2490,13 @@ def univariate_stages(
     outcome_label = definition.outcome_label
 
     return [
-        ("Prepare data", lambda ctx: prepare_univariate_data(ctx, definition)),
+        (PREPARE_STAGE_NAME, lambda ctx: prepare_univariate_data(ctx, definition)),
         (
-            "Priors and hyperparameters",
+            PRIORS_STAGE_NAME,
             lambda ctx: configure_univariate_priors(ctx, definition),
         ),
         (
-            "Model definition and initialisation",
+            BUILD_STAGE_NAME,
             lambda ctx: build_model(ctx, definition),
         ),
         (

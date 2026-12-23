@@ -12,7 +12,6 @@ when it is absent.
 
 import os
 
-import dse_research_utils.statistics.models.reporting as reporting
 import dse_research_utils.statistics.models.sampling as sampling
 import pytest
 
@@ -23,16 +22,15 @@ from vocab_growth.models import common_bivariate_re as cbr
 from vocab_growth.models import common_joint_modality as cj
 from vocab_growth.models import common_trivariate as ct
 from vocab_growth.models import common_univariate_re as cur
+from vocab_growth.models.catalogue import CATALOGUE
 from vocab_growth.models.common import ModelFitContext
-from vocab_growth.models.definitions import (
-    MODEL_REGISTRY,
-)
+from vocab_growth.models.definitions import MODEL_REGISTRY
 
 _DEFS = {definition.model_id: definition for definition in MODEL_REGISTRY.values()}
 
 
 def _build_uncached(model_id, tmp_path, monkeypatch):
-    """Build a representative model for one engine (no sampling)."""
+    """Build one registered model through its catalogued engine, without sampling."""
     if not os.path.exists(vocab_data_utils.VOCABULARY_DATA_PATH):
         pytest.skip("prepared vocabulary DuckDB not available")
     # The model-graph render shells out to graphviz `dot`; not needed here.
@@ -40,62 +38,13 @@ def _build_uncached(model_id, tmp_path, monkeypatch):
         monkeypatch.setattr(mod, "render_model_graph", lambda *a, **k: None, raising=False)
     d = _DEFS[model_id]
     ctx = ModelFitContext(
-        reporting=reporting.ReportingConfiguration(
-            model_name=d.model_id,
-            config_name=d.config_name,
-            output_root_dir=str(tmp_path),
-            ci_prob=0.90,
-            interval_kind="hdi",
-        ),
+        reporting=common.reporting_configuration(d, str(tmp_path)),
         sampling=sampling.get_sampling_configuration("dev"),
     )
     os.makedirs(ctx.reporting.output_dir, exist_ok=True)
-    if model_id in {"VG01", "VG02", "VG03", "VG04"}:
-        common.prepare_univariate_data(ctx, d)
-        common.configure_univariate_priors(ctx, d)
-        common.build_model(ctx, d)
-    elif model_id in {"VG11", "VG12"}:
-        cur.prepare_univariate_re_data(ctx, d)
-        common.configure_univariate_priors(ctx, d)
-        cur.build_univariate_re_model(ctx, d)
-    elif model_id == "VG05":
-        cb.prepare_bivariate_data(ctx, d)
-        cb.configure_bivariate_priors(ctx, d)
-        cb.build_model(ctx, d)
-    elif model_id in {
-        "VG07",
-        "VG08",
-        "VG09",
-        "VG10",
-        "VG13",
-        "VG16",
-        "VG19",
-        "VG20",
-        "VG21",
-        "VG22",
-        "VG23",
-        "VG26",
-    }:
-        cbr.prepare_bivariate_re_data(ctx, d)
-        cb.configure_bivariate_priors(ctx, d)
-        cbr.build_model_re(ctx, d)
-    elif model_id == "VG14":
-        ct.prepare_trivariate_data(ctx, d)
-        ct.configure_trivariate_priors(ctx, d)
-        ct.build_model(ctx, d)
-    elif model_id in {"VG15", "VG24", "VG25"}:
-        cj.prepare_joint_data(ctx, d)
-        cj.configure_joint_priors(ctx, d)
-        cj.build_model(ctx, d)
-    else:
-        # Without this, a newly registered model falls through with no model
-        # built and fails on "the fit context for ... has no model set" — which
-        # reads as a defect in the model rather than an omission here. VG20 hit
-        # exactly that.
-        raise AssertionError(
-            f"{model_id} is registered but this test does not know how to build "
-            "it; add it to the matching engine branch above."
-        )
+    engine = CATALOGUE[model_id.lower()].engine
+    for step in ("prepare", "priors", "build"):
+        engine.resolve(step)(ctx, d)
     return ctx.model
 
 

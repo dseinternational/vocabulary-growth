@@ -616,6 +616,27 @@ def test_a_pipeline_whose_first_stage_is_not_data_preparation_is_refused(
         env.set_output_root(None)
 
 
+def test_a_failure_before_the_first_stage_leaves_no_staging_directory(tmp_path, monkeypatch):
+    """The first state write can fail too, for instance on a full disk."""
+    env.set_output_root(str(tmp_path))
+    monkeypatch.setattr("vocab_growth.models.common.env_info.report_environment_info", lambda: None)
+    monkeypatch.setattr(
+        "vocab_growth.models.common.package_metadata.report_package_versions", lambda packages: None
+    )
+    monkeypatch.setattr("vocab_growth.models.common.run_banner", lambda *a, **k: None)
+
+    def full_disk(*args, **kwargs):
+        raise OSError("no space left")
+
+    monkeypatch.setattr("vocab_growth.models.common.write_fit_state", full_disk)
+    try:
+        with pytest.raises(OSError, match="no space left"):
+            run_fit_pipeline("dev", VG01, stages=[(PREPARE_STAGE_NAME, lambda ctx: None)])
+    finally:
+        env.set_output_root(None)
+    assert not list((tmp_path / ".staging").iterdir())
+
+
 def test_a_substituted_first_stage_that_loads_the_data_is_accepted(
     tmp_path, monkeypatch
 ):

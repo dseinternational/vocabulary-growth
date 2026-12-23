@@ -531,6 +531,7 @@ __all__ = [
     "ModelRole",
     "RegisteredModel",
     "engine_for",
+    "engine_for_definition",
     "get",
     "models_with_role",
     "publication_models",

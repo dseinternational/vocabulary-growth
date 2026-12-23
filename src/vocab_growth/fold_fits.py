@@ -19,14 +19,18 @@ from typing import Any
 
 import dse_research_utils.statistics.diagnostics as shared_diagnostics
 import dse_research_utils.statistics.models.data as model_data
-import dse_research_utils.statistics.models.reporting as reporting
 import dse_research_utils.statistics.models.sampling as sampling
 import numpy as np
 import pandas as pd
 
 from vocab_growth.models.build_utils import require_valid_counts
 from vocab_growth.models.catalogue import engine_for_definition
-from vocab_growth.models.common import ModelFitContext, diagnostics_var_names, sample
+from vocab_growth.models.common import (
+    ModelFitContext,
+    diagnostics_var_names,
+    reporting_configuration,
+    sample,
+)
 from vocab_growth.models.definitions import UnivariateModelDefinition
 
 
@@ -157,12 +161,8 @@ def build_holdout_fold_context(
         n_trials=definition.n_trials,
     )
 
-    reporting_cfg = reporting.ReportingConfiguration(
-        model_name=f"{name_prefix}-{label}",
-        config_name=definition.config_name,
-        output_root_dir=tmp_root,
-        ci_prob=0.89,
-        interval_kind="eti",
+    reporting_cfg = reporting_configuration(
+        definition, tmp_root, model_name=f"{name_prefix}-{label}"
     )
     if os.path.exists(reporting_cfg.output_dir):
         shutil.rmtree(reporting_cfg.output_dir)

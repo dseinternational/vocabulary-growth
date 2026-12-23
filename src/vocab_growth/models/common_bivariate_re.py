@@ -20,7 +20,6 @@ import dse_research_utils.math.constants as math_constants
 import dse_research_utils.statistics.descriptive as descriptive_stats
 import dse_research_utils.statistics.models.data as model_data
 import dse_research_utils.statistics.models.pymc_utils as pymc_utils
-import dse_research_utils.statistics.models.reporting as reporting
 import dse_research_utils.statistics.models.sampling as sampling
 import numpy as np
 import pandas as pd
@@ -38,12 +37,16 @@ from vocab_growth.models.build_utils import (
     validate_ell_bounds,
 )
 from vocab_growth.models.common import (
+    BUILD_STAGE_NAME,
+    PREPARE_STAGE_NAME,
+    PRIORS_STAGE_NAME,
     ModelFitContext,
     build_kappa_for_config,
     get_hsgp_hyperparams,
     kappa_anchor_derived_rows,
     report,
     report_model_build,
+    reporting_configuration,
     run_fit_pipeline,
 )
 from vocab_growth.models.common_bivariate import (
@@ -1032,15 +1035,15 @@ def bivariate_re_stages(
     """
     return [
         (
-            "Prepare data",
+            PREPARE_STAGE_NAME,
             lambda ctx: prepare_bivariate_re_data(ctx, definition),
         ),
         (
-            "Priors and hyperparameters",
+            PRIORS_STAGE_NAME,
             lambda ctx: configure_bivariate_priors(ctx, definition),
         ),
         (
-            "Model definition and initialisation",
+            BUILD_STAGE_NAME,
             lambda ctx: build_model_re(ctx, definition),
         ),
         (
@@ -1099,13 +1102,7 @@ def rebuild_model_context(
     sampling configuration, which the build does not read.
     """
     context: BivariateREContext = ModelFitContext(
-        reporting=reporting.ReportingConfiguration(
-            model_name=definition.model_id,
-            config_name=definition.config_name,
-            output_root_dir=output_dir,
-            ci_prob=0.89,
-            interval_kind="eti",
-        ),
+        reporting=reporting_configuration(definition, output_dir),
         sampling=sampling.get_sampling_configuration(sampling_config),
         sampling_config_name=sampling_config,
     )

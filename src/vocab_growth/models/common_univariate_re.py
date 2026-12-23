@@ -56,6 +56,9 @@ from vocab_growth.models.build_utils import (
 )
 from vocab_growth.models.calibration import write_trace_calibration
 from vocab_growth.models.common import (
+    BUILD_STAGE_NAME,
+    PREPARE_STAGE_NAME,
+    PRIORS_STAGE_NAME,
     ModelFitContext,
     build_kappa_for_config,
     configure_univariate_priors,
@@ -977,15 +980,15 @@ def univariate_re_stages(
 
     return [
         (
-            "Prepare data",
+            PREPARE_STAGE_NAME,
             lambda ctx: prepare_univariate_re_data(ctx, definition),
         ),
         (
-            "Priors and hyperparameters",
+            PRIORS_STAGE_NAME,
             lambda ctx: configure_univariate_priors(ctx, definition),
         ),
         (
-            "Model definition and initialisation",
+            BUILD_STAGE_NAME,
             lambda ctx: build_univariate_re_model(ctx, definition),
         ),
         (

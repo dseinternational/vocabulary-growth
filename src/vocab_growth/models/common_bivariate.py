@@ -53,6 +53,9 @@ from vocab_growth.models.build_utils import (
 )
 from vocab_growth.models.calibration import write_trace_calibration
 from vocab_growth.models.common import (
+    BUILD_STAGE_NAME,
+    PREPARE_STAGE_NAME,
+    PRIORS_STAGE_NAME,
     AnchoredKappaPriors,
     BaseModelConfiguration,
     ModelFitContext,
@@ -1063,12 +1066,9 @@ def prior_predictive_checks(
     context.plots["prior_samples_q"] = fig
     plt.close(fig)
 
-    if definition is not None:
-        written = prior_child_checks.run(context, definition)
-        if written:
-            console.print(
-                "[dim]Child-level prior checks: " + ", ".join(written) + "[/dim]"
-            )
+    written = prior_child_checks.run(context, definition)
+    if written:
+        console.print("[dim]Child-level prior checks: " + ", ".join(written) + "[/dim]")
 
 
 # ``sample`` is engine-agnostic (identical pm.sample() call in every engine) —
@@ -2775,13 +2775,13 @@ def bivariate_stages(
 ) -> list[tuple[str, Callable[[BivariateContext], None]]]:
     """Stages used to fit this model or resume it from a retained trace."""
     return [
-        ("Prepare data", lambda ctx: prepare_bivariate_data(ctx, definition)),
+        (PREPARE_STAGE_NAME, lambda ctx: prepare_bivariate_data(ctx, definition)),
         (
-            "Priors and hyperparameters",
+            PRIORS_STAGE_NAME,
             lambda ctx: configure_bivariate_priors(ctx, definition),
         ),
         (
-            "Model definition and initialisation",
+            BUILD_STAGE_NAME,
             lambda ctx: build_model(ctx, definition),
         ),
         (

@@ -80,20 +80,6 @@ def comparisons_output_dir() -> str:
     return os.path.join(output_root(), "comparisons")
 
 
-# Backwards-compatible module attributes. These were historically constants; they
-# now resolve dynamically (PEP 562 module ``__getattr__``) so any remaining
-# consumer honours the configured output root. Prefer the ``*_output_dir()``
-# helpers (and ``output_root()``) in new code.
-def __getattr__(name: str) -> str:
-    if name == "OUTPUT_DIR":
-        return output_root()
-    if name == "MODELS_OUTPUT_DIR":
-        return models_output_dir()
-    if name == "COMPARISONS_OUTPUT_DIR":
-        return comparisons_output_dir()
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
 def free_space_gb(path: str | None = None) -> float:
     """Free space (GiB) on the volume backing ``path`` (default: the output root)."""
     return _shared_free_space_gb(path or output_root())

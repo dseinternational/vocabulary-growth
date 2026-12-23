@@ -71,6 +71,9 @@ from vocab_growth.models.build_utils import (
 )
 from vocab_growth.models.calibration import write_trace_calibration
 from vocab_growth.models.common import (
+    BUILD_STAGE_NAME,
+    PREPARE_STAGE_NAME,
+    PRIORS_STAGE_NAME,
     AnchoredKappaPriors,
     BaseModelConfiguration,
     ModelFitContext,
@@ -2080,24 +2083,10 @@ def posterior_summary(context: JointContext):
     sign_ratio_cap = reporting_ages.max_age_for_sign_ratio(config)
 
     def probability_summary(X, draws, prefix, label, max_age=None):
-        Ey = draws * n_trials
-        p_o = intervals.bands(draws, ci_prob, ci_kind, sample_axis=1)
-        p_i = intervals.bands(draws, inner, ci_kind, sample_axis=1)
-        Ey_o = intervals.bands(Ey, ci_prob, ci_kind, sample_axis=1)
-        Ey_i = intervals.bands(Ey, inner, ci_kind, sample_axis=1)
-        d = pd.DataFrame({
-            "age_months": X,
-            f"p_{prefix}_median": np.median(draws, axis=1),
-            f"p_{prefix}_ci50_lo": p_i[:, 0],
-            f"p_{prefix}_ci50_hi": p_i[:, 1],
-            f"p_{prefix}_ci_lo": p_o[:, 0],
-            f"p_{prefix}_ci_hi": p_o[:, 1],
-            f"Ey_{prefix}_median": np.median(Ey, axis=1),
-            f"Ey_{prefix}_ci50_lo": Ey_i[:, 0],
-            f"Ey_{prefix}_ci50_hi": Ey_i[:, 1],
-            f"Ey_{prefix}_ci_lo": Ey_o[:, 0],
-            f"Ey_{prefix}_ci_hi": Ey_o[:, 1],
-        })
+        d = pd.DataFrame({"age_months": X})
+        posterior_analysis.add_probability_columns(
+            d, f"_{prefix}", draws, n_trials=n_trials, ci_prob=ci_prob, interval_kind=ci_kind
+        )
         d = posterior_analysis.trim_reported_ages(d, max_age)
         d.to_csv(os.path.join(od, f"posterior_summary_{prefix}.csv"), index=False)
         dataframe_table(d.round(3), title=label, show_index=False)
@@ -2169,27 +2158,12 @@ def posterior_summary(context: JointContext):
         )
 
     # Data-identified p_any vs independence (expected counts)
-    Ey = s.p_any_query * n_trials
-    Ey_i = s.p_any_indep_query * n_trials
-    p_any_o = intervals.bands(s.p_any_query, ci_prob, ci_kind, sample_axis=1)
-    p_any_in = intervals.bands(s.p_any_query, inner, ci_kind, sample_axis=1)
-    Ey_o = intervals.bands(Ey, ci_prob, ci_kind, sample_axis=1)
-    Ey_in = intervals.bands(Ey, inner, ci_kind, sample_axis=1)
-    pany = pd.DataFrame({
-        "age_months": s.X_query,
-        "p_any_median": np.median(s.p_any_query, axis=1),
-        "p_any_ci50_lo": p_any_in[:, 0],
-        "p_any_ci50_hi": p_any_in[:, 1],
-        "p_any_ci_lo": p_any_o[:, 0],
-        "p_any_ci_hi": p_any_o[:, 1],
-        "Ey_any_median": np.median(Ey, axis=1),
-        "Ey_any_ci50_lo": Ey_in[:, 0],
-        "Ey_any_ci50_hi": Ey_in[:, 1],
-        "Ey_any_ci_lo": Ey_o[:, 0],
-        "Ey_any_ci_hi": Ey_o[:, 1],
-        "p_any_indep_median": np.median(s.p_any_indep_query, axis=1),
-        "Ey_any_indep_median": np.median(Ey_i, axis=1),
-    })
+    pany = pd.DataFrame({"age_months": s.X_query})
+    posterior_analysis.add_probability_columns(
+        pany, "_any", s.p_any_query, n_trials=n_trials, ci_prob=ci_prob, interval_kind=ci_kind
+    )
+    pany["p_any_indep_median"] = np.median(s.p_any_indep_query, axis=1)
+    pany["Ey_any_indep_median"] = np.median(s.p_any_indep_query * n_trials, axis=1)
     # Total expressive is conditioned on understood and a function of the
     # signed ratio, so the tighter of those two caps binds
     # (reporting_ages.max_age_for_sign_ratio).
@@ -2625,13 +2599,13 @@ def joint_stages(
     simulated analysis frame (see :mod:`vocab_growth.recovery.refit`).
     """
     return [
-        ("Prepare data", lambda ctx: prepare_joint_data(ctx, definition)),
+        (PREPARE_STAGE_NAME, lambda ctx: prepare_joint_data(ctx, definition)),
         (
-            "Priors and hyperparameters",
+            PRIORS_STAGE_NAME,
             lambda ctx: configure_joint_priors(ctx, definition),
         ),
         (
-            "Model definition and initialisation",
+            BUILD_STAGE_NAME,
             lambda ctx: build_model(ctx, definition),
         ),
         ("Prior predictive checks", prior_predictive_checks),

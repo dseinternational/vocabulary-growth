@@ -174,28 +174,42 @@ def add_probability_estimand_columns(
     (``*_ci_*``) interval at the project convention (:mod:`vocab_growth.intervals`).
     """
     out = summary.copy()
-
-    def add_block(prefix: str, draws: np.ndarray) -> None:
-        _interval_columns(
+    for suffix, draws in (
+        ("_population", p_population),
+        ("_subject_marginal", p_subject_marginal),
+    ):
+        add_probability_columns(
             out,
-            f"p_{prefix}",
+            suffix,
             draws,
+            n_trials=n_trials,
             ci_prob=ci_prob,
             inner_ci_prob=inner_ci_prob,
             interval_kind=interval_kind,
         )
+    return out
+
+
+def add_probability_columns(
+    out: pd.DataFrame,
+    suffix: str,
+    draws: np.ndarray,
+    *,
+    n_trials: int,
+    ci_prob: float = intervals.DEFAULT_CI_PROB,
+    inner_ci_prob: float = intervals.INNER_CI_PROB,
+    interval_kind: intervals.IntervalKind = "eti",
+) -> None:
+    """Add ``p{suffix}_*`` then expected-count ``Ey{suffix}_*`` columns, in place."""
+    for prefix, values in (("p", draws), ("Ey", draws * n_trials)):
         _interval_columns(
             out,
-            f"Ey_{prefix}",
-            draws * n_trials,
+            f"{prefix}{suffix}",
+            values,
             ci_prob=ci_prob,
             inner_ci_prob=inner_ci_prob,
             interval_kind=interval_kind,
         )
-
-    add_block("population", p_population)
-    add_block("subject_marginal", p_subject_marginal)
-    return out
 
 
 def _interval_columns(

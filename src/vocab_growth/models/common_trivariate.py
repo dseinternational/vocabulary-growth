@@ -60,6 +60,9 @@ from vocab_growth.models.build_utils import (
 )
 from vocab_growth.models.calibration import write_trace_calibration
 from vocab_growth.models.common import (
+    BUILD_STAGE_NAME,
+    PREPARE_STAGE_NAME,
+    PRIORS_STAGE_NAME,
     AnchoredKappaPriors,
     BaseModelConfiguration,
     ModelFitContext,
@@ -1485,26 +1488,14 @@ def posterior_summary(context: TrivariateContext):
 
     # Total expressive vocabulary p_any(a) summary (expected count; no
     # predictive count node exists for this derived quantity).
-    Ey_any = samples.p_any_query * n_trials
-    inner = intervals.INNER_CI_PROB
-    p_any_out = intervals.bands(samples.p_any_query, ci_prob, ci_kind, sample_axis=1)
-    p_any_in = intervals.bands(samples.p_any_query, inner, ci_kind, sample_axis=1)
-    Ey_any_out = intervals.bands(Ey_any, ci_prob, ci_kind, sample_axis=1)
-    Ey_any_in = intervals.bands(Ey_any, inner, ci_kind, sample_axis=1)
-    summary_p_any = pd.DataFrame(
-        {
-            "age_months": samples.X_query,
-            "p_any_median": np.median(samples.p_any_query, axis=1),
-            "p_any_ci50_lo": p_any_in[:, 0],
-            "p_any_ci50_hi": p_any_in[:, 1],
-            "p_any_ci_lo": p_any_out[:, 0],
-            "p_any_ci_hi": p_any_out[:, 1],
-            "Ey_any_median": np.median(Ey_any, axis=1),
-            "Ey_any_ci50_lo": Ey_any_in[:, 0],
-            "Ey_any_ci50_hi": Ey_any_in[:, 1],
-            "Ey_any_ci_lo": Ey_any_out[:, 0],
-            "Ey_any_ci_hi": Ey_any_out[:, 1],
-        }
+    summary_p_any = pd.DataFrame({"age_months": samples.X_query})
+    posterior_analysis.add_probability_columns(
+        summary_p_any,
+        "_any",
+        samples.p_any_query,
+        n_trials=n_trials,
+        ci_prob=ci_prob,
+        interval_kind=ci_kind,
     )
     # p_any is p_U * (1 - (1 - r)(1 - q)) -- conditioned on understood and a
     # function of the signed ratio, so the tighter of those two caps binds
@@ -2409,13 +2400,13 @@ def trivariate_stages(
 ) -> list[tuple[str, Callable[[TrivariateContext], None]]]:
     """Stages used to fit this model or resume it from a retained trace."""
     return [
-        ("Prepare data", lambda ctx: prepare_trivariate_data(ctx, definition)),
+        (PREPARE_STAGE_NAME, lambda ctx: prepare_trivariate_data(ctx, definition)),
         (
-            "Priors and hyperparameters",
+            PRIORS_STAGE_NAME,
             lambda ctx: configure_trivariate_priors(ctx, definition),
         ),
         (
-            "Model definition and initialisation",
+            BUILD_STAGE_NAME,
             lambda ctx: build_model(ctx, definition),
         ),
         ("Prior predictive checks", prior_predictive_checks),

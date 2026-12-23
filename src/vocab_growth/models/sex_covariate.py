@@ -95,16 +95,14 @@ def _probability_block(
         # table carries the latent proportion and expected count only, as its
         # pooled tables do.
         table = pd.DataFrame({"age_months": np.asarray(X_query, dtype=float)})
-        for prefix, draws in (("p", p_population), ("Ey", p_population * n_trials)):
-            outer = intervals.bands(draws, ci_prob, interval_kind, sample_axis=1)
-            inner = intervals.bands(
-                draws, intervals.INNER_CI_PROB, interval_kind, sample_axis=1
-            )
-            table[f"{prefix}_median"] = np.median(draws, axis=1)
-            table[f"{prefix}_ci50_lo"] = inner[:, 0]
-            table[f"{prefix}_ci50_hi"] = inner[:, 1]
-            table[f"{prefix}_ci_lo"] = outer[:, 0]
-            table[f"{prefix}_ci_hi"] = outer[:, 1]
+        posterior_analysis.add_probability_columns(
+            table,
+            "",
+            p_population,
+            n_trials=n_trials,
+            ci_prob=ci_prob,
+            interval_kind=interval_kind,
+        )
     if p_subject_marginal is not None:
         table = posterior_analysis.add_probability_estimand_columns(
             table,
