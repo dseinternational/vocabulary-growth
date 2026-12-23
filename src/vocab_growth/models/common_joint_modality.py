@@ -2464,10 +2464,11 @@ def run_joint_plots(context: JointContext):
     # then added, so the knot need not be the maximum of the fitted curve
     # (#238). This table is the quantity to quote as "the age at which the
     # signed ratio peaks"; the knot position is a parameter, reported as such.
-    # Schema matches expected_learning_rate_peak.csv (#234): median + HDI over
-    # the draws whose maximum is interior, and the boundary share as the
-    # censoring disclosure. multi_peak_draw_share flags GP-induced multimodality
-    # (more than one local maximum), which would make "the" peak ill-defined.
+    # Median and HDI over the draws whose maximum is interior, with the boundary
+    # share as the censoring disclosure. expected_learning_rate_peak.csv differs:
+    # it summarises every draw and uses the reporting interval kind.
+    # multi_peak_draw_share flags GP-induced multimodality (more than one local
+    # maximum), which would make "the" peak ill-defined.
     r_grid = s.r_plot[keep_sign, :]
     peak_idx = np.argmax(r_grid, axis=0)
     boundary = (peak_idx == 0) | (peak_idx == r_grid.shape[0] - 1)
