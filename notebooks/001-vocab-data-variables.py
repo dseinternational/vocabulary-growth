@@ -18,7 +18,7 @@
 # %% [markdown]
 # # Vocabulary data variables
 #
-# > Revised with assistance from OpenAI Codex/GPT-6.
+# > Revised with assistance from OpenAI Codex/GPT-6 and Claude Code/Opus 5.6.
 
 # %% [markdown]
 # ## Preparation
@@ -39,19 +39,18 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 
+from vocab_growth.descriptive import scatter_by_group
+
 setup.init_workbook()
 
 # %%
 WORKBOOK = "001-vocab-data-variables"
 OUTPUT_DIR = f"../output/notebooks/{WORKBOOK}"
-REPORT_FIGS_DIR = f"../docs/report/figures/{WORKBOOK}"
-SAVE_PLOTS = True
 
 RANDOM_SEED = 47
 np.random.seed(RANDOM_SEED)
 
 os.makedirs(OUTPUT_DIR, exist_ok=True)
-os.makedirs(REPORT_FIGS_DIR, exist_ok=True)
 
 print(f"OUTPUT_DIR: {OUTPUT_DIR}")
 print()
@@ -94,7 +93,7 @@ def plot_histogram(data : pd.DataFrame, x_name: str, x_label: str, output_filena
 # ## Data
 
 # %%
-con = duckdb.connect("../data/vocabulary.duckdb")
+con = duckdb.connect("../data/vocabulary.duckdb", read_only=True)
 vocab_df = con.execute(
     """
     SELECT
@@ -148,76 +147,16 @@ vocab_df[vocab_df[["understood", "spoken", "signed"]].max(axis=1) == vocab_df["s
 # ### Words understood
 
 # %%
-plt.figure(figsize=plot_styles.FIGSIZE_XXL)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "uk_01"]["age"],
-    y=vocab_df[vocab_df["study"] == "uk_01"]["understood"],
-    label="UK 01",
-    alpha=0.5,
+scatter_by_group(
+    vocab_df,
+    "age",
+    "understood",
+    xlabel="Age (months)",
+    ylabel="Count of checklist words understood",
+    figsize=plot_styles.FIGSIZE_XXL,
+    output_dir=OUTPUT_DIR,
+    filename="scatter-words-age-understood",
 )
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "uk_02"]["age"],
-    y=vocab_df[vocab_df["study"] == "uk_02"]["understood"],
-    label="UK 02",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "ie_01"]["age"],
-    y=vocab_df[vocab_df["study"] == "ie_01"]["understood"],
-    label="Ireland 01",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "us_01"]["age"],
-    y=vocab_df[vocab_df["study"] == "us_01"]["understood"],
-    label="US 01",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "uk_03"]["age"],
-    y=vocab_df[vocab_df["study"] == "uk_03"]["understood"],
-    label="UK 03",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "it_01"]["age"],
-    y=vocab_df[vocab_df["study"] == "it_01"]["understood"],
-    label="Italy 01",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "uk_04"]["age"],
-    y=vocab_df[vocab_df["study"] == "uk_04"]["understood"],
-    label="UK 04",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "uk_05"]["age"],
-    y=vocab_df[vocab_df["study"] == "uk_05"]["understood"],
-    label="UK 05",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "us_02"]["age"],
-    y=vocab_df[vocab_df["study"] == "us_02"]["understood"],
-    label="US 02",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "uk_06"]["age"],
-    y=vocab_df[vocab_df["study"] == "uk_06"]["understood"],
-    label="UK 06",
-    alpha=0.5,
-)
-
-
-plt.legend(loc="upper left")
-plt.xlabel("Age (months)")
-plt.ylabel("Count of checklist words understood")
-
-if SAVE_PLOTS:
-    plt.savefig(os.path.join(OUTPUT_DIR, "scatter-words-age-understood.png"), dpi=300)
-    plt.savefig(os.path.join(OUTPUT_DIR, "scatter-words-age-understood.svg"))
 
 plt.show()
 
@@ -237,79 +176,16 @@ plt.show()
 # ### Words spoken
 
 # %%
-plt.figure(figsize=plot_styles.FIGSIZE_XXL)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "uk_01"]["age"],
-    y=vocab_df[vocab_df["study"] == "uk_01"]["spoken"],
-    label="UK 01",
-    alpha=0.5,
+scatter_by_group(
+    vocab_df,
+    "age",
+    "spoken",
+    xlabel="Age (months)",
+    ylabel="Count of checklist words spoken",
+    figsize=plot_styles.FIGSIZE_XXL,
+    output_dir=OUTPUT_DIR,
+    filename="scatter-words-age-spoken",
 )
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "uk_02"]["age"],
-    y=vocab_df[vocab_df["study"] == "uk_02"]["spoken"],
-    label="UK 02",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "ie_01"]["age"],
-    y=vocab_df[vocab_df["study"] == "ie_01"]["spoken"],
-    label="Ireland 01",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "us_01"]["age"],
-    y=vocab_df[vocab_df["study"] == "us_01"]["spoken"],
-    label="US 01",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "uk_03"]["age"],
-    y=vocab_df[vocab_df["study"] == "uk_03"]["spoken"],
-    label="UK 03",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "it_01"]["age"],
-    y=vocab_df[vocab_df["study"] == "it_01"]["spoken"],
-    label="Italy 01",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "uk_04"]["age"],
-    y=vocab_df[vocab_df["study"] == "uk_04"]["spoken"],
-    label="UK 04",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "uk_05"]["age"],
-    y=vocab_df[vocab_df["study"] == "uk_05"]["spoken"],
-    label="UK 05",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "us_02"]["age"],
-    y=vocab_df[vocab_df["study"] == "us_02"]["spoken"],
-    label="US 02",
-    alpha=0.5,
-)
-plt.scatter(
-    x=vocab_df[vocab_df["study"] == "uk_06"]["age"],
-    y=vocab_df[vocab_df["study"] == "uk_06"]["spoken"],
-    label="UK 06",
-    alpha=0.5,
-)
-
-regression_df = vocab_df[["age", "spoken"]].dropna()
-x = regression_df["age"]
-y = regression_df["spoken"]
-
-plt.legend()
-plt.xlabel("Age (months)")
-plt.ylabel("Count of checklist words spoken")
-
-if SAVE_PLOTS:
-    plt.savefig(os.path.join(OUTPUT_DIR, "scatter-words-age-spoken.png"), dpi=300)
-    plt.savefig(os.path.join(OUTPUT_DIR, "scatter-words-age-spoken.svg"))
 
 plt.show()
 
