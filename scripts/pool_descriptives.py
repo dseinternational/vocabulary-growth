@@ -75,7 +75,8 @@ def summarise(df: pd.DataFrame) -> pd.DataFrame:
 
 def coverage_bands(df: pd.DataFrame) -> pd.DataFrame:
     lo_edge = int(np.floor(df["age"].min() / BAND_WIDTH) * BAND_WIDTH)
-    hi_edge = int(np.ceil(df["age"].max() / BAND_WIDTH) * BAND_WIDTH)
+    # Bands exclude their upper edge, so the last must end above the oldest age.
+    hi_edge = int((np.floor(df["age"].max() / BAND_WIDTH) + 1) * BAND_WIDTH)
     rows = []
     for lo in range(lo_edge, hi_edge, BAND_WIDTH):
         band = df[(df["age"] >= lo) & (df["age"] < lo + BAND_WIDTH)]
