@@ -185,7 +185,7 @@ def test_a_failed_redraw_leaves_the_fit_exactly_as_it_was(fit, stage):
 def test_a_dry_run_leaves_the_fit_exactly_as_it_was(fit):
     fit.use(_StubEngine())
 
-    assert _regenerate(dry_run=True) is False
+    assert _regenerate(dry_run=True) is True
     assert _snapshot(fit.target) == fit.before
     assert "[dry-run]" in fit.output.getvalue()
 
@@ -256,6 +256,23 @@ def test_an_engine_with_an_extractor_reads_the_stored_draws(fit):
 
     assert _regenerate() is True
     assert "[refused]" not in fit.output.getvalue()
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize(
+    ("refused", "status"), [((), 0), (("vg01",), 1), (("vg01", "vg02"), 1)]
+)
+def test_any_refused_model_fails_the_command(fit, monkeypatch, dry_run, refused, status):
+    monkeypatch.setattr(_MODULE, "MODEL_REGISTRY", {"vg01": None, "vg02": None})
+    monkeypatch.setattr(_MODULE.setup, "init_script", lambda: None)
+    monkeypatch.setattr(_MODULE.env, "set_output_root", lambda root: None)
+    monkeypatch.setattr(
+        _MODULE, "regenerate", lambda model, config, dry_run: model not in refused
+    )
+
+    assert _MODULE.main(["all", *(["--dry-run"] if dry_run else [])]) == status
+    outcome = "can be updated" if dry_run else "updated"
+    assert f"{2 - len(refused)}/2 model(s) {outcome}" in fit.output.getvalue()
 
 
 class TestPredictiveDifferences:

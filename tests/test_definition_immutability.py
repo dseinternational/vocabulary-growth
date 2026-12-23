@@ -5,12 +5,13 @@
 
 Definitions and nested prior blocks are shared across fits and variants.
 Freezing both prevents one mutation from changing several models. Hashable
-definitions also support cached child-effect plans. Tuple and list fields
-serialise to the same JSON arrays.
+definitions can be used as dictionary keys. Tuple and list fields serialise to
+the same JSON arrays.
 """
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 
 import pytest
@@ -83,10 +84,12 @@ def test_every_nested_dataclass_a_definition_carries_is_frozen(model_key):
 
 @pytest.mark.parametrize("model_key", _MODEL_KEYS)
 def test_definitions_are_hashable(model_key):
-    """Frozen plus eq gives a hash, which the plan resolution caches on."""
+    """A separately built equal definition hashes equally; an unhashable field fails."""
     definition = MODEL_REGISTRY[model_key]
-    assert hash(definition) == hash(definition)
-    assert len({definition, definition}) == 1
+    rebuilt = copy.deepcopy(definition)
+    assert rebuilt is not definition
+    assert rebuilt == definition
+    assert hash(rebuilt) == hash(definition)
 
 
 def test_replace_still_builds_a_variant():

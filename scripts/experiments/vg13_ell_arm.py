@@ -22,22 +22,30 @@ from multiprocessing import freeze_support
 
 import dse_research_utils.environment.setup as setup
 
+from vocab_growth.models import definitions as D
+
+#: GP length-scale range, in months, for each arm.
+ARMS = {"baseline": (6, 18), "rescaled": (2, 8)}
+
+
+def arm_definition(arm: str) -> D.BivariateModelDefinition:
+    return dataclasses.replace(
+        D.VG13, ell_months_range=ARMS[arm], config_name=f"ell-{arm}"
+    )
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("arm", choices=["baseline", "rescaled"])
+    p.add_argument("arm", choices=ARMS)
     p.add_argument("--output-dir", required=True)
     freeze_support()
     a = p.parse_args()
 
     from vocab_growth import environment as env
-    from vocab_growth.models import definitions as D
 
-    ell = (6, 18) if a.arm == "baseline" else (2, 8)
-    defn = dataclasses.replace(
-        D.VG13, ell_months_range=ell, config_name=f"ell-{a.arm}"
-    )
+    defn = arm_definition(a.arm)
     D.VG13 = defn
-    D.MODEL_REGISTRY["VG13"] = defn
+    D.MODEL_REGISTRY["vg13"] = defn
 
     env.set_output_root(a.output_dir)
     setup.init_script()

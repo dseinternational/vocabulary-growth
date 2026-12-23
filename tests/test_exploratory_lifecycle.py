@@ -20,7 +20,6 @@ from vocab_growth.models.definitions import MODEL_REGISTRY
 from vocab_growth.models.exploratory import (
     EXPLORATORY_MARKER_FILENAME,
     MISSING_ARTEFACTS,
-    is_exploratory_output,
     vg17,
     vg18,
     write_exploratory_marker,
@@ -94,12 +93,6 @@ def test_the_marker_records_what_the_output_does_not_carry(tmp_path):
     assert payload["missing_artefacts"] == list(MISSING_ARTEFACTS)
     assert any("fit_manifest.json" in item for item in payload["missing_artefacts"])
     assert any("convergence gate" in item for item in payload["missing_artefacts"])
-    assert is_exploratory_output(str(tmp_path))
-
-
-def test_a_registered_fit_directory_is_not_mistaken_for_an_exploratory_one(tmp_path):
-    (tmp_path / "fit_manifest.json").write_text("{}")
-    assert not is_exploratory_output(str(tmp_path))
 
 
 def test_the_marker_lands_before_anything_else_in_the_fit_path():

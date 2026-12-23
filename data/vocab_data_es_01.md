@@ -1,7 +1,7 @@
 # Vocabulary data - Spain
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and Claude Code/Opus 5.6 on 2026-12-23.
 
 > [!NOTE]
 > Drafted by an LLM-based AI tool (Claude Code/Opus 5), from the source document and the data (2026-08-03).
@@ -44,7 +44,7 @@ For each word the parent reports whether the child understands it, says it, and/
 | `subject_id`         | Anonymised identifier, prefix `ID_`                                                             |
 | `pair_id`            | Matched-pair key, 1–186; one DS and one TD child share each value                                |
 | `group`              | `DS` (Down syndrome) or `TD` (typically developing)                                             |
-| `sex`                | `M` or `F`                                                                                      |
+| `sex`                | 1 = male, 2 = female; `vocab_combined` decodes it to `M`/`F`                                    |
 | `age`                | Chronological age in complete months (11–71 DS, 5–33 TD)                                        |
 | `age_days`           | Chronological age in days, on the source's 30-day month                                         |
 | `mental_age`         | Brunet-Lézine Psychomotor Development Scale-Revised total developmental age, months (8.00–29.40) |
@@ -103,7 +103,7 @@ both            = spoken + gestured  − spoken_or_gestured
 
 These sum to `understood` identically, and **185 of 186 rows yield a valid partition** at 11–71 months. The exception is the known defective row (`pair_id` 148, see Known issues), whose `spoken_only` is −4; it routes to the marginal set, keeping its comprehension and spoken counts while its gestural total stays masked.
 
-The loader (`common_joint_modality._load_es01_four_cell`) is implemented and tested, and **`include_es01_cells` defaults to `True`** since 2026-08-12. It was `False` for the nine days before that, and the reason was never the construct — it was that the sources already informing $\psi$ disagree about it substantially, and $\psi$ had nowhere to put that.
+The loader (`cross_tab_sources.load_es01_four_cell`) is implemented and tested, and **`include_es01_cells` defaults to `True`** since 2026-08-12. It was `False` for the nine days before that, and the reason was never the construct — it was that the sources already informing $\psi$ disagree about it substantially, and $\psi$ had nowhere to put that.
 
 | source  | rows | MH odds ratio | reference set     | per-child OR < 1 | non-vocal words also spoken |
 | ------- | ---- | ------------- | ----------------- | ---------------- | --------------------------- |
@@ -122,7 +122,7 @@ $\psi$ now carries `delta_psi`, a zero-sum study random intercept over the $\psi
 
 ## Known issues
 
-- **Comprehension ceiling.** Two children with Down syndrome (`pair_id` 9 and 17, aged 60 and 59 months) understand all 651 words. These are legitimate ceiling observations rather than errors, but they are censored: the true receptive vocabulary of both is _at least_ 651 words. Nothing exceeds the ceiling on any of the four counts, so the form-ceiling guard drops no row.
+- **Comprehension ceiling.** Two children with Down syndrome (`pair_id` 9 and 17, aged 59 and 58 months) understand all 651 words. These are legitimate ceiling observations rather than errors, but they are censored: the true receptive vocabulary of both is _at least_ 651 words. Nothing exceeds the ceiling on any of the four counts, so the form-ceiling guard drops no row.
 - **Age scale.** The source gives age both as months-and-days and as a day total, related by exactly 30 days per month, so one is a rendering of the other rather than an independent measurement. `age` and `age_days` follow the document's months-and-days column, which is plausible on every row; the day total contains one impossible value. If the day total is instead the true count, the ages here run about 1.4% high (≈0.5 months at the DS mean of 34). Taking the document at its word puts the TD group's mean developmental quotient at 102.5 against 104.0 for the alternative reading — mildly in its favour, but not decisive. Eight rows disagree between the two columns; five shift the age under the earlier rounding rule by 1–3 months.
 - **Eleven categories eliminated from the gesture data (pending author confirmation).** Galeote et al. (2011) report a validity exercise on 66 parents who were asked to describe each of their child's gestures; categories whose gesture reports "frequently presented problems" were identified — words for people, body parts, food and drink, clothes, objects and places at home, objects and places away from home, questions, prepositions, auxiliary verbs, periphrasis, and sentence connectors — and the authors "decided to be conservative and eliminate these categories from the data". That is 11 of the instrument's 21 categories, leaving the gesture assessment spanning 10. The elimination can only have applied to the gesture column: two DS children reach the full 651 on comprehension, so the complete checklist stands behind `understood` (and `spoken`), while the DS `gestured` maximum is 214. Our totals reproduce the paper's Table 2 group means exactly, so whatever treatment the published analysis carries, this file carries — whether that includes the elimination is a question for the author. If it does, `gestured` (and the cells derived from it) is measured over a substantially reduced item universe relative to `understood` and `spoken` — plausibly around half — and items in eliminated categories can land only in the spoken-only or neither cells: a word signed and said becomes spoken-only, a word gestured only becomes neither. The eliminated categories include the early concrete nouns (people, body parts, food and drink, clothes, household objects) where sign-and-say overlap concentrates, so the likely net effect is to deflate the within-understood odds ratio, by an amount that the eliminated share alone does not bound — a worked example in the note reaches a factor of 2.7 with modest concentration. It is checkable by simulating the elimination on `uk_07`'s item-level deposit, and settled only by the author. See [`notes/202609021903 §4`](../notes/202609021903-es01-gesture-construct-revisited.md).
 - **One impossible gestural total.** One DS child (`pair_id` 148) records 1 word spoken and 15 gestured but a union of 11 — a union cannot be smaller than either part. Which of the three numbers is wrong cannot be determined, so all three are retained verbatim in this file, and the `vocab_combined` view masks that row's `signed` value instead: a gestural total above its own union is not a usable total-sign count. The row's `understood`, `spoken` and `produced` are unaffected and it is not dropped. It is the only row of 186 affected, and the only one whose within-produced cross-tab would have a negative cell.

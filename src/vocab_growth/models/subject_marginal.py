@@ -309,9 +309,9 @@ def _marginal_logp(value, mu, kappa, sigma, *, n_trials, nodes, log_weights, eps
     the plain prior-node rule, which is what makes the two comparable.
     """
     sigma_t = pt.as_tensor_variable(sigma)
-    # The engines pass a scalar tau_subject; a per-row vector is tolerated, and
-    # must already be restricted to the same rows as ``value`` -- see the
-    # caller in :func:`subject_marginal_betabinomial`.
+    # The engines pass a scalar tau_subject. This density also accepts one scale
+    # per row of ``value``, but :func:`subject_marginal_betabinomial` cannot draw
+    # from such a vector.
     sigma_col = sigma_t if sigma_t.ndim == 0 else sigma_t[:, None]
     centre, scale = _node_placement(
         value, mu, kappa, sigma_t, n_trials=n_trials, epsilon=epsilon

@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import os
+import re
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Protocol
 
 import dse_research_utils.plot.io as plot_io
@@ -15,6 +18,21 @@ from matplotlib.lines import Line2D
 from scipy.signal import savgol_filter
 
 import vocab_growth.intervals as intervals
+
+
+@contextmanager
+def closing_new_figures():
+    """Close every figure opened in the block, or in a function it decorates.
+
+    Pyplot keeps each figure until it is closed, and one process can report
+    many models. A closed figure that a caller kept can still be saved.
+    """
+    existing = set(plt.get_fignums())
+    try:
+        yield
+    finally:
+        for number in set(plt.get_fignums()) - existing:
+            plt.close(number)
 
 
 def _save_csv(df: pd.DataFrame, output_dir: str, filename: str) -> None:
@@ -433,28 +451,22 @@ def plot_posterior_predictive_count_distributions_by_query_age(
     X_query: np.ndarray,
     y_query: np.ndarray,
     n_trials: int,
+    *,
+    output_dir: str,
+    filename: str,
     bin_width: int = 5,
-    plot_cols: int = 2,
     ci_prob: float = intervals.DEFAULT_CI_PROB,
     interval_kind: intervals.IntervalKind = "eti",
-    output_dir: str | None = None,
-    filename: str | None = None,
     x_label: str = "Word count",
     count_axis_max: int | None = None,
     max_age_months: float | None = None,
-) -> Figure:
-    """
-    For each query age, plot the posterior predictive distribution of counts, as a histogram.
+) -> None:
+    """Write each query age's posterior predictive count distribution as a histogram.
 
-    ``count_axis_max`` caps the word-count axis of every subplot (defaults to
-    ``n_trials``, i.e. 810), so young ages whose mass sits well below the full
-    inventory can be zoomed in.
-
-    Returns the combined grid figure (one subplot per query age; built for the
-    return value but not written to disk; reports embed the per-age
-    figures). When ``output_dir``/``filename`` are given, writes each age as its
-    own ISO A-landscape file ``{filename}_{age}m.{png,svg}`` and the summary
-    table ``{filename}.csv`` (issue #123).
+    Each age is its own ISO A-landscape file ``{filename}_{age}m.{png,svg}``, and
+    ``{filename}.csv`` holds the summary table (issue #123). ``count_axis_max``
+    caps every word-count axis (default ``n_trials``), so young ages whose mass
+    sits well below the full inventory can be zoomed in.
     """
     # Apply the outcome's cap to both plotted ages and saved summaries.
     X_query = np.asarray(X_query, dtype=float).reshape(-1)
@@ -463,70 +475,35 @@ def plot_posterior_predictive_count_distributions_by_query_age(
         keep = X_query <= max_age_months
         X_query = X_query[keep]
         y_query = y_query[keep, ...]
-
-    nq = len(X_query)
     axis_max = n_trials if count_axis_max is None else count_axis_max
 
-    plot_rows = int(np.ceil(nq / plot_cols))
-    fig, axes = plt.subplots(plot_rows, plot_cols, figsize=(10, 3.8 * plot_rows), sharex=False)
-    axes = np.atleast_1d(axes).ravel()
+    # Clear old per-age figures so a tightened cap leaves no uncapped assets.
+    # The pattern covers the whole name: a prefix alone would also match another
+    # outcome's files when the prefixes share a stem.
+    stale = re.compile(rf"{re.escape(filename)}_\d+(?:\.\d+)?m\.(?:png|svg)")
+    for path in Path(output_dir).iterdir():
+        if stale.fullmatch(path.name):
+            path.unlink()
 
-    for j, age in enumerate(X_query):
+    rows = []
+    for age, draws in zip(X_query, y_query, strict=True):
+        fig, ax = plt.subplots(figsize=_iso_a_landscape_figsize())
         _draw_ppc_count_distribution(
-            axes[j], age, y_query[j, :], n_trials, bin_width, ci_prob, interval_kind,
-            axis_max,
+            ax, age, draws, n_trials, bin_width, ci_prob, interval_kind, axis_max,
         )
-
-    for k in range(nq, len(axes)):
-        axes[k].axis("off")
-
-    for ax in axes[max(0, len(axes) - plot_cols) :]:
         ax.set_xlabel(f"{x_label} (bins of {bin_width})")
+        fig.tight_layout()
+        _save_png_svg(fig, output_dir, f"{filename}_{age:g}m")
+        plt.close(fig)
 
-    fig.suptitle("Posterior predictive distributions at query ages", y=1.02)
-
-    if filename is not None and output_dir is not None:
-        # Clear old per-age figures so a tightened cap leaves no uncapped assets.
-        import glob as _glob
-        import re as _re
-
-        # Anchored on the full basename: an unanchored `{filename}_*m.png` glob
-        # also matches another outcome's files, so the understood writer would
-        # delete the spoken figures when the prefixes share a stem.
-        stale_pattern = _re.compile(
-            rf"^{_re.escape(filename)}_\d+(?:\.\d+)?m\.(?:png|svg)$"
-        )
-        for stale in _glob.glob(os.path.join(output_dir, f"{filename}_*m.png")) + _glob.glob(
-            os.path.join(output_dir, f"{filename}_*m.svg")
-        ):
-            if stale_pattern.match(os.path.basename(stale)):
-                os.remove(stale)
-
-        # Save per-age figures; retain the combined grid only as the return value.
-        for j, age in enumerate(X_query):
-            fig_i, ax_i = plt.subplots(figsize=_iso_a_landscape_figsize())
-            _draw_ppc_count_distribution(
-                ax_i, age, y_query[j, :], n_trials, bin_width, ci_prob, interval_kind,
-                axis_max,
-            )
-            ax_i.set_xlabel(f"{x_label} (bins of {bin_width})")
-            fig_i.tight_layout()
-            _save_png_svg(fig_i, output_dir, f"{filename}_{age:g}m")
-            plt.close(fig_i)
-
-        rows = []
-        for j, age in enumerate(X_query):
-            draws = y_query[j, :].astype(int)
-            med = np.median(draws)
-            lo50, hi50 = intervals.interval_1d(draws, intervals.INNER_CI_PROB, interval_kind)
-            lo, hi = intervals.interval_1d(draws, ci_prob, interval_kind)
-            rows.append({
-                "age_months": age, "median": med,
-                "ci50_lo": lo50, "ci50_hi": hi50, "ci_lo": lo, "ci_hi": hi,
-            })
-        _save_csv(pd.DataFrame(rows), output_dir, filename)
-
-    return fig
+        counts = draws.astype(int)
+        lo50, hi50 = intervals.interval_1d(counts, intervals.INNER_CI_PROB, interval_kind)
+        lo, hi = intervals.interval_1d(counts, ci_prob, interval_kind)
+        rows.append({
+            "age_months": age, "median": np.median(counts),
+            "ci50_lo": lo50, "ci50_hi": hi50, "ci_lo": lo, "ci_hi": hi,
+        })
+    _save_csv(pd.DataFrame(rows), output_dir, filename)
 
 
 def ppc_count_distribution_gallery(
@@ -548,16 +525,12 @@ def ppc_count_distribution_gallery(
     still on disk. The fit-time writer clears stale files; this guard also
     protects older fits.
     """
-    import glob
-    import re
-
     # Anchored on the prefix so that a gallery for one outcome cannot pick up
     # another's files when the prefixes share a stem.
     age_pattern = re.compile(rf"^{re.escape(prefix)}_(\d+(?:\.\d+)?)m\.png$")
 
     def _age(path: str) -> float:
-        m = age_pattern.match(os.path.basename(path))
-        return float(m.group(1)) if m else float("inf")
+        return float(age_pattern.sub(r"\1", os.path.basename(path)))
 
     permitted: set[float] | None = None
     table_path = os.path.join(directory, f"{prefix}.csv")
@@ -569,8 +542,7 @@ def ppc_count_distribution_gallery(
         except (OSError, ValueError):
             permitted = None
 
-    candidates = glob.glob(os.path.join(directory, f"{prefix}_*m.png"))
-    files = [path for path in candidates if _age(path) != float("inf")]
+    files = [str(path) for path in Path(directory).iterdir() if age_pattern.match(path.name)]
     if permitted is not None:
         files = [path for path in files if _age(path) in permitted]
     files.sort(key=_age)
@@ -1599,6 +1571,7 @@ def plot_expected_counts_by_month(
     y_label: str = "Word count",
     outcome_label: str = "words",
     show_predictive: bool = True,
+    color: str = "C0",
 ):
     """Plot expected counts at whole-month resolution, with the predictive range.
 
@@ -1624,6 +1597,8 @@ def plot_expected_counts_by_month(
     show_predictive
         Draw the individual-child predictive interval alongside the expected
         count. Pass False for a figure about the mean trajectory alone.
+    color
+        Colour of the expected count.
     """
     required = {"age_months", "Ey_median", "Ey_ci50_lo", "Ey_ci50_hi", "Ey_ci_lo", "Ey_ci_hi"}
     missing = required - set(monthly.columns)
@@ -1642,7 +1617,7 @@ def plot_expected_counts_by_month(
         monthly["Ey_ci_lo"].to_numpy(dtype=float),
         monthly["Ey_ci_hi"].to_numpy(dtype=float),
         alpha=0.18,
-        color="C0",
+        color=color,
         label=f"Expected count ({pct}% interval)",
     )
     ax.fill_between(
@@ -1650,14 +1625,14 @@ def plot_expected_counts_by_month(
         monthly["Ey_ci50_lo"].to_numpy(dtype=float),
         monthly["Ey_ci50_hi"].to_numpy(dtype=float),
         alpha=0.32,
-        color="C0",
+        color=color,
         label="Expected count (50% interval)",
     )
     ax.plot(
         age,
         monthly["Ey_median"].to_numpy(dtype=float),
         lw=2.5,
-        color="C0",
+        color=color,
         marker="o",
         markersize=3,
         label=f"Expected {outcome_label} (median, by month)",

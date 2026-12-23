@@ -16,20 +16,22 @@ Run from anywhere::
 
     python scripts/verify_item_difficulty_notes.py
 
-The output root is resolved from ``DSE_VOCAB_GROWTH_OUTPUT_DIR`` or the
-repository-local ``output/``, mirroring ``vocab_growth.environment.output_root``
-(re-implemented here so the script needs only numpy/pandas/scipy).
+The output root is ``vocab_growth.environment.output_root``.
 """
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy import optimize, stats
+
+from vocab_growth import environment as env
+from vocab_growth.analysis_frames import build_analysis_frame
+from vocab_growth.data_utils import load_combined_data
+from vocab_growth.models.definitions import MODEL_REGISTRY
 
 REPO = Path(__file__).resolve().parents[1]
 # The ie_01 checklists' printed word lists run to 120 / 340 / 350, and each also
@@ -370,31 +372,23 @@ def check_frame_counts(merged: pd.DataFrame) -> None:
     # did a hand-built "fitted frame" here -- the merged CSV with only ie_01's
     # baseline wave masked -- which by 2026-09-14 counted 1,011 children against
     # the 943 the model of record actually fits (832 / 460 / 372 in August).
-    try:
-        from vocab_growth.analysis_frames import build_analysis_frame
-        from vocab_growth.data_utils import load_combined_data
-        from vocab_growth.models.definitions import MODEL_REGISTRY
-
-        pool = load_combined_data()
-        key = FITTED_MODEL.lower()
-        frame, _meta = build_analysis_frame(key, MODEL_REGISTRY[key])
-    except Exception as error:  # pragma: no cover - environment-dependent
-        print(f"  [skip] package-derived counts unavailable ({error})")
-    else:
-        pairs = frame.groupby(["study", "subject_id"]).size()
-        check(
-            f"{FITTED_MODEL} analysis frame: rows / children / singletons / repeated",
-            [len(frame), len(pairs), (pairs == 1).sum(), (pairs > 1).sum()],
-            [1707, 943, 505, 438],
-        )
-        understood = pool[pool["understood"].notna()]
-        native = understood[understood["survey_vocab_max"] == 810]
-        check("understood observations after all masking", len(understood), 1300)
-        check(
-            "dse-native understood observations / children / sources",
-            [len(native), native["subject_id"].nunique(), native["study"].nunique()],
-            [139, 105, 3],
-        )
+    pool = load_combined_data()
+    key = FITTED_MODEL.lower()
+    frame, _meta = build_analysis_frame(key, MODEL_REGISTRY[key])
+    pairs = frame.groupby(["study", "subject_id"]).size()
+    check(
+        f"{FITTED_MODEL} analysis frame: rows / children / singletons / repeated",
+        [len(frame), len(pairs), (pairs == 1).sum(), (pairs > 1).sum()],
+        [1707, 943, 505, 438],
+    )
+    understood = pool[pool["understood"].notna()]
+    native = understood[understood["survey_vocab_max"] == 810]
+    check("understood observations after all masking", len(understood), 1300)
+    check(
+        "dse-native understood observations / children / sources",
+        [len(native), native["subject_id"].nunique(), native["study"].nunique()],
+        [139, 105, 3],
+    )
 
     us_01 = merged[merged["study"] == "us_01"]
     check("us_01 rows / children / rows with comprehension", [len(us_01), us_01["subject_id"].nunique(), int(us_01["understood"].notna().sum())], [345, 122, 174])
@@ -416,7 +410,7 @@ def main() -> int:
     ie = pd.read_csv(REPO / "data" / "vocab_data_ie_01.csv")
     uk = pd.read_csv(REPO / "data" / "vocab_data_uk_01.csv")
     merged_path = REPO / "data" / "vocab_data_merged.csv"
-    output_root = Path(os.environ.get("DSE_VOCAB_GROWTH_OUTPUT_DIR") or (REPO / "output"))
+    output_root = Path(env.output_root())
 
     check_exchangeability(ie)
     check_production_gradient(ie)

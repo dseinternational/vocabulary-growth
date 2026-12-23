@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (OpenAI Codex/GPT-5, revised with Claude Code/Opus 5 and Claude Code/Fable 5).
@@ -80,37 +80,9 @@ Nothing in this report is a goal, a norm to be met, or a benchmark for an indivi
 ```{python}
 #| echo: false
 #| output: asis
-from vocab_growth.report_cells import render_glossary
+from vocab_growth.report_cells import render_model_glossary
 
-render_glossary([
-    "Bayesian inference",
-    "Prior distribution",
-    "Posterior distribution",
-    "Estimand",
-    "Reference inventory",
-    "Logit",
-    "Beta-Binomial distribution",
-    "Concentration ($\\kappa$)",
-    "Overdispersion and variance inflation",
-    "Age anchor",
-    "Gaussian process (GP)",
-    "HSGP (Hilbert-space Gaussian process)",
-    "GP length-scale ($\\ell$)",
-    "GP amplitude ($\\eta$)",
-    "Credible interval",
-    "Equal-tailed interval (ETI)",
-    "Cross-sectional age derivative",
-    "Prior predictive check",
-    "Posterior predictive check",
-    "PMF and CDF",
-    "PIT (probability integral transform)",
-    "MCMC (Markov chain Monte Carlo)",
-    "Chain",
-    "R-hat ($\\hat{R}$)",
-    "Effective sample size (ESS)",
-    "Divergent transition",
-    "BFMI (Bayesian fraction of missing information)",
-])
+render_model_glossary("VG04")
 ```
 
 ## Statistical model

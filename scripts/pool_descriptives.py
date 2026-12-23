@@ -27,21 +27,18 @@ Usage::
 
 import argparse
 import os
-import sys
 
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
-from vocab_growth import data_utils as du  # noqa: E402
-from vocab_growth import environment as env  # noqa: E402
-from vocab_growth.comparisons_provenance import (  # noqa: E402
+from vocab_growth import data_utils as du
+from vocab_growth import environment as env
+from vocab_growth.comparisons_provenance import (
     ComparisonOutputs,
     write_comparison_manifest,
 )
-from vocab_growth.fit_artifacts import source_data_hash  # noqa: E402
-from vocab_growth.reporting import heading  # noqa: E402
+from vocab_growth.fit_artifacts import source_data_hash
+from vocab_growth.reporting import heading
 
 SUMMARY_FILENAME = "pool_descriptives.csv"
 BANDS_FILENAME = "pool_coverage_bands.csv"
@@ -78,7 +75,8 @@ def summarise(df: pd.DataFrame) -> pd.DataFrame:
 
 def coverage_bands(df: pd.DataFrame) -> pd.DataFrame:
     lo_edge = int(np.floor(df["age"].min() / BAND_WIDTH) * BAND_WIDTH)
-    hi_edge = int(np.ceil(df["age"].max() / BAND_WIDTH) * BAND_WIDTH)
+    # Bands exclude their upper edge, so the last must end above the oldest age.
+    hi_edge = int((np.floor(df["age"].max() / BAND_WIDTH) + 1) * BAND_WIDTH)
     rows = []
     for lo in range(lo_edge, hi_edge, BAND_WIDTH):
         band = df[(df["age"] >= lo) & (df["age"] < lo + BAND_WIDTH)]

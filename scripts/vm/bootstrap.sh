@@ -112,14 +112,15 @@ echo "== environment file"
 mkdir -p "$HOME/.config/vocabulary-growth"
 compile_dir="$HOME/.cache/pytensor"
 mountpoint -q /scratch 2>/dev/null && compile_dir=/scratch/pytensor
-cat >"$HOME/.config/vocabulary-growth/vm.env" <<EOF
-# Written by scripts/vm/bootstrap.sh for $TAG on $(date -u +%F).
-export DSE_VOCAB_GROWTH_OUTPUT_DIR=$OUTPUT_ROOT
-export PYTHONUTF8=1
-export QUARTO_PYTHON=$CHECKOUT/.venv/bin/python
-export PYTENSOR_FLAGS=base_compiledir=$compile_dir
-export AZURE_TOKEN_CREDENTIALS=dev
-EOF
+{
+    echo "# Written by scripts/vm/bootstrap.sh for $TAG on $(date -u +%F)."
+    printf 'export %s=%q\n' \
+        DSE_VOCAB_GROWTH_OUTPUT_DIR "$OUTPUT_ROOT" \
+        PYTHONUTF8 1 \
+        QUARTO_PYTHON "$CHECKOUT/.venv/bin/python" \
+        PYTENSOR_FLAGS "base_compiledir=$compile_dir" \
+        AZURE_TOKEN_CREDENTIALS dev
+} >"$HOME/.config/vocabulary-growth/vm.env"
 ok "$HOME/.config/vocabulary-growth/vm.env"
 [[ -z $(git status --porcelain --untracked-files=normal) ]] && ok "checkout still clean after setup" \
     || fail "setup left the checkout dirty: $(git status --porcelain | head -3 | tr '\n' ' ')"

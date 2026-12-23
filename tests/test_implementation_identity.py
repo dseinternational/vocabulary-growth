@@ -4,7 +4,9 @@
 """Fits must track code changes independently of documentation commits."""
 
 import json
+from importlib import metadata
 
+import arviz as az
 import pytest
 from test_fit_artifacts import _write_complete_output
 
@@ -109,3 +111,24 @@ def test_a_mismatch_names_the_module_or_library_that_moved(tmp_path):
     ]
     assert "numpy 0.0.1 ->" in error
     assert "models/common.py" in error
+
+
+def test_equal_signatures_have_no_difference_to_describe():
+    signature = identity.implementation_signature()
+    assert identity.describe_difference(signature, signature) == "the signatures are the same"
+
+
+def test_the_libraries_that_compute_the_diagnostics_are_part_of_the_signature():
+    """``arviz`` re-exports these, so its own version does not identify them."""
+    distributions = metadata.packages_distributions()
+    for function in (az.loo, az.summary, az.ess, az.rhat):
+        owners = distributions[function.__module__.partition(".")[0]]
+        assert set(owners) & set(identity.NUMERICAL_PACKAGES), function.__module__
+
+
+def test_a_package_the_old_signature_did_not_record_is_not_called_absent():
+    expected = identity.implementation_signature()
+    older = json.loads(json.dumps(expected))
+    older["sha256"] = "old-code"
+    del older["packages"]["arviz-stats"]
+    assert "arviz-stats not recorded ->" in identity.describe_difference(older, expected)

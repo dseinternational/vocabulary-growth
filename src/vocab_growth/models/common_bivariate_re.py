@@ -20,7 +20,6 @@ import dse_research_utils.math.constants as math_constants
 import dse_research_utils.statistics.descriptive as descriptive_stats
 import dse_research_utils.statistics.models.data as model_data
 import dse_research_utils.statistics.models.pymc_utils as pymc_utils
-import dse_research_utils.statistics.models.reporting as reporting
 import dse_research_utils.statistics.models.sampling as sampling
 import numpy as np
 import pandas as pd
@@ -38,12 +37,16 @@ from vocab_growth.models.build_utils import (
     validate_ell_bounds,
 )
 from vocab_growth.models.common import (
+    BUILD_STAGE_NAME,
+    PREPARE_STAGE_NAME,
+    PRIORS_STAGE_NAME,
     ModelFitContext,
     build_kappa_for_config,
     get_hsgp_hyperparams,
     kappa_anchor_derived_rows,
     report,
     report_model_build,
+    reporting_configuration,
     run_fit_pipeline,
 )
 from vocab_growth.models.common_bivariate import (
@@ -108,18 +111,13 @@ def build_bivariate_re_analysis_frame(
     )
     if use_subject_codes:
         columns = columns + ["subject_id"]
-    # `survey_vocab_max` is kept for the whole Down syndrome pool, not just the
-    # defect rules and the cross-lag audit that used to be its only callers: the
-    # observed-trajectory overlay on the median-trend plots cannot tell a real
-    # reversal from a change of recording form without it. Safe there because
-    # `load_data` returns `df[columns]` for this population -- a pure projection
-    # -- the column has no missing values, and the only row filter here is
-    # `dropna(subset=["age"])`, so asking for it changes no fit.
+    # `survey_vocab_max` is kept for the whole Down syndrome pool: the
+    # observed-trajectory overlay on the median-trend plots needs it to tell a
+    # real reversal from a change of recording form. It selects no rows, so asking
+    # for it changes no fit.
     #
-    # **Down syndrome only.** The typically-developing frame is built from a
-    # Wordbank query that never produces this column, so requesting it there
-    # raises `KeyError`. The other three flags are DS-only in practice; the
-    # population test is what actually makes this safe for VG11-VG13 and VG21.
+    # **Down syndrome only.** The Wordbank query behind the typically developing
+    # frame never produces this column, so requesting it there raises `KeyError`.
     if (
         definition.exclude_us01_spoken_ceiling
         or definition.dse_native_only
@@ -595,7 +593,7 @@ def build_model_graph(
 
     derived_rows: list[tuple[str, object]] = [
         ("HSGP basis size (m)", M),
-        ("HSGP boundary factor (L)", L),
+        ("HSGP boundary (L)", L),
         ("Slope anchors (z-score)", (slope_age_a_z, slope_age_b_z)),
         ("Length-scale range (z-score)", (ell_low_z, ell_high_z)),
         *kappa_anchor_derived_rows(
@@ -1032,15 +1030,15 @@ def bivariate_re_stages(
     """
     return [
         (
-            "Prepare data",
+            PREPARE_STAGE_NAME,
             lambda ctx: prepare_bivariate_re_data(ctx, definition),
         ),
         (
-            "Priors and hyperparameters",
+            PRIORS_STAGE_NAME,
             lambda ctx: configure_bivariate_priors(ctx, definition),
         ),
         (
-            "Model definition and initialisation",
+            BUILD_STAGE_NAME,
             lambda ctx: build_model_re(ctx, definition),
         ),
         (
@@ -1099,13 +1097,7 @@ def rebuild_model_context(
     sampling configuration, which the build does not read.
     """
     context: BivariateREContext = ModelFitContext(
-        reporting=reporting.ReportingConfiguration(
-            model_name=definition.model_id,
-            config_name=definition.config_name,
-            output_root_dir=output_dir,
-            ci_prob=0.89,
-            interval_kind="eti",
-        ),
+        reporting=reporting_configuration(definition, output_dir),
         sampling=sampling.get_sampling_configuration(sampling_config),
         sampling_config_name=sampling_config,
     )

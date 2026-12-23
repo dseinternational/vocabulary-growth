@@ -26,13 +26,16 @@ import pandas as pd
 
 from vocab_growth import environment as env
 from vocab_growth.analysis_frames import expected_analysis_frame_hash
+from vocab_growth.comparison import model_dir
 from vocab_growth.models.definitions import MODEL_REGISTRY
 from vocab_growth.models.implementation_identity import implementation_signature
 from vocab_growth.reporting import console, dataframe_table, heading
 from vocab_growth.sensitivity.compare import (
+    ASSESSED_STATUSES,
     compare_dirs,
     coverage_report,
     failed_fit_dir,
+    failed_fit_reason,
     fit_created_at,
     load_comparable,
     merge_retained_rows,
@@ -62,17 +65,12 @@ MATRIX_COLUMNS = [
     "coverage",
     "quantities_outside_ci",
     "max_abs_delta",
+    "max_abs_delta_quantity",
     "verdict",
     "baseline_fit_utc",
     "variant_fit_utc",
     "computed_at_utc",
 ]
-
-
-def _model_dir(model_key: str, suffix: str | None = None) -> str:
-    d = MODEL_REGISTRY[model_key]
-    name = f"{d.model_id}-{d.config_name}" + (f"-{suffix}" if suffix else "")
-    return os.path.join(env.models_output_dir(), name)
 
 
 if __name__ == "__main__":
@@ -97,7 +95,7 @@ if __name__ == "__main__":
         raise SystemExit(1)
 
     definition = MODEL_REGISTRY[args.model]
-    baseline = _model_dir(args.model)
+    baseline = model_dir(args.model)
     if not os.path.isdir(baseline):
         console.print(
             f"[bold red]Baseline fit not found:[/bold red] {baseline}\n"
@@ -118,10 +116,9 @@ if __name__ == "__main__":
     # so the expensive inputs are computed once rather than once per row: the
     # executable-code signature hashes the whole package, the baseline's
     # prepared-frame hash rebuilds the frame, and the baseline's own summaries
-    # are read by both the coverage report and the comparison. VG15 registers
-    # thirty variants. Deferred to the first fitted variant so a run that has
-    # only "not fitted" rows to report still needs neither the prepared data nor
-    # the baseline's output.
+    # are read by both the coverage report and the comparison. Deferred to the
+    # first fitted variant so a run that has only "not fitted" rows to report
+    # still needs neither the prepared data nor the baseline's output.
     baseline_inputs: dict = {}
 
     def _baseline_inputs() -> dict:
@@ -145,21 +142,16 @@ if __name__ == "__main__":
         if spec is None:
             console.print(f"[yellow]Unknown variant {name!r}; skipping.[/yellow]")
             continue
-        vdir = _model_dir(args.model, spec["suffix"])
+        vdir = f"{baseline}-{spec['suffix']}"
         variant_config = f"{definition.config_name}-{spec['suffix']}"
 
         if not os.path.isdir(vdir):
-            # Not in models/ — but it may have been fitted and stopped by the
-            # convergence gate, in which case the trace and diagnostics were
-            # retained under failed/ and the failure is the finding.
+            # Not in models/ — but it may have failed, in which case its output
+            # was retained under failed/ and the failure is the finding.
             fdir = failed_fit_dir(failed_root, definition.model_id, variant_config)
             if fdir is not None:
                 row = summarise_absent(
-                    name,
-                    "failed",
-                    "FAILED THE CONVERGENCE GATE (not assessed) — retained at "
-                    f"failed/{os.path.basename(fdir)}",
-                    variant_dir=fdir,
+                    name, "failed", failed_fit_reason(fdir), variant_dir=fdir
                 )
                 row["variant_fit_utc"] = fit_created_at(fdir)
             else:
@@ -234,12 +226,13 @@ if __name__ == "__main__":
     heading(f"Sensitivity robustness — {args.model}")
     dataframe_table(
         matrix[
-            ["variant", "status", "verdict", "max_abs_delta", "n_within_ci", "n_checked", "max_rhat", "min_ess"]
+            ["variant", "status", "verdict", "max_abs_delta", "max_abs_delta_quantity",
+             "n_within_ci", "n_checked", "max_rhat", "min_ess"]
         ],
         title="Robustness matrix",
         show_index=False,
     )
-    assessed = matrix[matrix["status"] == "compared"]
+    assessed = matrix[matrix["status"].isin(ASSESSED_STATUSES)]
     console.print(
         f"[dim]{len(assessed)} of {len(matrix)} registered variants assessed; "
         f"baseline fitted {baseline_fit_utc}[/dim]"

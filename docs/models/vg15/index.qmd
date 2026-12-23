@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
 
@@ -72,52 +72,9 @@ render_reading_routes('record', signing=True, robustness=True, recovery=True)
 ```{python}
 #| echo: false
 #| output: asis
-from vocab_growth.report_cells import render_glossary
+from vocab_growth.report_cells import render_model_glossary
 
-render_glossary([
-    "Bayesian inference",
-    "Prior distribution",
-    "Posterior distribution",
-    "Likelihood",
-    "Estimand",
-    "Reference inventory",
-    "Logit",
-    "Odds and odds ratio",
-    "Beta-Binomial distribution",
-    "Concentration ($\\kappa$)",
-    "Overdispersion and variance inflation",
-    "Conditional probability",
-    "Production ratio ($q$)",
-    "Age anchor",
-    "Gaussian process (GP)",
-    "HSGP (Hilbert-space Gaussian process)",
-    "GP length-scale ($\\ell$)",
-    "GP amplitude ($\\eta$)",
-    "GP anchor",
-    "Mean clamp",
-    "Random intercept",
-    "Partial pooling",
-    "Between-child heterogeneity ($\\tau$)",
-    "Non-centred parameterisation",
-    "Sum-to-zero study effects",
-    "Population-level and subject-marginal",
-    "Copula",
-    "Association parameter ($\\psi$)",
-    "Credible interval",
-    "Equal-tailed interval (ETI)",
-    "Highest-density interval (HDI)",
-    "Prior predictive check",
-    "Posterior predictive check",
-    "PIT (probability integral transform)",
-    "LOO and ELPD",
-    "MCMC (Markov chain Monte Carlo)",
-    "Chain",
-    "R-hat ($\\hat{R}$)",
-    "Effective sample size (ESS)",
-    "Divergent transition",
-    "BFMI (Bayesian fraction of missing information)",
-    "Sensitivity analysis",
-])
+render_model_glossary("VG15")
 ```
 
 ```{python}
@@ -151,7 +108,7 @@ which sits _below_ the independence calculation $p_U\bigl(1-(1-r)(1-q)\bigr)$ wh
 
 **Study random intercepts** sit on all three trajectories at the observation level, so the reported age curves are separated from study composition — which is what made VG14's signed peak uninterpretable. **Subject random intercepts** are added on all three as well, non-centred, so repeated measurements of the same child are not treated as independent observations **in the three marginal likelihoods**. The composition likelihood is the deliberate exception, described two paragraphs below: repeated cross-tabulation visits by the same child enter it as conditionally independent rows. With a third level term on each predictor, each Gaussian process is additionally **anchored to pass through zero at the reference age for every draw** (the age is in the model-at-a-glance box), which removes the redundancy that otherwise lets the linear term, the Gaussian process and the random effects all encode the same overall level. The reported population-level curves set every random effect to zero.
 
-The association $\psi$ is deliberately **decoupled** from the subject random effects: the four-cell likelihood is fed the population-plus-study marginals only. $\psi$ is identified from the cross-tabulation rows, and the per-child sign offset is co-identified with $\psi$ from those same rows; letting it into the four-cell composition would make the headline association pivot on a thinly identified random effect. $\psi$ is therefore a **population-plus-study composition association** — the within-understood odds ratio for a reference child of a given study (random effects at zero), not an average of within-child associations, and not an association adjusted for child modality propensities. Two consequences follow and are stated rather than implied. Repeated cross-tabulation visits by the same child are conditionally independent in this likelihood — the support table under Data gives the share of cross-tabulation administrations that come from children seen more than once — so children with more visits carry more weight and the uncertainty on $\psi$ may be understated; the Dirichlet-Multinomial concentration absorbs extra variation *within* an administration, not serial correlation *between* a child's visits. And because odds ratios are non-collapsible, a population-level odds ratio can differ from a child-conditioned one even without confounding. A child-shifted composition sensitivity is tracked in [#238](https://github.com/dseinternational/vocabulary-growth/issues/238).
+The association $\psi$ is deliberately **decoupled** from the subject random effects: the four-cell likelihood is fed the population-plus-study marginals only. $\psi$ is identified from the cross-tabulation rows, and the per-child sign offset is co-identified with $\psi$ from those same rows; letting it into the four-cell composition would make the headline association pivot on a thinly identified random effect. $\psi$ is therefore a **population-plus-study composition association** — the within-understood odds ratio for a reference child of a given study (random effects at zero), not an average of within-child associations, and not an association adjusted for child modality propensities. Two consequences follow and are stated rather than implied. Repeated cross-tabulation visits by the same child are conditionally independent in this likelihood — the support table under Data gives the share of cross-tabulation administrations that come from children seen more than once — so children with more visits carry more weight and the uncertainty on $\psi$ may be understated; the Dirichlet-Multinomial concentration absorbs extra variation *within* an administration, not serial correlation *between* a child's visits. And because odds ratios are non-collapsible, a population-level odds ratio can differ from a child-conditioned one even without confounding. No sensitivity that puts the child shifts into the composition has been fitted.
 
 ### Likelihoods
 
@@ -160,7 +117,7 @@ The association $\psi$ is deliberately **decoupled** from the subject random eff
 - **Four-cell cross-tabulation rows** (`uk_02`, `uk_07`, `es_01`): a Dirichlet-Multinomial over the four states above — a multinomial that permits extra variation. Rows with complete four-cell data use this composition term _instead of_ separate spoken and signed contributions, so nothing is counted twice, and the four-cell sum is treated as the authoritative understood total for that occasion. **This is what identifies $\psi$.**
 - **Three-cell produced rows** (`nz_01`): this source records no comprehension total at all, so the model conditions on the produced total and drops the unobservable "neither" cell. The remaining Dirichlet parameters are retained. The mean composition is renormalised over the three produced cells, while their total concentration is $\mathrm{conc}\,P(\mathrm{produced}\mid\mathrm{understood})$. This is the conditional distribution implied by the four-cell model. It identifies $\psi$ through the sign/speak overlap alone, with no comprehension denominator involved.
 
-The Dirichlet-Multinomial terms are not per-observation Beta-Binomials like the three word-count components, so they are excluded from every **per-outcome** leave-one-out row, and the spoken and signed rows exclude the administrations already represented by a composition term. They **are** included in the **administration-level** row, which sums every likelihood factor belonging to one administration into a single held-out case — so that row is the first predictive score this model's association $\psi$ has ever had, and the one to read for it. What the quantitative machinery still does not cover should be stated rather than inferred: PIT calibration and the parameter-recovery harness run on the marginal count likelihoods only, so the cell composition is checked there only by the posterior predictive panels below. Pointwise cell-likelihood calibration, per-source age-banded checks and child-level held-out assessment are tracked in [#238](https://github.com/dseinternational/vocabulary-growth/issues/238).
+The Dirichlet-Multinomial terms are not per-observation Beta-Binomials like the three word-count components, so they are excluded from every **per-outcome** leave-one-out row, and the spoken and signed rows exclude the administrations already represented by a composition term. They **are** included in the **administration-level** row, which sums every likelihood factor belonging to one administration into a single held-out case — so that row is the first predictive score this model's association $\psi$ has ever had, and the one to read for it. What the quantitative machinery still does not cover should be stated rather than inferred: PIT calibration runs on the marginal count likelihoods only, so the fit of the cell composition is checked only by the posterior predictive panels below. The parameter-recovery check does simulate and refit the composition rows. This report has no pointwise calibration of the cell likelihood, no per-source check by age band and no assessment on held-out children.
 
 ::: {.callout-important title="psi is heterogeneous across studies — descriptive / exploratory"}
 
@@ -192,7 +149,7 @@ The signed trend's middle-anchor age is estimated through its **position between
 
 The understood anchors are inherited from the bivariate lineage: a strong floor expectation at the low anchor and a broad high anchor, so the data can inform the later level. The production-ratio anchors are the shared Down syndrome joint-family priors, common to VG05, VG07–VG10 and VG14–VG16; the low one is centred on an independent typically-developing estimate of the same ratio in infancy, while the high one carries no independent Down syndrome source. Stabilisation of the production-ratio decomposition comes from the per-draw Gaussian-process anchor rather than from a data-informed anchor.
 
-Two priors are **data-informed regularisation rather than independent external evidence**, and both should be carried into sensitivity checks. The `log_psi` prior is weakly positive rather than centred on independence; the priors table gives the prior probability that $\psi$ exceeds 1, which is the number to compare each study's posterior against. The between-study scale of the association, `tau_psi`, is wider than the other three study scales because the _measured_ heterogeneity between the cross-tabulation sources is wider — the scale was set from association statistics computed on the same cells the model then fits. It is the single most consequential prior in the model, since only four studies inform $\psi$, and it is the one with dedicated `tau-psi-narrow` / `tau-psi-wide` sensitivity variants on disk.
+Two priors are **data-informed regularisation rather than independent external evidence**, and both should be carried into sensitivity checks. The `log_psi` prior is weakly positive rather than centred on independence; the priors table gives the prior probability that $\psi$ exceeds 1, which is the number to compare each study's posterior against. The between-study scale of the association, `tau_psi`, is wider than the other three study scales because the _measured_ heterogeneity between the cross-tabulation sources is wider — the scale was set from association statistics computed on the same cells the model then fits. Only four studies inform $\psi$, so this prior needs particular care: the registered `tau-psi-narrow` and `tau-psi-wide` variants change it in both directions (@sec-robustness).
 
 ### Understood trajectory
 
@@ -236,7 +193,7 @@ Study and child random-intercept scales are half-normal on the logit scale, at t
 
 ### Dispersion / overdispersion
 
-This is the only model carrying both dispersion parameterisations, which the priors table records. Understood and spoken share VG09's frame and specification, so both take the two-anchor form, with the prior placed on $\kappa$ at two reference ages. The signed ratio has no calibration — nothing estimates a signing dispersion on this frame — and stays on the earlier intercept-and-slope form.
+Like the other joint signing models, this one carries both dispersion parameterisations, which the priors table records. Understood and spoken share VG09's frame and specification, so both take the two-anchor form, with the prior placed on $\kappa$ at two reference ages. The signed ratio has no calibration — nothing estimates a signing dispersion on this frame — and stays on the earlier intercept-and-slope form.
 
 The anchored concentrations describe residual variation after study and child terms. Their calibration used the project's data and simulations, including checks for finite-sample bias. A bias correction is not a guaranteed bound on the true concentration. Read the calibration record and sensitivity results in `docs/models/PRIORS.md`.
 
@@ -266,7 +223,7 @@ The anchored concentrations describe residual variation after study and child te
 
 ::: {.callout-note title="Sensitivity targets"}
 
-Prior sensitivity should focus on the production-ratio anchors (especially the high one, which has no independent Down syndrome source), the signed Gaussian-process amplitude and length-scale, the signed anchors, the random-effect scales, `log_psi`, `tau_psi`, and the Dirichlet-Multinomial concentration prior. The fitted variants on disk cover `tau_psi` in both directions and the two association-source exclusions.
+Prior sensitivity should focus on the production-ratio anchors (especially the high one, which has no independent Down syndrome source), the signed Gaussian-process amplitude and length-scale, the signed anchors, the random-effect scales, `log_psi`, `tau_psi`, and the Dirichlet-Multinomial concentration prior. @sec-robustness lists the registered variants and what each one changed.
 
 :::
 
@@ -442,7 +399,7 @@ render_prior_posterior_contraction()
 
 ::: {.callout-note title="The question the sparse four-cell data raise, and how this model handles it"}
 
-With only four sources informing the association, the worry is that association strength could be traded against child-level signing heterogeneity: a model can explain the same cross-tabulation either by saying signing and speaking co-occur or by saying children differ a lot in how much they sign. **This model prevents the two from competing rather than separating them empirically**: the cell likelihood is deliberately fed the population-plus-study marginals with no child term (see the decoupling note under [Statistical model](#statistical-model)), so the composition rows cannot pull $\psi$ against the child effects at all. The child-level signing scale is sharply identified — its posterior is far narrower than its half-normal prior — but that identification comes from the *marginal* signed counts, not from the cells, so it is not evidence that the cross-tabulations themselves distinguish association from child heterogeneity. A model that let child modality propensities into the composition could report a different association; that sensitivity is tracked in [#238](https://github.com/dseinternational/vocabulary-growth/issues/238).
+With only four sources informing the association, the worry is that association strength could be traded against child-level signing heterogeneity: a model can explain the same cross-tabulation either by saying signing and speaking co-occur or by saying children differ a lot in how much they sign. **This model prevents the two from competing rather than separating them empirically**: the cell likelihood is deliberately fed the population-plus-study marginals with no child term (see the decoupling note under [Statistical model](#statistical-model)), so the composition rows cannot pull $\psi$ against the child effects at all. The child-level signing scale is sharply identified — its posterior is far narrower than its half-normal prior — but that identification comes from the *marginal* signed counts, not from the cells, so it is not evidence that the cross-tabulations themselves distinguish association from child heterogeneity. A model that let child modality propensities into the composition could report a different association. No such model has been fitted.
 
 The parameters still worth watching are the association and the concentration together (a ridge between them in the pair plot would mean the four-cell counts constrain only their combination), and the signed Gaussian-process hyperparameters, which are the flexible part of the sparsest trajectory.
 
@@ -468,7 +425,7 @@ from vocab_growth.report_cells import render_variation_table
 render_variation_table()
 ```
 
-Two things in that table matter more than anything else on this page. **Children differ from one another far more than studies do**, on every trajectory — so a population curve is a poor description of any individual, and the interval around it is not the range a new child might fall in. And the **between-study scale of the association is large**, comparable with the child-level scales: the four sources genuinely disagree about how much signing and speaking go together, which is the subject of the next section.
+Make two comparisons in that table. **Set each child scale against the study scale for the same trajectory.** The larger the child scale, the poorer a population curve is as a description of any individual; the interval around that curve is not the range a new child might fall in. **Then read the between-study scale of the association**, which shows how far the four sources disagree about how much signing and speaking go together. That is the subject of the next section.
 
 ### Where the signed ratio peaks
 
@@ -580,7 +537,7 @@ summary_s = pd.read_csv("posterior_summary_s.csv")
 summary_s
 ```
 
-Spoken vocabulary starts far behind comprehension and accelerates sharply through the preschool years, multiplying many times over between the youngest query ages and the middle of the table.
+Compare each row with the words understood at the same age in the table above to see how far speech trails comprehension.
 
 ### Words signed
 
@@ -615,7 +572,7 @@ summary_r = pd.read_csv("posterior_summary_r.csv")
 summary_r
 ```
 
-The signed ratio peaks earlier than the signed _count_ does, and by the top of the range has fallen back to a small fraction of comprehension. Both facts follow from the same thing: comprehension keeps growing after the share has turned over.
+The signed ratio can peak earlier than the signed _count_, because comprehension keeps growing after the share has turned over. For the same reason a falling share does not by itself mean that children sign fewer words.
 
 ## Association psi {#association-psi}
 
@@ -636,7 +593,7 @@ summary_psi = pd.read_csv("posterior_summary_psi.csv")
 summary_psi
 ```
 
-The association's intervals are **highest-density** intervals rather than equal-tailed ones, because an odds ratio is right-skewed; every other interval in this report is equal-tailed. `P_psi_gt_1` is the posterior probability of any positive association at all.
+The association's intervals are **highest-density** intervals rather than equal-tailed ones, because an odds ratio is right-skewed. Most other intervals in this report are equal-tailed, and a table or caption says where one is not. `P_psi_gt_1` is the posterior probability of any positive association at all.
 
 ### The association is not the same in every study
 
@@ -730,13 +687,13 @@ pd.DataFrame([
 ]).set_index("Age (mo)")
 ```
 
-The last column is a share of the child's **expressive** vocabulary, not of their comprehension. Read the table down the age column: in the second year the any-modality count is a large multiple of the spoken count, and most of what the child can express is available only in sign. A speech-only assessment at that age is not measuring a slightly smaller vocabulary — it is missing most of it. The multiple then falls towards one as speech arrives, which is what the `× spoken alone` column shows.
+The last column is a share of the child's **expressive** vocabulary, not of their comprehension. Read the table down the age column. Where the `× spoken alone` column is well above one, much of what the child can express is available only in sign, and an assessment of speech alone misses it. The multiple falls towards one as speech arrives.
 
 ![Expressive vocabulary split into sign-only, sign-and-speech and speech-only word counts.](signing_composition_words.png){#fig-signing-words .lightbox fig-align="left"}
 
 ![What counting sign adds to a child's own expressive vocabulary, as a multiple of the speech-only count.](signing_uplift.png){#fig-signing-uplift .lightbox fig-align="left"}
 
-The uplift curve falls steadily after infancy towards one: signing adds most when speech has least, and the two figures together say that the sign contribution is largest exactly when a speech-only measure would record almost nothing.
+An uplift curve that falls towards one means that signing adds most when the child says least. Read the two figures together: a large multiple of a very small spoken count can still be a small number of words.
 
 ### The sign-to-speech hand-over
 
@@ -797,7 +754,7 @@ The population signed and production ratios on one axis, with study and child ef
 
 ![The signed ratio against the production ratio, with uncertainty intervals.](signed_vs_spoken_rate.png){#fig-rates .lightbox fig-align="left"}
 
-The two curves cross once: early on a child can sign a larger fraction of what they understand than they can say, and later the reverse. Unlike VG14, which produced the same crossing without any study structure to separate development from source composition, the curves here are population-level estimates with study and child effects held at zero — which is why this is the model of record for the hand-over and VG14 is not.
+Below a crossing of the two curves, a child is expected to sign a larger fraction of what they understand than they say; above it, the reverse. The curves are population-level estimates with study and child effects held at zero. VG14 has no study structure to separate development from source composition, which is why this is the model of record for the hand-over and VG14 is not.
 
 ## Four-cell posterior predictive checks
 
@@ -805,15 +762,15 @@ Do the observed cross-tabulation counts look like counts the fitted model would 
 
 ![Observed against predicted totals for the four within-understood cells, one panel per source, with predictive intervals.](four_cell_ppc_by_source.png){#fig-ppc .lightbox fig-align="left"}
 
-Each within-understood source gets its own panel. An earlier version of this figure aggregated all three sources under a `uk_02` label, and with per-study associations that differ severalfold an aggregate can hide offsetting source-specific errors — a source over-predicting the `both` cell can cancel another under-predicting it and read as fit (#238). Read each panel as a check on the _shape_ of that source's composition: the four cells should come out in the right order and the right rough proportions. It is a demanding check in one respect: where a panel's bars total many administrations, the predictive intervals are narrow in proportional terms, so a few per cent of misfit in one cell puts an observed bar outside its interval. That is a statement about how precisely the composition is reproduced, not about whether the association exists. These panels compare totals; per-source **age-banded** checks, which would catch a misfit that averages out over age, are tracked in [#238](https://github.com/dseinternational/vocabulary-growth/issues/238).
+Each within-understood source gets its own panel, because an aggregate can hide offsetting errors: one source over-predicting the `both` cell can cancel another under-predicting it. Read each panel as a check on the _shape_ of that source's composition: the four cells should come out in the right order and the right rough proportions. It is a demanding check in one respect: where a panel's bars total many administrations, the predictive intervals are narrow in proportional terms, so a few per cent of misfit in one cell puts an observed bar outside its interval. That is a statement about how precisely the composition is reproduced, not about whether the association exists. These panels compare totals, so they cannot show a misfit that averages out over age.
 
 ![Observed against predicted totals for `nz_01`'s three within-produced cells, with predictive intervals.](nz01_produced_cell_ppc.png){#fig-ppc-nz01 .lightbox fig-align="left"}
 
-This is the model's only genuinely single-study check of the composition, and it is a structurally different test: `nz_01` has no comprehension data at all, so its three cells are conditioned on produced words alone and there is no comprehension denominator to absorb a misfit in the overlap. The sign-only and speech-only totals fall inside their predictive intervals; the **both** cell — the one the association parameter governs directly — is the cell the model reproduces least well here, and it is the cell to watch in future fits, because it is where a pooled association that does not fit this cohort would show first.
+This is the model's only genuinely single-study check of the composition, and it is a structurally different test: `nz_01` has no comprehension data at all, so its three cells are conditioned on produced words alone and there is no comprehension denominator to absorb a misfit in the overlap. Look first at the **both** cell, which the association parameter governs directly: it is where a pooled association that does not fit this cohort would show.
 
 ## Expected vocabulary by month {#sec-monthly}
 
-A finer companion to the query-age tables above: one row per whole month. The `n_obs` column gives the number of observations near each age and is the honest guide to where these expectations rest on data and where they rest on the model — for signing in particular, it thins sharply at the top of the range.
+A finer companion to the query-age tables above: one row per whole month. The `n_obs` column counts the administrations near each age that recorded the outcome, including those whose counts enter the model as a cross-tabulation. It shows where these expectations rest on data and where they rest on the model — for signing in particular, it thins sharply at the top of the range. One source needs separate reading: `nz_01` records no comprehension, so its rows inform how signing and speaking divide the words a child produces, not the expected count itself.
 
 ![Expected words understood by month.](expected_counts_by_month_u.png){#fig-monthly-u .lightbox fig-align="left"}
 
@@ -838,55 +795,22 @@ monthly_sign
 
 ## Robustness {#sec-robustness}
 
-Sensitivity variants refit the model under changed assumptions. The table compares their reported quantities with this fit's 89% intervals and records missing or unsuitable comparisons. This is a screen for sensitivity to the tested choices, not proof that all assumptions are harmless.
-
 ```{python}
-from pathlib import Path
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_robustness_matrix
 
-import pandas as pd
-from IPython.display import Markdown, display
-
-
-def comparison_path(name):
-    """Locate a comparison artefact from wherever this report is rendered."""
-    for base in (Path("../../comparisons"), Path("comparisons"), Path("../comparisons")):
-        candidate = base / name
-        if candidate.is_file():
-            return candidate
-    return None
-
-
-robustness_path = comparison_path("sensitivity/robustness_matrix_vg15.csv")
-if robustness_path is None:
-    display(Markdown(
-        "_The sensitivity comparison has not been computed into this output root, "
-        "so no robustness matrix is available for this render._"
-    ))
-else:
-    robustness = pd.read_csv(robustness_path)
-    wanted = ["variant", "status", "n_within_ci", "n_checked", "max_abs_delta",
-              "quantities_outside_ci", "verdict", "baseline_fit_utc",
-              "variant_fit_utc"]
-    display(robustness[[c for c in wanted if c in robustness.columns]])
+render_robustness_matrix("VG15")
 ```
-
-Read the `verdict` column rather than the deltas. A variant marked robust kept the checked summaries within this fit's intervals. This does not establish equivalence or rule out smaller changes that matter for a particular use. A variant marked **sensitive** did, and is a live caveat on the quantities it names wherever the two fits disagree. Rows whose `status` records no fit have not been run, and a row marked `stale-baseline` was scored against a model of record that has since been refitted -- its `baseline_fit_utc` names the baseline it actually used, and its verdict should not be read beside the others until it is recomputed.
 
 ### Parameter recovery
 
-Parameter recovery simulates a dataset from the model at a known parameter draw, refits the model to it through the same pipeline, and asks whether the posterior covers the truth it was generated from. A replicate is scored only if its own fit's convergence is confirmed. A handful of replicates is indicative only: it can reveal a gross problem, and it cannot certify that the posterior is calibrated.
-
 ```{python}
-recovery_path = comparison_path("recovery/recovery_matrix_vg15.csv")
-if recovery_path is None:
-    display(Markdown(
-        "_No parameter-recovery comparison is available in this output root._"
-    ))
-else:
-    recovery = pd.read_csv(recovery_path)
-    wanted = ["replicate", "truth_source", "converged", "n_targets", "n_within_ci89",
-              "coverage_ci89", "coverage_ci50", "max_abs_z", "verdict"]
-    display(recovery[[c for c in wanted if c in recovery.columns]])
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_recovery_matrix
+
+render_recovery_matrix("VG15")
 ```
 
 ## By sex {#sec-sex}
@@ -928,9 +852,9 @@ render_loo_section()
 
 - **The association is heterogeneous, and everything downstream uses its pooled value.** The per-study table is the primary read; the composition, the total, the uplift and the milestones are all computed at the shrunk centre.
 - **Four sources identify the association, and they may not measure the same thing.** One defines its column to include spontaneous symbolic gesture alongside taught signs and may cover only ten of its form's 21 word categories; the other three carry no recorded definition of a sign. Either could explain part of the disagreement, and neither is tested here.
-- **The association is assumed constant with age.** That was tested against a study-level explanation and survives, but it is an assumption, not a measurement at every age.
-- **Repeated children are not clustered in the composition likelihood.** The cell rows deliberately carry no child term (that is what keeps $\psi$ decoupled from the thinly identified child sign effect), so a child's repeated cross-tabulation visits enter as independent rows; the support table under Data gives how many administrations that is. $\psi$'s intervals may therefore be too narrow, and frequently measured children weigh more. The child-shifted sensitivity that would size this is tracked in [#238](https://github.com/dseinternational/vocabulary-growth/issues/238).
-- **Only the administration-level LOO row scores the association.** The per-outcome LOO rows, PIT calibration and the parameter-recovery harness run on the marginal count likelihoods; the composition rows that identify $\psi$ enter the administration row of the out-of-sample section and the posterior predictive panels, and nothing else. Cell-likelihood calibration, per-source age-banded checks and honest child-level held-out assessment are tracked in [#238](https://github.com/dseinternational/vocabulary-growth/issues/238).
+- **The association is assumed constant with age within each study.** The dated audit found no clear added age effect after accounting for study, which does not establish that the association is constant.
+- **Repeated children are not clustered in the composition likelihood.** The cell rows deliberately carry no child term (that is what keeps $\psi$ decoupled from the thinly identified child sign effect), so a child's repeated cross-tabulation visits enter as independent rows; the support table under Data gives how many administrations that is. $\psi$'s intervals may therefore be too narrow, and frequently measured children weigh more. No sensitivity that would show the size of this effect has been fitted.
+- **Only the administration-level LOO row scores the association.** The per-outcome LOO rows and PIT calibration run on the marginal count likelihoods. The composition rows that identify $\psi$ enter the administration row of the out-of-sample section, the posterior predictive panels and the parameter-recovery check. This report has no calibration of the cell likelihood, no per-source check by age band and no assessment on held-out children.
 - **Population-level, not subject-marginal.** The reported curves set every random effect to zero — a profile with zero child and study effects, which need not be a median or a mean across children. Given the child-level scales in the variation table, the range a single child might fall in is much wider than any interval on this page.
 - **Signing is nearly a study-level property in these data.** Nothing here supports a causal reading of signing on later speech.
 - **Age is not a mechanism.** Everything reported is an association with age, not an effect of it.

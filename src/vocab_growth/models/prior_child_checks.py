@@ -23,6 +23,7 @@ import numpy as np
 from scipy.stats import betabinom
 
 from vocab_growth.models.definitions import subject_factor_spec, subject_scale_spec
+from vocab_growth.models.sex_covariate import logit
 from vocab_growth.models.subject_effects import (
     DEFAULT_SLOPE_REF_AGE_MONTHS,
     slope_reference_age,
@@ -62,11 +63,6 @@ def _flat_or_zeros(prior, name, n_draws):
     same structure at the same shape, so every consumer keeps its two arrays.
     """
     return _flat(prior, name) if name in prior else np.zeros(n_draws)
-
-
-def _logit(p):
-    p = np.clip(np.asarray(p, dtype=float), 1e-12, 1 - 1e-12)
-    return np.log(p / (1.0 - p))
 
 
 def _sigmoid(x):
@@ -112,16 +108,8 @@ def unseen_child_deltas(prior, definition, ages_months, rng):
     if structure == "factor":
         # VG22: b = z @ L.T over (b0u, b1u, b0q, b1q).
         #
-        # The reference age comes from the FACTOR's own spec, not from
-        # `subject_slope_ref_age_months`: that field is declared on
-        # `BivariateChildSlopeModelDefinition` and VG22's
-        # `BivariateFactorSubjectREModelDefinition` does not carry it, so a probe
-        # for it falls through to the default. The graph and the predictive path
-        # both read `subject_factor.ref_age_months` (`gp_utils.build_child_factor`,
-        # `common_bivariate._unseen_child_factor_deltas`), and the two agreed only
-        # because both defaults happen to be 36.0 -- so a variant that moved the
-        # factor's reference age would have silently mis-centred these prior
-        # figures, which exist for a reader to judge the factor prior (#233).
+        # Use the factor's own reference age, as the graph and the predictive path
+        # do. VG22's definition has no `subject_slope_ref_age_months`.
         factor = subject_factor_spec(getattr(definition, "subject_factor", None))
         years = years_from(
             factor.ref_age_months
@@ -270,7 +258,7 @@ def plot_unseen_child_trajectories(curves, definition, *, output_dir=None):
         (axes[1], "q_population", "delta_q", "Production ratio $q$"),
     ):
         scale = n_trials if delta_key == "delta_u" else 1.0
-        base = _logit(np.median(curves[pop_key], axis=0))
+        base = logit(np.median(curves[pop_key], axis=0))
         deltas = curves[delta_key]
         if np.allclose(deltas, 0.0):
             # A one-sided definition (VG08: a child effect on U, none on q)
@@ -349,7 +337,7 @@ def plot_prior_joint_association(curves, definition, *, output_dir=None):
         u = curves["understood"][:, j]
         s = curves["spoken"][:, j]
         ax.scatter(u, s, s=8, alpha=0.35, color=_CHILD_PAIR_COLOUR)
-        ax.plot([0, n_trials], [0, n_trials], ls="--", lw=1, color="grey")
+        ax.plot([0, n_trials], [0, n_trials], ls="--", lw=1, color=plot_styles.MUTED_TEXT_COLOUR)
         r = float(np.corrcoef(u, s)[0, 1]) if np.std(u) > 0 and np.std(s) > 0 else np.nan
         ax.set_title(f"{ages[j]:.0f} mo (r = {r:+.2f})")
         ax.set_xlabel("Words understood")

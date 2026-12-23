@@ -6,8 +6,9 @@
 
 VG20 correlates child comprehension and production-ratio effects; VG10 keeps
 their priors independent. Fit both to the same simulated frame and compare
-parameter summaries and predictive interval widths. This measures sensitivity
-to omitting that correlation under the selected truths and design. It does not
+parameter summaries and predictive interval widths. The registered VG20 also
+carries a sex effect that VG10 lacks, so a difference between the arms measures
+sensitivity to omitting both structures, not the correlation alone. It does not
 prove a unique route by which the fitted model compensates.
 
 A local approximation to latent log probabilities gives
@@ -164,8 +165,23 @@ def simulate_pinned(replicate: int, rho: float, config: str) -> None:
     raw = raw_for(rho)
     original = sim.truth_from_trace
 
-    def patched(trace_path, free_rv_names, *, replicate):  # noqa: ARG001
-        truth = original(record_trace, free_rv_names, replicate=replicate)
+    def patched(
+        trace_path,  # noqa: ARG001
+        free_rv_names,
+        *,
+        replicate,
+        definition,  # noqa: ARG001
+        source_data_hash,
+    ):
+        # Validate against the registered definition: the stored fit is VG20's,
+        # not the suffixed one's.
+        truth = original(
+            record_trace,
+            free_rv_names,
+            replicate=replicate,
+            definition=MODEL_REGISTRY[SOURCE_KEY],
+            source_data_hash=source_data_hash,
+        )
         posterior = truth.tree["posterior"].to_dataset()
         if RAW_NAME not in posterior.data_vars:
             raise SystemExit(f"Truth draw has no {RAW_NAME!r}.")
@@ -424,8 +440,8 @@ def main() -> None:
                 REPORTED,
                 "REPORTED quantities — this is the answer",
                 "VG10_minus_VG20_pct: on identical data against an identical "
-                "truth, where does\nforcing rho = 0 push each one? A bias common "
-                "to both arms cancels.",
+                "truth, where does\nomitting the correlation and the sex effect "
+                "push each one? A bias common to both\narms cancels.",
             ),
             (
                 COMPONENTS,

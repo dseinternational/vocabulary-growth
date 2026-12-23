@@ -54,6 +54,9 @@ With the change, a cold run with a fresh compiledir passed 392 of 392 tests. Fiv
 
 ## 7. What this means for fits
 
+> [!NOTE]
+> Added on 23 December 2026 with assistance from Claude Code/Opus 5.6. pytest-xdist 3.9.0 fixed the grouping problem in the last item below. The project has required it since the [refresh of 12 December](202612231600-environment-lock-history.md#dependency-refresh-on-12-december-2026).
+
 - Production fits use fast-math. Two fits with the same definition, data, seed and code are bit-identical only when they compile in the same cache state. Otherwise their draws start to differ in the last bits, and nothing keeps that difference small as chains run. Both are valid samples from the same posterior. Reproduction checks across machines, cache states or library versions should compare estimates against Monte Carlo error, not bits.
 - [202608231530](202608231530-observation-deterministics-not-sampled.md) §3 compared old and new code with one seed and found bit-identical free parameters. Both fits must have compiled in matching cache states. Its central point stands: `var_names` leaves the logp graph unchanged.
 - The executable signature records code and numerical-library versions, not compiler cache state, so it cannot certify bit-identical reruns and was never meant to.

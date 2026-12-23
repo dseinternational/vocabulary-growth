@@ -7,9 +7,12 @@ import copy
 import importlib.util
 import json
 import re
+import subprocess
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).parents[1]
 spec = importlib.util.spec_from_file_location(
@@ -54,21 +57,78 @@ class ChangeClassificationTests(unittest.TestCase):
             "numpy", {p["name"] for p in ci.lock_without_tools(self.lock)["package"]}
         )
 
-    def test_unknown_paths_and_sensitive_documentation_run_everything(self):
+    def test_unknown_paths_and_tested_documentation_run_everything(self):
         for path in (
             "AGENTS.md",
-            "docs/models/VG01.qmd",
+            "docs/models/README.md",
+            "docs/models/vg01/index.qmd",
+            "docs/comparison/index.qmd",
+            "docs/report/methods-models.qmd",
+            "docs/runbooks/full-refit.md",
+            "docs/template.docx",
+            "docs/filter.py",
+            "notes/script.py",
             "pnpm-lock.yaml",
             "pnpm-workspace.yaml",
             "new-file.xyz",
             "src/new.py",
         ):
-            self.assertTrue(ci.needs_full_checks([path], lambda _: "", lambda _: ""))
-        self.assertFalse(
-            ci.needs_full_checks(
-                ["notes/note.md", "docs/report/results.qmd"], lambda _: "", lambda _: ""
-            )
-        )
+            with self.subTest(path=path):
+                self.assertTrue(
+                    ci.needs_full_checks([path], lambda _: "", lambda _: "")
+                )
+
+    def test_documentation_that_no_test_reads_skips_the_models(self):
+        for path in (
+            "README.md",
+            "data/readme.md",
+            "docs/report/_quarto.yml",
+            "docs/report/diagrams/figure.dot",
+            "docs/report/references.bib",
+            "docs/runbooks/vm-refit.md",
+            "notes/note.md",
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(
+                    ci.needs_full_checks([path], lambda _: "", lambda _: "")
+                )
+
+    def test_moving_code_into_the_documentation_runs_everything(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*arguments):
+                subprocess.run(
+                    [
+                        "git",
+                        *("-c", "user.name=test"),
+                        *("-c", "user.email=test@example.org"),
+                        *("-c", "commit.gpgsign=false"),
+                        *("-c", "diff.renames=true"),
+                        *arguments,
+                    ],
+                    cwd=root,
+                    check=True,
+                    capture_output=True,
+                )
+
+            (root / "data").mkdir()
+            (root / "notes").mkdir()
+            (root / "data/words.csv").write_text("word,count\nball,3\n")
+            git("init")
+            git("add", ".")
+            git("commit", "-m", "base")
+            git("tag", "base")
+            git("mv", "data/words.csv", "notes/words.csv")
+            git("commit", "-m", "move")
+            output = root / "output.txt"
+            arguments = ["--base", "base", "--github-output", str(output)]
+            with (
+                mock.patch.object(ci, "ROOT", root),
+                mock.patch("sys.argv", ["ci_changes.py", "classify", *arguments]),
+            ):
+                ci.main()
+            self.assertEqual(output.read_text(), "code=true\n")
 
     def test_missing_or_malformed_locks_run_everything(self):
         for source in ("not TOML", "version = 1"):

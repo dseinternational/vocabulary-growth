@@ -3,13 +3,15 @@
 
 """Require each comparison writer to record provenance or an exemption.
 
-The source scan checks scripts that use ``comparisons_output_dir()``.
+The source scan checks scripts that use ``comparisons_output_dir()`` or join the
+same path themselves. Subdirectories of it have their own validation.
 An unclaimed output produces a warning during ordinary validation, so this
 check also guards writer coverage.
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from vocab_growth.comparisons_provenance import MANIFEST_EXEMPT_SCRIPTS
@@ -17,14 +19,14 @@ from vocab_growth.comparisons_provenance import MANIFEST_EXEMPT_SCRIPTS
 SCRIPTS = Path(__file__).parents[1] / "scripts"
 
 #: What marks a script as writing into the comparisons directory at all.
-WRITER_MARKER = "comparisons_output_dir()"
+WRITER_MARKER = re.compile(r'comparisons_output_dir\(\)|output_root\(\),\s*"comparisons"\s*\)')
 
 
 def _comparison_writers() -> dict[str, str]:
     return {
         path.name: source
         for path in sorted(SCRIPTS.glob("*.py"))
-        if WRITER_MARKER in (source := path.read_text(encoding="utf-8"))
+        if WRITER_MARKER.search(source := path.read_text(encoding="utf-8"))
     }
 
 

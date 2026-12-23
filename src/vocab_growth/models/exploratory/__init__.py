@@ -42,13 +42,26 @@ MISSING_ARTEFACTS: tuple[str, ...] = (
 
 
 def write_exploratory_marker(
-    output_dir: str, *, model_label: str, note: str | None = None
+    output_dir: str,
+    *,
+    model_label: str,
+    note: str | None = None,
+    ran_fit_pipeline: bool = False,
 ) -> str:
     """Declare an output directory exploratory, and say what it lacks.
 
     Written by the exploratory ``fit()`` paths before anything else lands, so an
-    interrupted run still leaves the directory labelled. Returns the path.
+    interrupted run still leaves the directory labelled. Experiment arms that run
+    a registered engine set ``ran_fit_pipeline`` and call this afterwards, because
+    promotion replaces the directory. Returns the path.
     """
+    origin = (
+        "an experiment that fitted an unregistered variant through the shared fit "
+        "pipeline"
+        if ran_fit_pipeline
+        else "a module in vocab_growth.models.exploratory, which does not run the "
+        "shared fit pipeline"
+    )
     os.makedirs(output_dir, exist_ok=True)
     payload: dict[str, Any] = {
         "exploratory": True,
@@ -57,12 +70,11 @@ def write_exploratory_marker(
         "model": model_label,
         "written_at_utc": datetime.now(UTC).isoformat(),
         "summary": (
-            "Exploratory output. This directory was produced by a module in "
-            "vocab_growth.models.exploratory, which does not run the shared fit "
-            "pipeline. It must not be published, synced into the report's figure "
-            "cache, or cited as a fitted result."
+            f"Exploratory output. This directory was produced by {origin}. It must "
+            "not be published, synced into the report's figure cache, or cited as a "
+            "fitted result."
         ),
-        "missing_artefacts": list(MISSING_ARTEFACTS),
+        "missing_artefacts": [] if ran_fit_pipeline else list(MISSING_ARTEFACTS),
         "issue": "https://github.com/dseinternational/vocabulary-growth/issues/273",
     }
     if note:
@@ -72,8 +84,3 @@ def write_exploratory_marker(
         json.dump(payload, handle, indent=2, sort_keys=True)
         handle.write("\n")
     return path
-
-
-def is_exploratory_output(output_dir: str) -> bool:
-    """Whether ``output_dir`` was produced by an exploratory module."""
-    return os.path.isfile(os.path.join(output_dir, EXPLORATORY_MARKER_FILENAME))

@@ -1,5 +1,5 @@
 ::: {.callout-note}
-Revised with assistance from OpenAI Codex/GPT-6 on 2026-10-04 and 2026-12-08.
+Revised with assistance from OpenAI Codex/GPT-6 on 2026-10-04 and 2026-12-08, and from Claude Code/Opus 5.6 on 2026-12-23.
 :::
 
 <!--
@@ -82,7 +82,7 @@ def comp_load(name):
     return pd.read_csv(p) if p.exists() else None
 
 
-def comp_row(name, grid_col, grid_val, *, prefix="d"):
+def comp_row(name, grid_col, grid_val):
     """Row of a comparison table nearest a grid value, or None."""
     return nearest_supported_row(comp_load(name), grid_col, grid_val)
 
@@ -101,7 +101,7 @@ def band(row, prefix="d", fmt="{:.1f}", unit=""):
 
 def comp_band(name, grid_col, grid_val, prefix="d", fmt="{:.1f}", unit=""):
     """`band` for the row of a comparison table nearest a grid value."""
-    return band(comp_row(name, grid_col, grid_val, prefix=prefix), prefix, fmt, unit)
+    return band(comp_row(name, grid_col, grid_val), prefix, fmt, unit)
 
 
 def counts_at(model_id, summary, ages, key="age_months"):

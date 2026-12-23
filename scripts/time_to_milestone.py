@@ -54,7 +54,6 @@ from vocab_growth.fit_consumers import (
 )
 from vocab_growth.models.definitions import MODEL_REGISTRY, ModelType
 
-MODELS_DIR = env.models_output_dir()
 COMPARE_DIR = env.comparisons_output_dir()
 
 TARGETS = [25, 50, 100, 200, 400]

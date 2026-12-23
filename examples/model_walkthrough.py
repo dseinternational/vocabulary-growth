@@ -144,7 +144,7 @@ def count_variation() -> pd.DataFrame:
 # ## Use the study's builders
 #
 # The example below retains each registered model's 810-word reference.
-# VG01 models understood counts. VG05 adds speech conditional on understood.
+# VG01 models spoken counts. VG05 models understood counts, and speech given them.
 # VG07 adds study offsets; VG10 adds child offsets; VG20 correlates them, and
 # also carries sex as a covariate, as every reporting model does.
 # `details.tables` contains the build settings for inspection without printing.

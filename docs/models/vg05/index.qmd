@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (OpenAI Codex/GPT-5, revised with Claude Code/Opus 5 and Claude Code/Fable 5).
@@ -70,41 +70,9 @@ render_reading_routes('development', instead='VG20')
 ```{python}
 #| echo: false
 #| output: asis
-from vocab_growth.report_cells import render_glossary
+from vocab_growth.report_cells import render_model_glossary
 
-render_glossary([
-    "Bayesian inference",
-    "Prior distribution",
-    "Posterior distribution",
-    "Likelihood",
-    "Estimand",
-    "Reference inventory",
-    "Logit",
-    "Beta-Binomial distribution",
-    "Concentration ($\\kappa$)",
-    "Overdispersion and variance inflation",
-    "Conditional probability",
-    "Production ratio ($q$)",
-    "Age anchor",
-    "Gaussian process (GP)",
-    "HSGP (Hilbert-space Gaussian process)",
-    "GP length-scale ($\\ell$)",
-    "GP amplitude ($\\eta$)",
-    "Mean clamp",
-    "Credible interval",
-    "Equal-tailed interval (ETI)",
-    "Cross-sectional age derivative",
-    "Prior predictive check",
-    "Posterior predictive check",
-    "PMF and CDF",
-    "PIT (probability integral transform)",
-    "MCMC (Markov chain Monte Carlo)",
-    "Chain",
-    "R-hat ($\\hat{R}$)",
-    "Effective sample size (ESS)",
-    "Divergent transition",
-    "BFMI (Bayesian fraction of missing information)",
-])
+render_model_glossary("VG05")
 ```
 
 ## Statistical model
@@ -137,11 +105,11 @@ from vocab_growth.report_cells import render_priors_table
 render_priors_table()
 ```
 
-The understood trajectory's low anchor encodes a floor expectation — few words understood at the younger anchor age — while its high anchor is deliberately broad, ruling out neither a low nor a high later comprehension vocabulary before the data are seen. The production-ratio anchors are not simply broad regularisation: the low anchor keeps early production well below comprehension, and the high anchor was recalibrated against directly observed spoken/understood pairs, so it carries real information about the conversion rate and is a named sensitivity target in `docs/models/PRIORS.md`. Because $q$ is a fraction of understood words rather than a fraction of the inventory, its anchors are stated on their own scale and not as word counts. Note the provenance: the understood anchors and the high production-ratio anchor are calibrated against this project's own frame rather than against independent Down syndrome norms — data-informed regularisation, not external evidence — so posterior agreement with them is partly by construction, and the registered broad-anchor sensitivities carry the burden of proof where sparse older-age conclusions depend on them.
+The understood trajectory's low anchor encodes a floor expectation — few words understood at the younger anchor age — while its high anchor is deliberately broad, ruling out neither a low nor a high later comprehension vocabulary before the data are seen. The production-ratio anchors are not simply broad regularisation: the low anchor keeps early production well below comprehension, and the high anchor was recalibrated against directly observed spoken/understood pairs, so it carries real information about the conversion rate. Because $q$ is a fraction of understood words rather than a fraction of the inventory, its anchors are stated on their own scale and not as word counts. Note the provenance: the understood anchors and the high production-ratio anchor are calibrated against this project's own frame rather than against independent Down syndrome norms — data-informed regularisation, not external evidence — so posterior agreement with them is partly by construction, and VG10's registered broad-anchor sensitivities, on the same anchor values, carry the burden of proof where sparse older-age conclusions depend on them.
 
 The length-scale and amplitude priors control the flexible part of each trend: how far apart in age two points must be before the curve is allowed to move independently, and how far the curve may depart from the anchor-defined straight line on the logit scale. The two dispersion blocks are separate, so comprehension and production may differ in how much children vary around the same mean.
 
-Dispersion follows `kappa(age) = kappa_min + exp(a_kappa - b_kappa_mag * z)`, one curve per outcome. This is the **legacy** parameterisation: its priors sit directly on the floor `kappa_min`, on the level `a_kappa` of the age term at the pool's mean age, and on the slope magnitude `b_kappa_mag`, whose half-normal prior constrains the concentration to be non-increasing with age. It is kept on VG05, VG07 and VG08 for lineage comparability; the later models in the lineage state their dispersion priors at two reference ages instead. One consequence must be read alongside every dispersion figure below: the recorded fits put the spoken slope magnitude around four standard deviations into the tail of its half-normal prior, with the posterior wider than the prior — severe prior-scale conflict on a weakly identified parameter — so this model's concentration trends and any variance reading derived from them should not be quoted as estimates. See `docs/models/PRIORS.md`.
+Dispersion follows `kappa(age) = kappa_min + exp(a_kappa - b_kappa_mag * z)`, one curve per outcome. This is the **legacy** parameterisation: its priors sit directly on the floor `kappa_min`, on the level `a_kappa` of the age term at the pool's mean age, and on the slope magnitude `b_kappa_mag`, whose half-normal prior constrains the concentration to be non-increasing with age. It is kept on VG05, VG07 and VG08 for lineage comparability; the later models in the lineage state their dispersion priors at two reference ages instead. One consequence must be read alongside every dispersion figure below: in the `test` fits of 3 August 2026 ([run record](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202608031341-test-refit-after-data-and-prior-changes.md)) the spoken slope magnitude sat about four prior standard deviations from zero, with the posterior wider than the prior — severe prior-scale conflict on a weakly identified parameter — so this model's concentration trends and any variance reading derived from them should not be quoted as estimates. See `docs/models/PRIORS.md`.
 
 Above the high age anchor the straight-line part of the production ratio's trend is held level rather than allowed to keep climbing — the glance block above records which means are clamped this way. The Gaussian process term is still free to move there, so the fitted $q$ curve is not flat at the oldest ages, but it is not being carried upward by a line extrapolating past the last anchor either. The understood trajectory is not clamped, so the two are treated differently above the high anchor.
 

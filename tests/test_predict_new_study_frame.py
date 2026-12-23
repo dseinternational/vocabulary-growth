@@ -180,8 +180,11 @@ def test_registry_study_cannot_score_external_predictions(tmp_path, require_prep
     mdir = _fit_directory(tmp_path, analysis_frame_hash=pns.analysis_frame_hash(frame))
     raw = str(REPO / "data" / "vocab_data_us_03.csv")
     checks = _script("predict_new_study_checks.py")
+    args = checks.parse_args(
+        ["profile", "--models", "vg20", "--frame", raw, "--study", "us_03", "--bands", "17-25"]
+    )
     with pytest.raises(ValueError, match="fitted on study 'us_03'"):
-        checks.run_profile(SimpleNamespace(models="vg20", frame=raw, study="us_03"), str(tmp_path))
+        checks.run_profile(args, str(tmp_path))
     with pytest.raises(ValueError, match="Supply --study"):
         pns.load_frame(raw, external_fits={"vg20": mdir})
     (Path(mdir) / "fit_manifest.json").write_text('{"data": {"analysis_frame_hash": "different"}}')
@@ -201,6 +204,73 @@ def test_external_identity_uses_the_requested_fit_and_checks_all_models(tmp_path
         pns.load_frame(path, require_spoken=False, external_fits={"vg20": old, "vg22": new})
     with pytest.raises(ValueError, match="conflicts with the CSV"):
         pns.load_frame(path, study="different", external_fits={"vg20": old})
+
+
+IN_SAMPLE = ["--label", "example-in-sample", "profile", "--bands", "17-30", "--in-sample"]
+
+
+def _profile(checks, monkeypatch, tmp_path, argv):
+    """Run a real profile of the small frame on a flat posterior."""
+    monkeypatch.setattr(checks.pns, "load_posterior", lambda key, root: (
+        checks.pns._model_dir(key, root), _flat_test_trace(), np.array([12., 36.]), 2
+    ))
+    args = checks.parse_args(argv)
+    checks.run_profile(args, str(tmp_path))
+    output = tmp_path / "comparisons" / "oos" / args.label
+    return json.loads((output / "oos_checks_manifest_profile.json").read_text())
+
+
+def test_an_in_sample_profile_needs_a_study_in_every_fit_and_says_so(
+    tmp_path, monkeypatch, capsys
+):
+    checks = _script("predict_new_study_checks.py")
+    _fit_directory(tmp_path, rows=8, source_row_counts={"EXAMPLE": 8})
+    argv = [*IN_SAMPLE, "--frame", _write(tmp_path, PRODUCED_ONLY), "--study", "Example"]
+
+    record = _profile(checks, monkeypatch, tmp_path, [*argv, "--models", "vg20"])
+    assert record["in_sample"] is True
+    assert record["frame"]["study"] == "Example"
+    assert "not a held-out score" in capsys.readouterr().out
+
+    _fit_directory(tmp_path, key="vg22", rows=8, source_row_counts={"other": 8})
+    with pytest.raises(ValueError, match="vg22 was not fitted on study 'Example'"):
+        checks.run_profile(checks.parse_args([*argv, "--models", "vg20,vg22"]), str(tmp_path))
+
+
+def test_a_held_out_profile_is_recorded_as_such(tmp_path, monkeypatch, capsys):
+    checks = _script("predict_new_study_checks.py")
+    _fit_directory(tmp_path, rows=8, source_row_counts={"other": 8})
+    record = _profile(checks, monkeypatch, tmp_path, [
+        "profile", "--bands", "17-30", "--models", "vg20", "--study", "Example",
+        "--frame", _write(tmp_path, PRODUCED_ONLY),
+    ])
+    assert record["in_sample"] is False
+    assert "in-sample" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        ([*IN_SAMPLE, "--frame", "f.csv"], "requires --study"),
+        ([*IN_SAMPLE[2:], "--frame", "f.csv", "--study", "x"], "requires a --label"),
+        (["controls", "--in-sample"], "unrecognized arguments"),
+        (["null", "--frame", "f.csv", "--bands", "17-30", "--in-sample"], "unrecognized arguments"),
+        (["null-summary", "--in-sample"], "unrecognized arguments"),
+        (["collate", "--in-sample"], "unrecognized arguments"),
+    ],
+)
+def test_in_sample_is_a_labelled_option_of_the_profile_alone(argv, message, capsys):
+    checks = _script("predict_new_study_checks.py")
+    with pytest.raises(SystemExit):
+        checks.parse_args(argv)
+    assert message in capsys.readouterr().err
+
+
+def test_external_scoring_has_no_in_sample_option(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["predict_new_study.py", "--frame", "f.csv", "--in-sample"])
+    with pytest.raises(SystemExit):
+        pns.main()
+    assert "unrecognized arguments: --in-sample" in capsys.readouterr().err
 
 
 def test_rerun_without_visit_pairs_removes_old_paired_scores(tmp_path, monkeypatch):

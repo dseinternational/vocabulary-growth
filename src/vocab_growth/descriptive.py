@@ -228,9 +228,16 @@ def _binned_outcome_summary(
     bin_width: int,
     min_bin_n: int,
 ) -> pd.DataFrame:
-    """Pooled per-age-bin summary (n, median, mean, quartiles) of ``outcome``."""
+    """Pooled per-age-bin summary (n, median, mean, quartiles) of ``outcome``.
+
+    Ages are completed months, so each bin includes its lower edge and excludes its
+    upper edge. The last bin includes both, which keeps observations at ``hi``.
+    """
     edges = np.arange(lo - lo % bin_width, hi + bin_width, bin_width)
-    binned = obs.groupby(pd.cut(obs["age"], edges), observed=False)[outcome]
+    upper_closed = np.append(edges[:-1], np.nextafter(float(edges[-1]), np.inf))
+    binned = obs.groupby(
+        pd.cut(obs["age"], upper_closed, right=False), observed=False
+    )[outcome]
     summary = pd.DataFrame(
         {
             "age_mid": edges[:-1] + bin_width / 2,
@@ -493,7 +500,7 @@ def plot_repeat_measures_by_group(
     sit the pooled median (solid red), mean (dashed red) and interquartile band
     (translucent red), computed in ``bin_width``-month age bins over ALL
     observations in ``df`` within ``age_range``, including single-visit subjects,
-    included, so the central trajectory describes the whole pool rather than
+    so the central trajectory describes the whole pool rather than
     the repeat-measures subset.
 
     Lines join observations of one subject on ONE form only (``form_col``): a

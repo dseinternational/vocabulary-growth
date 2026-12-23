@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (OpenAI Codex/GPT-5, revised with Claude Code/Opus 5).
@@ -60,7 +60,7 @@ render_model_at_a_glance()
 #| output: asis
 from vocab_growth.report_cells import render_reading_routes
 
-render_reading_routes('reference', robustness=True)
+render_reading_routes('reference', robustness=True, recovery=True)
 ```
 
 ::: {.callout-important title="What this model is for"}
@@ -80,46 +80,9 @@ It succeeds **VG03**, which asked the same question of the same population but o
 ```{python}
 #| echo: false
 #| output: asis
-from vocab_growth.report_cells import render_glossary
+from vocab_growth.report_cells import render_model_glossary
 
-render_glossary([
-    "Bayesian inference",
-    "Prior distribution",
-    "Posterior distribution",
-    "Estimand",
-    "Reference inventory",
-    "Logit",
-    "Odds and odds ratio",
-    "Beta-Binomial distribution",
-    "Concentration ($\\kappa$)",
-    "Overdispersion and variance inflation",
-    "Age anchor",
-    "Gaussian process (GP)",
-    "HSGP (Hilbert-space Gaussian process)",
-    "GP length-scale ($\\ell$)",
-    "GP amplitude ($\\eta$)",
-    "GP anchor",
-    "Random intercept",
-    "Partial pooling",
-    "Between-child heterogeneity ($\\tau$)",
-    "Non-centred parameterisation",
-    "Sum-to-zero study effects",
-    "Population-level and subject-marginal",
-    "Credible interval",
-    "Equal-tailed interval (ETI)",
-    "Cross-sectional age derivative",
-    "Prior predictive check",
-    "Posterior predictive check",
-    "PMF and CDF",
-    "PIT (probability integral transform)",
-    "MCMC (Markov chain Monte Carlo)",
-    "Chain",
-    "R-hat ($\\hat{R}$)",
-    "Effective sample size (ESS)",
-    "Divergent transition",
-    "BFMI (Bayesian fraction of missing information)",
-    "Sensitivity analysis",
-])
+render_model_glossary("VG11")
 ```
 
 ## Statistical model
@@ -244,7 +207,7 @@ study_counts
 
 This model's typically-developing pool is scoped to English **and** two Romance languages, Italian and Spanish (European), so that the Down-syndrome-versus-typically-developing comparison spans several languages on both sides — the Down syndrome pool is already substantially non-English.
 
-Language is very nearly collinear with dataset here: each added language enters through its own contributing dataset, so a language effect cannot be separated from a sample effect. The project's model definitions are explicit that it must therefore be **reported as between-dataset heterogeneity**, which is what the study-effect scale in the Findings section is measuring. Part of the spread between studies reported there is language, unseparably, and neither this model nor any model in the family can tell you which part.
+Language is very nearly collinear with dataset here: the Spanish records come from one dataset and the Italian records from two, on different forms, so a language effect cannot be separated from a sample effect. The project's model definitions are explicit that it must therefore be **reported as between-dataset heterogeneity**, which is what the study-effect scale in the Findings section is measuring. Part of the spread between studies reported there is language, unseparably, and neither this model nor any model in the family can tell you which part.
 
 The study table above does not label each dataset with its language, which would make that reading easier; adding it needs a change to the fitting engine.
 
@@ -334,13 +297,13 @@ Two consequences follow.
 
 **The plotted population curve is the average study, not any study.** Every trajectory figure below sets the study offset to zero, and the sum-to-zero constraint means zero is the average of the contributing datasets. No dataset in this pool sits exactly there. A reader who compares a Down syndrome cohort against "the typically-developing curve" is comparing it against an average that no single laboratory measured, and the between-study row above states how far individual datasets sit from it. Where that spread is material, a comparison drawn against one particular typically-developing dataset would not give the same answer as this curve.
 
-**Part of the between-study spread is language.** As set out in the Data section, the non-English datasets each enter through a single study, so their language contribution cannot be separated from everything else that distinguishes those laboratories — recruitment, form, era, transcription practice. The between-study row is therefore the right place to look for a language effect and the wrong place to try to isolate one.
+**Part of the between-study spread is language.** As set out in the Data section, no dataset contributes more than one language, so a language contribution cannot be separated from everything else that distinguishes those laboratories — recruitment, form, era, transcription practice. The between-study row is therefore the right place to look for a language effect and the wrong place to try to isolate one.
 
 The between-child row is a different estimand again: it is how much children of the same age differ from one another, and it is what makes the single-child predictive intervals later in this report so much wider than the mean-trajectory intervals. Read alongside the dispersion figure, it separates persistent differences between children from residual spread at a given age; without the child offset the two would be indistinguishable, which is exactly the limitation VG03 carries and this model does not.
 
 ::: {.callout-note title="Sensitivity variants"}
 
-Several deliberate one-change variants of this model are registered and can be refitted with `scripts/fit_sensitivity.py`: alternative anchor priors, the wider GP amplitude this model carried until September 2026, wider and narrower study-effect scales, and a variant retaining a single administration per child with the child effects removed. **None of them is reported here.** Any conclusion in this report that would change under one of those changes is not established by this fit alone, and the variants are the way to find out which conclusions those are.
+Each registered variant of this model changes one thing: a prior, the study effects or the rows it is fitted to. @sec-robustness lists the variants and what each changed.
 
 :::
 
@@ -426,39 +389,25 @@ monthly
 
 ## Robustness {#sec-robustness}
 
-Sensitivity variants refit the model under changed assumptions. The table compares their reported quantities with this fit's 89% intervals and records missing or unsuitable comparisons. This is a screen for sensitivity to the tested choices, not proof that all assumptions are harmless.
-
 ```{python}
-from pathlib import Path
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_robustness_matrix
 
-import pandas as pd
-from IPython.display import Markdown, display
-
-
-def comparison_path(name):
-    """Locate a comparison artefact from wherever this report is rendered."""
-    for base in (Path("../../comparisons"), Path("comparisons"), Path("../comparisons")):
-        candidate = base / name
-        if candidate.is_file():
-            return candidate
-    return None
-
-
-robustness_path = comparison_path("sensitivity/robustness_matrix_vg11.csv")
-if robustness_path is None:
-    display(Markdown(
-        "_The sensitivity comparison has not been computed into this output root, "
-        "so no robustness matrix is available for this render._"
-    ))
-else:
-    robustness = pd.read_csv(robustness_path)
-    wanted = ["variant", "status", "n_within_ci", "n_checked", "max_abs_delta",
-              "quantities_outside_ci", "verdict", "baseline_fit_utc",
-              "variant_fit_utc"]
-    display(robustness[[c for c in wanted if c in robustness.columns]])
+render_robustness_matrix("VG11")
 ```
 
-Read the `verdict` column rather than the deltas. A variant marked robust kept the checked summaries within this fit's intervals. This does not establish equivalence or rule out smaller changes that matter for a particular use. A variant marked **sensitive** did, and is a live caveat on the quantities it names wherever the two fits disagree. Rows whose `status` records no fit have not been run, and a row marked `stale-baseline` was scored against a model of record that has since been refitted -- its `baseline_fit_utc` names the baseline it actually used, and its verdict should not be read beside the others until it is recomputed.
+### Parameter recovery
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_recovery_matrix
+
+render_recovery_matrix("VG11")
+```
+
+**Total spread is overstated at the youngest ages.** In recovery tests of the 12 December 2026 reporting fits, this model overstated the total spread of words spoken by 1.5–16% at 9–18 months, which is less than two words, and recovered it from 21 months. The true value lay outside the 89% interval in six of eight cells. Two replicates converged, so this is a spot check, and the cause is unknown ([#431](https://github.com/dseinternational/vocabulary-growth/issues/431)).
 
 ## By sex {#sec-sex}
 
@@ -500,7 +449,7 @@ render_loo_section()
 - **A reference, not a target.** This curve describes typically-developing children in these datasets. It is the baseline the Down syndrome models are compared against, and it must not be read as a standard an individual child is failing to meet.
 - **The population curve is the average study.** It is not the curve of any contributing dataset, and the between-study row in the Findings section says how far individual datasets sit from it.
 - **Age and study support must be read together.** The dated audit in `notes/202609062350-td-common-age-support.md` found several contributing studies at each reported age. The 200-row study threshold still changes the study mix. Check support after data changes and use the registered sensitivities to assess the consequences.
-- **Language and dataset cannot be separated.** The pool spans English, Italian and Spanish (European), and each non-English language enters through a single dataset, so any language effect is reported as between-dataset heterogeneity and cannot be isolated.
+- **Language and dataset cannot be separated.** The pool spans English, Italian and Spanish (European), and no dataset contributes more than one of them, so any language effect is reported as between-dataset heterogeneity and cannot be isolated.
 - **Age is not a mechanism.** Everything reported is an association with age, not an effect of it.
 - **The reference inventory is a harmonisation.** Counts from different checklists are placed on a common scale; it is a unit of measurement, not an instrument any child sat, and no instrument reaches its top.
 - **Repeated measurement is sparse.** Few children in this pool were assessed more than once, which limits how well persistent between-child differences can be separated from residual dispersion, and is the recorded structural reason this model strains the energy diagnostic.

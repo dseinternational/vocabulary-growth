@@ -20,7 +20,8 @@ Cited by ``notes/202609151930-vg25-lag-out-of-the-cells.md``: two modes for the
 within-child baseline in the compositions, one for each other design.
 
 Run: ``python scripts/experiments/vg25_sign_lag_modes.py --design within-cells --out <scratch>``
-(designs: within-cells, population-cells, within-marginal, population-marginal).
+(designs: within-cells, population-cells, within-marginal, population-marginal; the
+registered VG25 is within-marginal).
 The four took 400-470 s of sampling each at 12 chains, 1,500 tune and 500 draws on
 the fitting workstation, two at a time.
 """
@@ -41,30 +42,30 @@ import pymc as pm
 from vocab_growth.models.common import ModelFitContext
 from vocab_growth.models.common_joint_modality import joint_stages
 from vocab_growth.models.definitions import MODEL_REGISTRY
-from vocab_growth.sensitivity.registry import build_variant
 
 WATCH = ("beta_sign_lag", "rho_u_sign", "rho_sign_q", "rho_uq", "tau_subj_sign", "tau_subj_q", "tau_subj_u", "psi", "kappa_young_s")
 
 
+#: Design -> (sign_lag_baseline, sign_lag_in_cells). Both are stated for every
+#: design, so a change to the registered VG25 cannot change what a label means.
+DESIGNS = {
+    "within-cells": ("within", True),
+    "population-cells": ("population", True),
+    "within-marginal": ("within", False),
+    "population-marginal": ("population", False),
+}
+
+
 def definition_for(design: str):
-    base = MODEL_REGISTRY["vg25"]
-    if design == "within-cells":
-        return base
-    if design == "population-cells":
-        (d,) = build_variant("vg25", "sign-lag-population")
-        return d
-    if design == "within-marginal":
-        (d,) = build_variant("vg25", "sign-lag-marginal-only")
-        return d
-    if design == "population-marginal":
-        (d,) = build_variant("vg25", "sign-lag-population")
-        return dataclasses.replace(d, sign_lag_in_cells=False)
-    raise SystemExit(f"unknown design {design}")
+    baseline, in_cells = DESIGNS[design]
+    return dataclasses.replace(
+        MODEL_REGISTRY["vg25"], sign_lag_baseline=baseline, sign_lag_in_cells=in_cells
+    )
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--design", required=True)
+    ap.add_argument("--design", required=True, choices=DESIGNS)
     ap.add_argument("--chains", type=int, default=12)
     ap.add_argument("--tune", type=int, default=1500)
     ap.add_argument("--draws", type=int, default=500)

@@ -104,11 +104,8 @@ def _config() -> ModelConfiguration:
     stays a genuine reuse rather than a copy that silently diverges.
     """
     b = VG01
-    # The engines' own translation, not a copy of it: `kappa_config_fields` is the
-    # pure half of `common.configure_kappa_priors`, which cannot be called here
-    # because it emits prior figures into a `ModelFitContext` that does not exist at
-    # module level. The hand-written copy this replaces is what the docstring above
-    # was promising against.
+    # `common.configure_kappa_priors` needs a `ModelFitContext`, which does not
+    # exist at module level.
     kappa_fields = kappa_config_fields(b.kappa)
     return ModelConfiguration(
         slope_anchors=b.slope_anchors,
@@ -118,16 +115,10 @@ def _config() -> ModelConfiguration:
         ell_unit_dist=pz.Beta(alpha=b.ell_unit_alpha, beta=b.ell_unit_beta),
         eta_dist=pz.HalfNormal(sigma=b.eta_sigma),
         n_plot=b.n_plot,
-        # VG01's grid runs to 90 months; this model observes 12-66 and takes
-        # that as its GP domain, so the ages above 66 made `construct_age_grids`
-        # refuse to build at all -- `fit()` raised on its default path (issue
-        # #273 finding 4). Clipped rather than widening the domain: the fit
-        # already discarded every out-of-window age when it wrote
-        # `expected_by_group.csv`, so nothing above 66 was ever reported, and
-        # AGE_LO/AGE_HI are a deliberate restriction to the dense window.
-        # Widening the domain to 12-90 would extrapolate the HSGP two years past
-        # any observation and change L and M, which is a statistical change and
-        # not this one (study owner's decision, 2026-08-31).
+        # VG01's grid runs to 90 months, past this model's 12-66 GP domain, and
+        # `construct_age_grids` refuses ages outside the domain. Clip the grid
+        # rather than widen the domain, which would extrapolate the HSGP two years
+        # past any observation (study owner's decision, 2026-08-31).
         ages_query=tuple(age for age in b.ages_query if AGE_LO <= age <= AGE_HI),
         **kappa_fields,
     )

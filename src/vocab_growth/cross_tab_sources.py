@@ -107,7 +107,7 @@ def load_uk07_four_cell():
     return four, marg
 
 
-def load_es01_four_cell():
+def load_es01_four_cell(group: str = "DS"):
     """Load es_01 (Galeote) rows as a four-cell within-understood cross-tab.
 
     es_01 records four totals per child. In the original table they are labelled
@@ -131,13 +131,13 @@ def load_es01_four_cell():
     ``spoken_only`` cell. The joint engine retains its comprehension and spoken
     marginals and masks signing, as the ``vocab_combined`` view does.
 
-    Returns ``(four_cell_df, marginal_df)`` for Down syndrome children only. The
-    matched typically developing group stays out of this relation, as it does in
-    the view.
+    Returns ``(four_cell_df, marginal_df)`` for one recruitment group. The models
+    use the default, the Down syndrome children. The matched typically developing
+    group (``"TD"``) is for descriptive comparison only.
     """
     path = os.path.join(local_env.DATA_DIR, "vocab_data_es_01.csv")
     raw = pd.read_csv(path)
-    raw = raw[raw["group"] == "DS"].copy()
+    raw = raw[raw["group"] == group].copy()
 
     union = raw["spoken_or_gestured"]
     raw["understood_only"] = raw["understood"] - union
@@ -156,6 +156,55 @@ def load_es01_four_cell():
     four = raw[usable].copy()
     marg = raw[~usable].copy()
     return four, marg
+
+
+# Each source's names for the cells in :func:`within_understood_cells`. The spoken
+# and signed columns of uk_07 are exclusive cells, not totals.
+_CELL_NAMES = {
+    UK02_STUDY_ID: ("understood_only", "signed_only", "spoken_only", "signed_spoken"),
+    UK07_STUDY_ID: ("understood_only", "signed", "spoken", "spoken_signed"),
+    ES01_STUDY_ID: ("understood_only", "signed_only", "spoken_only", "signed_spoken"),
+}
+
+
+def within_understood_cells(study: str, four_cell: pd.DataFrame) -> pd.DataFrame:
+    """Give one source's four-cell rows common names, for descriptive analysis.
+
+    ``four_cell`` comes from that source's loader. The cells are ``neither``,
+    ``sign_only``, ``speak_only`` and ``both``. The totals are sums of the cells,
+    because uk_02 also records a comprehension count that can differ from its own
+    partition. ``timepoint``, ``group`` and ``mental_age`` are missing where the
+    source does not record them.
+    """
+    cells = ["neither", "sign_only", "speak_only", "both"]
+    out = four_cell.reindex(
+        columns=["subject_id", "age", "timepoint", "group", "mental_age"]
+    ).reset_index(drop=True)
+    out.insert(0, "study", study)
+    out[cells] = four_cell[list(_CELL_NAMES[study])].to_numpy(dtype=float)
+    out["age"] = out["age"].astype(float)
+    out["spoken"] = out["speak_only"] + out["both"]
+    out["signed"] = out["sign_only"] + out["both"]
+    out["produced"] = out["sign_only"] + out["speak_only"] + out["both"]
+    out["understood"] = out["neither"] + out["produced"]
+    return out
+
+
+def load_within_understood_cells() -> pd.DataFrame:
+    """The Down syndrome rows of every source that partitions understood words.
+
+    nz_01 is absent because it records no comprehension: its cells partition
+    produced words (see :func:`load_nz01_produced_cells`).
+    """
+    loaders = {
+        UK02_STUDY_ID: load_uk02_four_cell,
+        UK07_STUDY_ID: load_uk07_four_cell,
+        ES01_STUDY_ID: load_es01_four_cell,
+    }
+    return pd.concat(
+        [within_understood_cells(study, load()[0]) for study, load in loaders.items()],
+        ignore_index=True,
+    )
 
 
 def load_nz01_produced_cells():

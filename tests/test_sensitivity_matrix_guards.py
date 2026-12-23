@@ -15,11 +15,14 @@ import json
 import pandas as pd
 import pytest
 
+from vocab_growth.fit_artifacts import write_fit_state
+from vocab_growth.models.common import ConvergenceGateError
 from vocab_growth.sensitivity.compare import (
     MIN_COVERAGE,
     STALE_BASELINE_STATUS,
     coverage_report,
     failed_fit_dir,
+    failed_fit_reason,
     merge_retained_rows,
     summarise,
     summarise_absent,
@@ -178,6 +181,46 @@ def test_the_most_recent_failed_fit_wins(tmp_path):
     assert failed_fit_dir(str(failed), "VG11", "cfg").endswith("20260815T154328Z")
 
 
+def test_a_variant_whose_name_extends_another_is_not_its_failure(tmp_path):
+    """``window-22-vague-anchors`` failing says nothing about ``window-22``."""
+    failed = tmp_path / "failed"
+    failed.mkdir()
+    config = "age-joint-td-window-22"
+    (failed / f"VG13-{config}-vague-anchors-20261201T010101Z").mkdir()
+    (failed / f"VG13-{config}-recovery-r01-20261202T010101Z").mkdir()
+    assert failed_fit_dir(str(failed), "VG13", config) is None
+
+    (failed / f"VG13-{config}-20261130T010101Z").mkdir()
+    assert failed_fit_dir(str(failed), "VG13", config).endswith(f"{config}-20261130T010101Z")
+    # A second failure in the same second carries a collision suffix.
+    (failed / f"VG13-{config}-20261130T010101Z-0a1b2c3d").mkdir()
+    assert failed_fit_dir(str(failed), "VG13", config).endswith("-0a1b2c3d")
+
+
+@pytest.mark.parametrize(
+    ("error", "said", "unsaid"),
+    [
+        (KeyboardInterrupt(), "KeyboardInterrupt", "CONVERGENCE"),
+        (OSError("No space left on device"), "OSError: No space left on device", "CONVERGENCE"),
+        (ConvergenceGateError("R-hat 1.2"), "FAILED THE CONVERGENCE GATE", "R-hat 1.2"),
+        (None, "cause not recorded", "CONVERGENCE"),
+    ],
+)
+def test_a_failed_fit_is_reported_with_the_error_it_recorded(tmp_path, error, said, unsaid):
+    write_fit_state(
+        str(tmp_path), "failed", model_id="VG13", config_name="c",
+        sampling_config_name="rep", error=error,
+    )
+    reason = failed_fit_reason(str(tmp_path))
+    assert said in reason
+    assert unsaid not in reason
+    assert f"failed/{tmp_path.name}" in reason
+
+
+def test_a_failed_fit_without_a_state_file_does_not_claim_a_cause(tmp_path):
+    assert "cause not recorded" in failed_fit_reason(str(tmp_path))
+
+
 def test_a_missing_failed_root_is_not_an_error(tmp_path):
     assert failed_fit_dir(str(tmp_path / "nope"), "VG11", "cfg") is None
 
@@ -207,9 +250,10 @@ def _matrix_row(variant, *, status="compared", baseline="2026-09-01T00:00:00+00:
     }
 
 
-def test_a_retained_row_against_a_superseded_baseline_is_marked():
+@pytest.mark.parametrize("status", ["compared", "converged-with-caveats"])
+def test_a_retained_row_against_a_superseded_baseline_is_marked(status):
     """Flag retained comparisons against an earlier baseline after a targeted rerun."""
-    previous = pd.DataFrame([_matrix_row("us01-implausible-reinstated")])
+    previous = pd.DataFrame([_matrix_row("us01-implausible-reinstated", status=status)])
     recomputed = pd.DataFrame(
         [_matrix_row("dse-native-only", baseline="2026-09-06T11:57:26+00:00")]
     )

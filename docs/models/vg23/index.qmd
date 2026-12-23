@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (Claude Code/Opus 5).
@@ -66,7 +66,7 @@ render_model_at_a_glance()
 #| output: asis
 from vocab_growth.report_cells import render_reading_routes
 
-render_reading_routes('reference', joint=True)
+render_reading_routes('reference', robustness=True, recovery=True)
 ```
 
 ![The model's structure. VG23 differs from VG13 by the correlation node and by the sex covariate.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
@@ -92,28 +92,9 @@ Recovery bias in a different model does not provide the opposite end of a valid 
 ```{python}
 #| echo: false
 #| output: asis
-from vocab_growth.report_cells import render_glossary
+from vocab_growth.report_cells import render_model_glossary
 
-render_glossary([
-    "Bayesian inference",
-    "Prior distribution",
-    "Posterior distribution",
-    "Likelihood",
-    "Credible interval",
-    "Estimand",
-    "Reference inventory",
-    "Production ratio ($q$)",
-    "Beta-Binomial distribution",
-    "Concentration ($\\kappa$)",
-    "Random intercept",
-    "Between-child heterogeneity ($\\tau$)",
-    "Partial pooling",
-    "Population-level and subject-marginal",
-    "Gaussian process (GP)",
-    "HSGP (Hilbert-space Gaussian process)",
-    "Posterior predictive check",
-    "BFMI (Bayesian fraction of missing information)",
-])
+render_model_glossary("VG23")
 ```
 
 ## Priors {#sec-priors}
@@ -127,6 +108,10 @@ render_priors_table()
 ```
 
 VG23 inherits VG13's trajectory and scale priors and adds sex effects and an LKJ(2) child correlation. This correlation prior favours values near zero but remains informative about magnitude. Use the current prior table and sensitivity output to assess its influence.
+
+## Prior predictive checks {#sec-prior-predictive}
+
+These figures simulate vocabularies from the priors alone, before the data are seen. They plot population-level trajectories, so they do not show the prior on the correlation between child effects.
 
 ![Trajectories for words understood drawn from the priors.](prior_samples_u.png){#fig-prior-samples-u .lightbox fig-align="left"}
 
@@ -214,46 +199,14 @@ render_prior_posterior_contraction()
 ```{python}
 #| echo: false
 #| output: asis
-import pandas as _pd
+from vocab_growth.report_cells import render_child_correlation
 
-_diagnostics = _pd.read_csv("diagnostics.csv", index_col=0)
-if "rho_uq" in _diagnostics.index:
-    _row = _diagnostics.loc["rho_uq"]
-    print("| Quantity | Posterior mean | SD | 89% ETI | ESS (bulk) | R-hat |")
-    print("| --- | --- | --- | --- | --- | --- |")
-    print(
-        f"| Correlation between child effects $\\rho_{{uq}}$ (`rho_uq`) | "
-        f"{_row['mean']:.3f} | {_row['sd']:.3f} | {_row['eti89_lb']:.3f} to "
-        f"{_row['eti89_ub']:.3f} | {_row['ess_bulk']:,.0f} | {_row['r_hat']:.3f} |"
-    )
-    print()
-    if _row["eti89_lb"] > 0:
-        _verdict = (
-            "lies entirely **above** zero, so the data establish the direction: "
-            "the children who understand more than expected for their age also "
-            "tend to say a larger share of what they understand"
-        )
-    elif _row["eti89_ub"] < 0:
-        _verdict = (
-            "lies entirely **below** zero, so the data establish the opposite "
-            "direction to the one the earlier evidence pointed at — which would "
-            "be a result worth investigating before reporting"
-        )
-    else:
-        _verdict = (
-            "**spans** zero, so this fit does not distinguish the correlation "
-            "from the independence every earlier model assumes"
-        )
-    print(
-        f": Read at render time from this fit's own `diagnostics.csv`, so it "
-        f"cannot drift from the model it describes. The 89% equal-tailed "
-        f"interval {_verdict}."
-    )
-else:
-    print("_This fit's `diagnostics.csv` carries no `rho_uq` row._")
+render_child_correlation("every earlier model")
 ```
 
 **This is the number the model exists to produce.** Under VG13 it is exactly zero by construction. Read it with the reporter confound stated at the top of this page: the model has no informant term, so shared reporting tendency loads onto it.
+
+**The estimate is probably too high.** In recovery tests of the 12 December 2026 reporting fits, this model overstated the correlation by 0.03–0.05 in all three replicates, and two of the three 89% intervals excluded the true value. VG20 recovered the same correlation in Down syndrome data without bias. Compare the two populations for direction only: a lower true value here would widen the difference, not reverse it. Three replicates are a spot check, and the cause is unknown ([#433](https://github.com/dseinternational/vocabulary-growth/issues/433)).
 
 ```{python}
 #| echo: false
@@ -288,7 +241,7 @@ render_family_notes()
 
 ![Expected words understood and words spoken on the same axes, across the modelled window.](joint_trajectory.png){#fig-joint-trajectory .lightbox fig-align="left"}
 
-![Where each study sits. One curve per study over the ages it actually covers, the **reference child** (zero study and child effects) in bold, and the **administration-weighted child** — the same fit re-weighted to the studies present at each age — dashed. Studies are segregated by age, so at a given age the reference child can sit above or below every study sampled there; every population figure and milestone on this page is the reference child's.](study_fans.png){#fig-study-fans .lightbox fig-align="left"}
+![Where each study sits. One curve per study over the ages at which it recorded that outcome, the **reference child** (zero study and child effects) in bold, and the **administration-weighted child** — the same fit re-weighted to the studies that recorded the outcome near each age — dashed. Studies are segregated by age, so at a given age the reference child can sit above or below every study sampled there; every population figure and milestone on this page is the reference child's.](study_fans.png){#fig-study-fans .lightbox fig-align="left"}
 
 
 ![Predictive count trajectories with 50% inner and 89% outer equal-tailed intervals. These draws include new-child variation and administration noise as well as parameter uncertainty. They are not intervals on the curve with all random effects set to zero.](joint_trajectory_intervals.png){#fig-joint-trajectory-intervals .lightbox fig-align="left"}
@@ -299,7 +252,7 @@ render_family_notes()
 
 ![Expected spoken vocabulary against expected understood vocabulary. The curve stays below the diagonal by construction, since a child cannot say more words than they understand.](understood_vs_spoken.png){#fig-understood-vs-spoken .lightbox fig-align="left"}
 
-## Posterior predictions -- words understood
+## Observed counts and dispersion -- words understood
 
 ![Median predicted understood vocabulary against the observed data. The band is **subject-marginal and predictive**: every draw samples a new child's effect and then one administration's count for them, so it approximates where one more child's counts would fall. It is not an uncertainty interval on the population trajectory, which is much narrower.](posterior_predictive_median_trend_u.png){#fig-trend-u .lightbox fig-align="left"}
 
@@ -313,7 +266,7 @@ render_dispersion_scope()
 
 ![How the understood dispersion parameter changes with age, with uncertainty intervals.](posterior_kappa_u.png){#fig-kappa-u .lightbox fig-align="left"}
 
-## Posterior predictions -- words spoken
+## Observed counts and dispersion -- words spoken
 
 ![Median predicted spoken vocabulary against the observed data. The band is **subject-marginal and predictive** in the same sense as the understood figure, and each draw's spoken count is drawn from that same draw's understood count, so it carries the understood spread as well as the production ratio's.](posterior_predictive_median_trend_s.png){#fig-trend-s .lightbox fig-align="left"}
 
@@ -447,6 +400,30 @@ render_calibration_section()
 from vocab_growth.report_cells import render_loo_section
 
 render_loo_section()
+```
+
+## Robustness {#sec-robustness}
+
+Four variants are registered. `eta-flat` gives the child correlation a uniform prior. `no-study-threshold` keeps the small studies that the minimum-observation threshold drops. `study-age-slopes` gives each study its own age trend. `eta-q-wide` widens the prior on the amplitude of the production ratio's age curve.
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_robustness_matrix
+
+render_robustness_matrix("VG23")
+```
+
+### Parameter recovery {#sec-recovery}
+
+Read $\rho_{uq}$ first: it is the parameter this model exists to estimate.
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_recovery_matrix
+
+render_recovery_matrix("VG23", quantities=("rho_uq", "tau_subj_u", "tau_subj_q"))
 ```
 
 ## Limits {#sec-limits}

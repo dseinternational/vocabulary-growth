@@ -78,11 +78,13 @@ with read the energy verdict from the wrong key.
 Outputs
 -------
 
-- ``output/comparisons/wave_forward_row_elpds.csv`` -- per scored row, per model
-- ``output/comparisons/wave_forward_summary.csv`` -- per-model totals
-- ``output/comparisons/wave_forward_compare.csv`` -- the paired difference with
-  its standard error
-- ``output/comparisons/wave_forward_fits.csv`` -- per (model, fold) convergence
+Written to ``output/comparisons/``, for example with ``<model>`` as ``vg25``:
+
+- ``wave_forward_row_elpds_<model>.csv`` -- per scored row, per arm
+- ``wave_forward_summary_<model>.csv`` -- per-arm totals
+- ``wave_forward_compare_<model>.csv`` -- the paired difference with its
+  standard error
+- ``wave_forward_fits_<model>.csv`` -- per (arm, fold) convergence
 
 Usage
 -----
@@ -321,8 +323,8 @@ class FoldFitRecord:
     n_scored_rows: int
     wall_seconds: float
     passed: bool
-    max_rhat: float
-    min_ess: float
+    max_rhat: float | None
+    min_ess: float | None
     divergences: int
     bfmi_ok: bool
 
@@ -844,7 +846,7 @@ def main(
     lagged, source_row = lag_source(frame, definition)
     print(
         f"  of the later-wave rows, {int((lagged & (waves > 0)).sum())} carry a "
-        "non-zero lag; the rest enter both arms identically"
+        "non-zero lag; the rest carry no lag term"
     )
 
     arms = {"lag": definition, "control": control_definition(definition)}
@@ -894,10 +896,12 @@ def main(
                 **fold_gate_fields(gate),
             )
             fit_records.append(record)
+            # The diagnostics report no maximum when none was finite.
+            rhat = "n/a" if record.max_rhat is None else f"{record.max_rhat:.4f}"
             print(
                 f"  {arm:8s} {elapsed:6.1f}s  gate "
                 f"{'PASS' if record.passed else 'FAIL'}  "
-                f"max R-hat {record.max_rhat:.4f}  div {record.divergences}"
+                f"max R-hat {rhat}  div {record.divergences}"
             )
 
     if not fit_records:
@@ -941,10 +945,10 @@ def main(
     summary["all_folds_converged"] = converged
 
     paths = {
-        f"wave_forward_row_elpds{suffix}.csv": wide,
-        f"wave_forward_summary{suffix}.csv": summary,
-        f"wave_forward_compare{suffix}.csv": comparison,
-        f"wave_forward_fits{suffix}.csv": fits,
+        f"wave_forward_row_elpds_{model_key}{suffix}.csv": wide,
+        f"wave_forward_summary_{model_key}{suffix}.csv": summary,
+        f"wave_forward_compare_{model_key}{suffix}.csv": comparison,
+        f"wave_forward_fits_{model_key}{suffix}.csv": fits,
     }
     for name, table in paths.items():
         table.to_csv(os.path.join(OUT_DIR, name), index=False)
@@ -959,10 +963,11 @@ def main(
 
     # This script fits its own folds and reads no model of record, so its
     # provenance is the raw data it prepared them from -- the same claim
-    # `kfold_loso.py` records.
+    # `kfold_loso.py` records. The label names the files this run wrote, so a
+    # rerun replaces its own entry and leaves the others standing.
     write_comparison_manifest(
         OUT_DIR,
-        script="wave_forward_score.py",
+        script=f"wave_forward_score.py ({model_key}{suffix})",
         contributing={},
         outputs=written.written(),
         source_data_hash=source_data_hash(env.DATA_DIR),
@@ -994,9 +999,10 @@ def parse_args() -> argparse.Namespace:
         choices=("later-waves", "child"),
         help=(
             "later-waves keeps each fold child's first administration in "
-            "training, so the lag source for every scored row is data the model "
-            "saw; child removes the whole child, making the lag source unseen "
-            "and the child effect a prior draw."
+            "training, so a second visit's lag source is training data; a later "
+            "visit's source can itself be held out, and those rows are reported "
+            "separately. child removes the whole child, so no lag source is in "
+            "training and the child effect is a prior draw."
         ),
     )
     parser.add_argument("--suffix", default="")

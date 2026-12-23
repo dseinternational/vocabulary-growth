@@ -32,6 +32,18 @@ import pandas as pd
 
 #: ``real`` fits the observed data; the other arms simulate at stated truths.
 ARMS = {"truth-zero": 0.0, "truth-plus": 0.203, "real": None}
+DEFAULT_SEED = 20260815
+
+
+def arm_config_name(arm: str, fit_baseline: str, generate_under: str, seed: int) -> str:
+    """Output name for one run; simulation settings appear where they are not the defaults."""
+    name = f"vg16-{fit_baseline}-ridge-{arm}"
+    if arm != "real":
+        if generate_under != "within":
+            name += f"-from-{generate_under}"
+        if seed != DEFAULT_SEED:
+            name += f"-seed{seed}"
+    return name
 
 
 def main() -> int:
@@ -48,7 +60,7 @@ def main() -> int:
     )
     ap.add_argument("--output-dir", required=True)
     ap.add_argument("--config", default="test")
-    ap.add_argument("--seed", type=int, default=20260815)
+    ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     ap.add_argument(
         "--generate-under",
         default="within",
@@ -104,7 +116,9 @@ def main() -> int:
     defn = dataclasses.replace(
         D.VG16,
         lag_baseline=args.fit_baseline,
-        config_name=f"vg16-{args.fit_baseline}-ridge-{args.arm}",
+        config_name=arm_config_name(
+            args.arm, args.fit_baseline, args.generate_under, args.seed
+        ),
         model_id="VG16",
     )
 

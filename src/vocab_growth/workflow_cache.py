@@ -5,28 +5,21 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import sys
 from importlib import metadata
 from pathlib import Path
 
+from dse_research_utils.metadata.provenance import sha256_file
+
 from vocab_growth.fit_artifacts import write_json_atomic
 from vocab_growth.models.implementation_identity import implementation_signature
 
 
-def file_hash(path: str | Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def file_hashes(paths) -> dict[str, str]:
     return {
-        str(Path(path).resolve()): file_hash(path)
+        str(Path(path).resolve()): sha256_file(path)
         for path in sorted(set(map(Path, paths)))
     }
 
@@ -68,7 +61,7 @@ def checkpoint_matches(path: str | Path, inputs: dict) -> bool:
             and record.get("inputs") == inputs
             and isinstance(outputs, dict)
             and bool(outputs)
-            and all(file_hash(name) == value for name, value in outputs.items())
+            and all(sha256_file(name) == value for name, value in outputs.items())
         )
     except OSError, ValueError, KeyError, TypeError, AttributeError:
         return False

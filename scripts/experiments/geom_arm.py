@@ -30,8 +30,9 @@ if __name__ == "__main__":
     from vocab_growth import environment as env
     from vocab_growth.models import definitions as D
 
-    # Start from the current registered model with the eta widening reverted, so
-    # `baseline` really is the model that produced the rep fit under study.
+    # Superseded: VG12 has since adopted centred study effects and the variance
+    # partition, so `baseline`, `centred` and `partition` are now one model and
+    # `eta` changes that model.
     base = dataclasses.replace(D.VG12, eta_sigma=0.5)
 
     if a.arm == "baseline":
@@ -47,7 +48,7 @@ if __name__ == "__main__":
 
     defn = dataclasses.replace(defn, config_name=f"geom-{a.arm}")
     D.VG12 = defn
-    D.MODEL_REGISTRY["VG12"] = defn
+    D.MODEL_REGISTRY["vg12"] = defn
 
     env.set_output_root(a.output_dir)
     setup.init_script()

@@ -11,9 +11,12 @@ series' own cap.
 import ast
 import inspect
 import pathlib
+from types import SimpleNamespace
 
 import numpy as np
+import pandas as pd
 import pytest
+from matplotlib.collections import PathCollection
 
 from vocab_growth.models import common_bivariate, common_trivariate
 
@@ -273,8 +276,6 @@ def _stub_samples(*, with_observed: bool):
 def test_the_observed_overlay_is_optional(tmp_path, func):
     """The age-cap tests build stubs without observed counts; the overlay must not
     demand them, and must write its own CSV only when it drew something."""
-    import pandas as pd
-
     plot = getattr(common_bivariate, func)
     plot(_stub_samples(with_observed=False), n_trials=810, output_dir=str(tmp_path), filename="bare")
     assert (tmp_path / "bare.csv").exists()
@@ -290,11 +291,58 @@ def test_the_observed_overlay_is_optional(tmp_path, func):
         assert table["median"].between(0, 1).all()
 
 
+def test_the_top_observed_bin_holds_a_maximum_on_its_edge():
+    understood = np.array([20.0] * 10 + [100.0] * 10)
+    table = common_bivariate._observed_by_level(understood, understood)
+    assert table["level"].tolist() == [25.0, 125.0]
+    assert table["n"].sum() == understood.size
+
+
+def test_the_zero_effect_curve_is_not_called_the_median_child():
+    """A product of two transformed effects is not the median child's count."""
+    fig = common_bivariate.plot_understood_vs_spoken(_stub_samples(with_observed=False), n_trials=810)
+    text = " ".join([fig.axes[0].get_title(), *(t.get_text() for t in fig.axes[0].get_legend().get_texts())])
+    assert "Reference child" in text
+    assert "median child" not in text and "population" not in text.lower()
+
+
+def test_joint_trajectory_shows_observations_or_names_its_bands(tmp_path):
+    samples = _stub_samples(with_observed=True)
+    tables = []
+    for stem, show_observed, scatters, labels in (("points", True, 2, 2), ("bands", False, 0, 6)):
+        fig = common_bivariate.plot_understood_spoken_trajectory(
+            samples, 810, output_dir=str(tmp_path), filename=stem,
+            max_age_months_understood=40, max_age_months_spoken=60, show_observed=show_observed,
+        )
+        ax = fig.axes[0]
+        assert sum(isinstance(c, PathCollection) for c in ax.collections) == scatters
+        assert len(ax.get_legend().get_texts()) == labels
+        tables.append(pd.read_csv(tmp_path / f"{stem}.csv"))
+    pd.testing.assert_frame_equal(*tables)
+    assert tables[0].loc[tables[0]["understood_median"].notna(), "age_months"].max() <= 40
+    assert 40 < tables[0]["age_months"].max() <= 60
+
+
+def test_p_any_validation_bins_every_row_it_scores(tmp_path, monkeypatch):
+    """The scored window includes its upper end, so the last bin must too."""
+    top = common_trivariate.P_ANY_VALIDATION_WINDOW[1]
+    pd.DataFrame({
+        "age": [top] * 3, "comprehension": 100, "signed_only": 10, "spoken_only": 20, "signed_spoken": 30,
+    }).to_csv(tmp_path / "vocab_data_uk_02.csv", index=False)
+    monkeypatch.setattr(common_trivariate.local_env, "DATA_DIR", str(tmp_path))
+    X_plot = np.linspace(10.0, 72.0, 63)
+    samples = SimpleNamespace(
+        X_plot=X_plot, p_u_plot=np.full((63, 5), 0.5), p_any_plot=np.full((63, 5), 0.3),
+    )
+    ax = common_trivariate.plot_p_any_validation(samples).axes[0]
+    (binned,) = [line for line in ax.lines if "binned" in line.get_label()]
+    assert binned.get_xdata() == [top - 2]
+    assert binned.get_ydata() == pytest.approx([0.6])
+
+
 def test_administration_weights_sum_to_one_and_follow_age_coverage():
     """Weights are the studies present at each age, so a study sampled only at 60
     months gets no weight at 12 and all of it at 60."""
-    import pandas as pd
-
     frame = pd.DataFrame({"study_code": [0] * 20 + [1] * 20, "age": [12.0] * 20 + [60.0] * 20})
     X = np.array([12.0, 36.0, 60.0])
     w = common_bivariate.administration_weights(frame, X, bandwidth=3.0)
@@ -308,12 +356,23 @@ def test_weighted_curves_reduce_to_the_reference_child_with_zero_study_effects()
     f = rng.normal(-2, 1, (5, 40))
     h = rng.normal(-1, 1, (5, 40))
     w = np.full((5, 3), 1 / 3)
-    p_u, p_s = common_bivariate.weighted_population_curves(f, h, np.zeros((3, 40)), np.zeros((3, 40)), w)
+    p_u, p_s = common_bivariate.weighted_population_curves(f, h, np.zeros((3, 40)), np.zeros((3, 40)), w, w)
     sig = lambda x: 1 / (1 + np.exp(-x))  # noqa: E731
     assert np.allclose(p_u, sig(f)) and np.allclose(p_s, sig(f) * sig(h))
 
 
-def test_study_fans_are_skipped_without_study_effects(tmp_path):
+def test_a_study_has_no_weight_in_an_outcome_it_never_recorded():
+    frame = pd.DataFrame({
+        "study_code": [0] * 20 + [1] * 20, "age": [24.0] * 40, "spoken": [5.0] * 20 + [np.nan] * 20,
+    })
+    X = np.array([24.0])
+    assert np.allclose(common_bivariate.administration_weights(frame, X), [[0.5, 0.5]])
+    assert np.allclose(common_bivariate.administration_weights(frame, X, recorded=("spoken",)), [[1.0, 0.0]])
+    with pytest.raises(ValueError, match="No administration recorded spoken"):
+        common_bivariate.administration_weights(frame.assign(spoken=np.nan), X, recorded=("spoken",))
+
+
+def test_study_fans_are_skipped_without_study_effects():
     """VG05 carries no study effects; the fan and the weighted tables must not be
     drawn from a curve the model does not have."""
     import xarray as xr
@@ -323,9 +382,7 @@ def test_study_fans_are_skipped_without_study_effects(tmp_path):
                                        "constant_data": xr.Dataset({"X_plot": (("plot_id",), np.array([8.0, 9.0, 10.0]))})})
         analysis_df = None
 
-    assert common_bivariate.study_marginal_inputs(_Ctx()) is None
-    assert common_bivariate.plot_study_fans(_Ctx(), n_trials=810, output_dir=str(tmp_path), filename="fans") is None
-    assert not (tmp_path / "fans.png").exists()
+    assert common_bivariate.study_marginals(_Ctx()) is None
 
 
 def test_study_fans_and_weighted_tables_use_the_fitted_age_slopes(tmp_path):
@@ -362,7 +419,8 @@ def test_study_fans_and_weighted_tables_use_the_fitted_age_slopes(tmp_path):
         analysis_df=frame, dataframes={},
     )
     definition = SimpleNamespace(study_age_slope_sigma=0.5, gp_anchor_age_months=12, slope_anchors=(10, 20), ages_query=(24,))
-    fig = common_bivariate.plot_study_fans(context, 810, definition=definition)
+    marginals = common_bivariate.study_marginals(context, definition)
+    fig = common_bivariate.plot_study_fans(marginals, 810)
     try:
         lines = {line.get_label(): line.get_ydata() for line in fig.axes[0].lines}
         years = (ages - 12) / 12
@@ -370,7 +428,7 @@ def test_study_fans_and_weighted_tables_use_the_fitted_age_slopes(tmp_path):
         np.testing.assert_allclose(lines["B"], 810 * expit(-years))
     finally:
         plt.close(fig)
-    tables = common_bivariate.write_weighted_monthly_summaries(context, 810, definition=definition)
+    tables = common_bivariate.write_weighted_monthly_summaries(context, marginals, 810)
     # Both studies have the same spoken fraction because their two slopes
     # swap signs. Any study mixture must therefore give this same curve.
     expected = 810 * expit(years) * expit(-years)
@@ -383,3 +441,27 @@ def test_study_fans_and_weighted_tables_use_the_fitted_age_slopes(tmp_path):
     got_ages, _, spoken = load_population_trajectory_weighted(str(path), 810, frame, definition=definition)
     np.testing.assert_equal(got_ages, ages)
     np.testing.assert_allclose(spoken, np.broadcast_to(expected, spoken.shape))
+
+
+def test_study_fans_draw_a_study_only_where_it_recorded_the_outcome(tmp_path):
+    """A study without an outcome has no line in that panel, and the legend names every study drawn."""
+    ages = np.arange(12.0, 25.0)
+    zeros, offsets = np.zeros((ages.size, 4)), np.zeros((3, 4))
+    nan = np.nan
+    frame = pd.DataFrame({
+        "study_code": [0, 0, 1, 1, 2, 2], "study": ["both", "both", "u-only", "u-only", "s-only", "s-only"],
+        "age": [12, 24] * 3,
+        "understood": [10, 90, 20, 95, nan, nan], "spoken": [1, nan, nan, nan, 3, 40],
+    })
+    # "both" has one spoken count, so its spoken curve would cover a single age.
+    marginals = common_bivariate.StudyMarginals(
+        ages, zeros, zeros, offsets, offsets, frame, None, np.full_like(zeros, 0.5), np.full_like(zeros, 0.25),
+    )
+    fig = common_bivariate.plot_study_fans(marginals, 810, output_dir=str(tmp_path), filename="fans")
+    common = {"Reference child (average study)", "Administration-weighted child"}
+    drawn = [{line.get_label() for line in ax.lines} - common for ax in fig.axes]
+    assert drawn == [{"both", "u-only"}, {"s-only"}]
+    assert {text.get_text() for text in fig.legends[0].get_texts()} == {"both", "u-only", "s-only"} | common
+    saved = pd.read_csv(tmp_path / "fans.csv")
+    assert set(saved.loc[saved["understood_median"].notna(), "study"]) == {"both", "u-only"}
+    assert set(saved.loc[saved["spoken_median"].notna(), "study"]) == {"s-only"}

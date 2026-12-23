@@ -256,6 +256,9 @@ def upload_report(tmp_path, monkeypatch):
     )
     (directory / "trace.nc").write_bytes(b"trace")
     (directory / "trace.nc.compacting").write_bytes(b"partial trace")
+    (directory / ".render-checkpoint.json").write_text('{"files":{"/home/someone/checkout/a.qmd":"x"}}')
+    (directory / ".quarto").mkdir()
+    (directory / ".quarto" / "state.json").write_text("{}")
     (directory / "fit_state.json").write_text('{"state":"complete"}')
     (directory / "fit_manifest.json").write_text('{"sampling":{"configuration_name":"rep"}}')
     output = validate_fit_for_upload(str(directory), {"expected_sampling_config_name": "rep"})
@@ -295,6 +298,7 @@ def test_upload_matches_raw_names_and_requests_encoded_urls(upload_report):
     assert requested == [report, *(prefix + quote(name, safe="/") for name in sorted(names))]
     assert len(sent) == len(names) + 3  # page, manifest and fit state
     assert not any(name.endswith(("trace.nc", ".nc.compacting")) for name in sent)
+    assert not any("/." in name for name in sent)
     assert report.endswith("/index.html") and not report.endswith("/assets/index.html")
 
 
@@ -330,6 +334,7 @@ def test_explicit_trace_upload_still_excludes_compaction_files_and_caller_skips(
     upload_to_blob_storage(output, "model", include_traces=True, skip=lambda name: name == "unused.svg", fetch_status=fetch_status)
     assert any(name.endswith("/trace.nc") for name in sent)
     assert not any(name.endswith((".nc.compacting", "/unused.svg")) for name in sent)
+    assert not any("/." in name for name in sent)
 
 
 @pytest.mark.parametrize("skipped", ["figures/psi (dev).png", "tables/a+b.csv", "figures/café.png"])

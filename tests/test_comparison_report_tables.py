@@ -94,6 +94,25 @@ def test_comparison_hides_probability_with_its_unsupported_contrast(
     assert all(row[probability_column] == "—" for row in namespace["rows"])
 
 
+def test_peak_growth_cell_shows_both_groups_boundary_shares(comparison, monkeypatch):
+    """A peak at the grid edge is censored for either group, and may be missing."""
+    cells, namespace = comparison
+    groups = {"DS": (29.6, 25.0, 33.0, 0.02), "TD": (np.nan, np.nan, np.nan, 0.61)}
+    row = {
+        f"peak_age_{group}_{name}": value
+        for group, values in groups.items()
+        for name, value in zip(("median", "ci_lo", "ci_hi", "boundary_frac"), values, strict=True)
+    }
+    frame = pd.DataFrame([{"outcome": name, **row} for name in ("understood", "spoken")])
+    monkeypatch.setattr(pd, "read_csv", lambda path: frame)
+    exec(next(cell for cell in cells if "ds_td_peak_growth_age.csv" in cell), namespace)
+    shown = namespace["rows"][0]
+    assert shown["DS peak (mo)"] == "30 [25, 33]"
+    assert shown["DS censored"] == "2%"
+    assert shown["TD peak (mo)"] == "—"
+    assert shown["TD censored"] == "61%"
+
+
 def test_total_spread_cell_reads_the_producer_schema(comparison, tmp_path, monkeypatch, capsys):
     cells, namespace = comparison
     monkeypatch.chdir(tmp_path)

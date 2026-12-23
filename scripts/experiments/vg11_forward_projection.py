@@ -358,6 +358,18 @@ def project(args, trace_path, n_trials, out_dir):
 
 
 # ------------------------------------------------------------------ figure
+def caption(fam, fit_lo, fit_hi):
+    last = fam[fam.age_months == fam.age_months.max()]
+    spread = last["median"].max() - last["median"].min()
+    return (
+        "Three saturating growth families (logistic, Gompertz, Hill) fitted per posterior draw to the model's own curve over "
+        f"{fit_lo:g}-{fit_hi:g} months and continued upward, pooled with equal weight. The families' medians differ by "
+        f"{spread:.0f} words at {last.age_months.iloc[0] / 12:g} years. The dashed line continues the model's own logit-linear "
+        "rate instead. The projection shows a range of continuations and does not locate the trajectory. Exploratory "
+        "extrapolation, not a model output."
+    )
+
+
 def make_figure(iv, fam, obs, out_png, fit_hi, fit_lo, n_trials):
     import matplotlib
 
@@ -437,11 +449,7 @@ def make_figure(iv, fam, obs, out_png, fit_hi, fit_lo, n_trials):
     )
     fig.text(
         0.01, 0.945,
-        "Three saturating growth families (logistic, Gompertz, Hill) fitted per posterior draw to the model's own curve over "
-        f"{fit_lo:g}-{fit_hi:g} months and continued upward, pooled with equal weight. The window ends six months past the "
-        "peak growth rate and nowhere near a plateau, so the families disagree by 173 words at 5 years and the model's own "
-        "mean function runs to the ceiling: the projection brackets the answer rather than locating it. Exploratory "
-        "extrapolation, not a model output.",
+        caption(fam, fit_lo, fit_hi),
         fontsize=8.5, color=ink2, ha="left", va="top", wrap=True,
     )
     fig.tight_layout(rect=(0, 0.05, 1, 0.90))

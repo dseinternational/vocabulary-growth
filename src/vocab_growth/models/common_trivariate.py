@@ -60,6 +60,9 @@ from vocab_growth.models.build_utils import (
 )
 from vocab_growth.models.calibration import write_trace_calibration
 from vocab_growth.models.common import (
+    BUILD_STAGE_NAME,
+    PREPARE_STAGE_NAME,
+    PRIORS_STAGE_NAME,
     AnchoredKappaPriors,
     BaseModelConfiguration,
     ModelFitContext,
@@ -157,8 +160,8 @@ class TrivariateModelConfiguration(BaseModelConfiguration):
     # Reporting only — the age at which understood and q stop being reported.
     report_max_age_understood: int | None = None
     # Reporting only — the age at which signed quantities stop being reported.
-    # Distinct from the comprehension cap: the sign-derived figures used to be
-    # trimmed by that one, so a comprehension decision silently moved them.
+    # Distinct from the comprehension cap, so that a comprehension decision does
+    # not move the signed figures.
     report_max_age_signed: int | None = None
 
     def __post_init__(self) -> None:
@@ -611,7 +614,7 @@ def build_model_graph(
         "Derived quantities",
         [
             ("HSGP basis size (m)", M),
-            ("HSGP boundary factor (L)", L),
+            ("HSGP boundary (L)", L),
             ("Slope anchors (z-score)", (slope_age_a_z, slope_age_b_z)),
             ("Length-scale range (z-score)", (ell_low_z, ell_high_z)),
         ],
@@ -1120,6 +1123,7 @@ def _plot_ratio_prior_samples(context, prior_samples, var_name, y_label, filenam
     plt.close(fig)
 
 
+@plotting.closing_new_figures()
 def prior_predictive_checks(context: TrivariateContext):
     """Run prior predictive checks."""
     with context.model:
@@ -1362,9 +1366,7 @@ def posterior_summary(context: TrivariateContext):
     # Per-quantity reporting caps, named by quantity rather than read off a cap
     # attribute (see vocab_growth.reporting_ages). r and p_any are ratios of
     # understood built from the signed ratio, so they take the tighter of the
-    # comprehension and signing caps; until #238 they were trimmed with the
-    # signing cap alone, which stopped being the tighter one when the
-    # comprehension cap moved to 72 on 2026-08-22.
+    # comprehension and signing caps.
     config = context.model_config
     understood_cap = reporting_ages.max_age_for(
         config, reporting_ages.ReportedQuantity.UNDERSTOOD
@@ -1484,26 +1486,14 @@ def posterior_summary(context: TrivariateContext):
 
     # Total expressive vocabulary p_any(a) summary (expected count; no
     # predictive count node exists for this derived quantity).
-    Ey_any = samples.p_any_query * n_trials
-    inner = intervals.INNER_CI_PROB
-    p_any_out = intervals.bands(samples.p_any_query, ci_prob, ci_kind, sample_axis=1)
-    p_any_in = intervals.bands(samples.p_any_query, inner, ci_kind, sample_axis=1)
-    Ey_any_out = intervals.bands(Ey_any, ci_prob, ci_kind, sample_axis=1)
-    Ey_any_in = intervals.bands(Ey_any, inner, ci_kind, sample_axis=1)
-    summary_p_any = pd.DataFrame(
-        {
-            "age_months": samples.X_query,
-            "p_any_median": np.median(samples.p_any_query, axis=1),
-            "p_any_ci50_lo": p_any_in[:, 0],
-            "p_any_ci50_hi": p_any_in[:, 1],
-            "p_any_ci_lo": p_any_out[:, 0],
-            "p_any_ci_hi": p_any_out[:, 1],
-            "Ey_any_median": np.median(Ey_any, axis=1),
-            "Ey_any_ci50_lo": Ey_any_in[:, 0],
-            "Ey_any_ci50_hi": Ey_any_in[:, 1],
-            "Ey_any_ci_lo": Ey_any_out[:, 0],
-            "Ey_any_ci_hi": Ey_any_out[:, 1],
-        }
+    summary_p_any = pd.DataFrame({"age_months": samples.X_query})
+    posterior_analysis.add_probability_columns(
+        summary_p_any,
+        "_any",
+        samples.p_any_query,
+        n_trials=n_trials,
+        ci_prob=ci_prob,
+        interval_kind=ci_kind,
     )
     # p_any is p_U * (1 - (1 - r)(1 - q)) -- conditioned on understood and a
     # function of the signed ratio, so the tighter of those two caps binds
@@ -1600,11 +1590,7 @@ def plot_understood_spoken_signed_trajectory(
     if output_dir is not None and filename is not None:
         fig.savefig(os.path.join(output_dir, f"{filename}.png"), dpi=300)
         fig.savefig(os.path.join(output_dir, f"{filename}.svg"))
-        # Through the shared helper rather than hand-rolled blanking: it is the
-        # same convention -- age column to the widest cap, each series NaN past its
-        # own -- and `_multi_outcome_frame`'s docstring credits this function with
-        # having had it first. Output is byte-identical: all three VG14 caps are
-        # non-None, so `ages <= max(caps)` is exactly `ku | ks | ksg`.
+        # The age column runs to the widest cap; each series is NaN past its own.
         plot_io.save_plot_data(
             output_dir,
             filename,
@@ -1898,6 +1884,7 @@ def plot_modality_trajectories(
 # overlay and nothing to distinguish a real reversal from a change of recording form.
 # Adding them would need a new graph node and two new frame columns, i.e. a
 # frame-hash change and a refit, on a model already superseded for reporting by VG15.
+@plotting.closing_new_figures()
 def _run_trivariate_outcome_plots(
     samples: TrivariateModelSamples,
     y_plot: np.ndarray,
@@ -2033,9 +2020,7 @@ def _run_trivariate_outcome_plots(
 
 
 #: Age window (months) the p_any validation compares over: uk_02's four-cell
-#: coverage intersected with the ages VG14 reports. Named rather than left as a
-#: default argument because no caller has ever passed it, so the figure's domain was
-#: recorded only in a signature.
+#: coverage intersected with the ages VG14 reports.
 P_ANY_VALIDATION_WINDOW = (20.0, 56.0)
 
 
@@ -2098,7 +2083,9 @@ def plot_p_any_validation(
     edges = np.arange(lo, hi + 4, 4)
     centers, obs_means, indep_means = [], [], []
     for j in range(len(edges) - 1):
-        m = (raw["age"] >= edges[j]) & (raw["age"] < edges[j + 1]) & usable
+        # The last bin includes the top of the window, as the scored rows do.
+        below = raw["age"] <= hi if j == len(edges) - 2 else raw["age"] < edges[j + 1]
+        m = (raw["age"] >= edges[j]) & below & usable
         if int(m.sum()) >= 3:
             centers.append((edges[j] + edges[j + 1]) / 2)
             obs_means.append(float(raw.loc[m, "union_obs"].mean()))
@@ -2112,7 +2099,7 @@ def plot_p_any_validation(
     ax.plot(Xw, union_med, lw=3, color="C3", label="VG14 p_any / p_U (median)")
     ax.scatter(
         raw["age"], raw["union_obs"], s=14, alpha=0.25, color="C2",
-        label="uk_02 observed union (per child)",
+        label="uk_02 observed union (per administration)",
     )
     if centers:
         ax.plot(
@@ -2127,7 +2114,7 @@ def plot_p_any_validation(
     ax.set_ylabel("Union fraction of understood words produced")
     ax.set_ylim(0, 1)
     ax.legend(loc="upper left", frameon=True)
-    ax.set_title("p_any validation: independence over-states the observed union")
+    ax.set_title("Total expressive share of understood words: observed in uk_02 and under independence")
 
     # Use the same usable rows for observed and model means.
     scored = raw.loc[usable]
@@ -2200,7 +2187,7 @@ def plot_p_any_validation(
             ("Independence bias within uk_02 (pp)", round(indep_bias_pp, 1)),
             ("VG14 p_any / p_U at observed ages (median)", round(mod_mean, 3)),
             (
-                "VG14 vs observed union (pp, median [89% ETI])",
+                f"VG14 vs observed union (pp, median [{union_pct}% ETI])",
                 f"{model_gap_pp:.1f} [{gap_lo:.1f}, {gap_hi:.1f}]",
             ),
         ],
@@ -2232,7 +2219,7 @@ def run_trivariate_plots(context: TrivariateContext):
     # quantity it draws -- tests/test_reporting_age_caps.py asserts exactly this
     # by AST. r(a), the crossover and p_any are ratios of understood built from
     # the signed ratio, so they take the tighter of the comprehension and
-    # signing caps; until #238 they carried the signing cap alone.
+    # signing caps.
     config = context.model_config
     understood_cap = reporting_ages.max_age_for(
         config, reporting_ages.ReportedQuantity.UNDERSTOOD
@@ -2405,13 +2392,13 @@ def trivariate_stages(
 ) -> list[tuple[str, Callable[[TrivariateContext], None]]]:
     """Stages used to fit this model or resume it from a retained trace."""
     return [
-        ("Prepare data", lambda ctx: prepare_trivariate_data(ctx, definition)),
+        (PREPARE_STAGE_NAME, lambda ctx: prepare_trivariate_data(ctx, definition)),
         (
-            "Priors and hyperparameters",
+            PRIORS_STAGE_NAME,
             lambda ctx: configure_trivariate_priors(ctx, definition),
         ),
         (
-            "Model definition and initialisation",
+            BUILD_STAGE_NAME,
             lambda ctx: build_model(ctx, definition),
         ),
         ("Prior predictive checks", prior_predictive_checks),

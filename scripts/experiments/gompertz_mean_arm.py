@@ -603,6 +603,7 @@ def fit_command(args) -> int:
             "Gompertz through an experiment-local patch. The manifest's definition and code "
             "signature do not describe the patch. Not a model of record."
         ),
+        ran_fit_pipeline=True,
     )
     record = arm_record(args.curve, args.arm, args.ratio_mean, args.config)
     record["wall_seconds"] = time.perf_counter() - started

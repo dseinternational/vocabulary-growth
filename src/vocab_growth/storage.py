@@ -4,6 +4,7 @@
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import Any
 
 from vocab_growth.fit_artifacts import fit_write_lock, require_valid_fit
@@ -55,7 +56,8 @@ def upload_to_blob_storage(
     include_traces : bool
         If True, include NetCDF trace files (.nc). Traces contain observation-level
         data and identifiers. Keep False for public report uploads. Partial
-        traces left by interrupted compaction are always excluded.
+        traces left by interrupted compaction and hidden files are always
+        excluded.
     skip : callable, optional
         Predicate called with each file's POSIX-style path relative to
         ``output_dir``; return True to skip uploading that file. Use to exclude
@@ -100,7 +102,10 @@ def upload_to_blob_storage(
     def skip_file(name: str) -> bool:
         # Earlier compactors wrote the replacement beside the live trace.
         # An interruption could leave this partial NetCDF file in the fit.
-        return name.endswith(".nc.compacting") or (skip is not None and skip(name))
+        # Hidden files are local state. The render checkpoint lists its inputs
+        # by absolute path.
+        hidden = any(part.startswith(".") for part in PurePosixPath(name).parts)
+        return hidden or name.endswith(".nc.compacting") or (skip is not None and skip(name))
 
     with fit_write_lock(output_dir):
         require_valid_fit(output_dir, **validated_output.validation_kwargs)

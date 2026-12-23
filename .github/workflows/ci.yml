@@ -10,11 +10,11 @@ on:
 permissions:
   contents: read
 
-# One run per branch: a new push to a pull request cancels the run still in
-# flight for it. Pushes to main are never cancelled, so every commit on the
-# default branch keeps its own complete result.
+# One run per pull request: a new push cancels the run still in flight. Pushes to
+# main are never cancelled, so every commit on the default branch keeps its own
+# complete result.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -44,13 +44,8 @@ jobs:
       - name: Check formatting
         run: pnpm run format:check
 
-      # Every note has a row in the notes index, and every row a note. This runs
-      # here, in a job with no `changes` gate, because `notes/*` classifies as
-      # documentation below and so skips the test jobs -- which is precisely the
-      # change that adds a note and forgets its row. The check is stdlib-only
-      # and the file is an ordinary pytest module besides, so `uv run pytest`
-      # and `tests-fast` cover it too; this step is the one that runs when they
-      # do not. Ten notes had drifted out of the index before it existed.
+      # A change to notes alone skips the test jobs, so check here that every
+      # note has an index row and every row a note. The check is stdlib-only.
       - name: Check the notes index
         run: python3 tests/test_notes_index.py
 
@@ -64,27 +59,18 @@ jobs:
         with:
           enable-cache: true
 
-      # `uv run ruff` on its own syncs the whole project environment — 174
-      # packages, PyMC, JAX and ArviZ among them — to run a self-contained Rust
-      # binary. uv's cache makes that cheap when it is warm (287 ms on the run
-      # this replaced), so the saving is a few seconds rather than minutes; the
-      # point is that the job no longer depends on that cache being warm. The
-      # `lint` group holds ruff alone, at the version uv.lock pins.
+      # The `lint` group holds Ruff alone, at the version uv.lock pins, so this
+      # job does not install the scientific environment.
       - name: Install ruff
         run: uv sync --locked --only-group lint
 
       - name: Lint
         run: uv run --no-sync ruff check src/ scripts/ tests/
 
-  # Targeted static type checking (issue #273). Narrow on purpose: the modules
-  # that declare the model definitions, the catalogue, the child-effect plan and
-  # the analysis-frame mapping, where an annotation that disagrees with the
-  # value does real damage. See the file list in `[tool.ty.src]`. ty reads
-  # source rather than importing it, but it resolves third-party types from the
-  # installed environment, so this job syncs the whole lock: a tool-only
-  # environment would report numpy and pandas as unresolved and hide findings a
-  # local `uv run ty check` shows. Separate from `lint` so the sync does not
-  # delay Ruff, and ungated so every change is checked.
+  # Checks the declaration modules listed in `[tool.ty.src]`. ty resolves
+  # third-party types from the installed environment, so this job syncs the
+  # whole lock. It is separate from `lint` so that the sync does not delay Ruff,
+  # and ungated so that every change is checked.
   typecheck:
     runs-on: ubuntu-26.04-arm
     steps:
@@ -101,15 +87,11 @@ jobs:
       - name: Type check
         run: uv run --no-sync ty check --output-format github
 
-  # Classifies documentation and verified lint/documentation-tool updates:
-  # 8 of the 19 main commits before this job existed touched only notes, report
-  # chapters or Markdown, and each paid the full test-and-fit pipeline for it
-  # (notes/202608281312-ci-critical-path.md). Two carve-outs stay "code"
-  # deliberately: the three agent-instruction copies, whose byte-for-byte
-  # agreement a test compares (tests/test_environment_locks.py), and
-  # docs/models/**, which the fit pipeline's report stage copies. Anything
-  # unrecognised counts as code, so a new file class fails toward running the
-  # tests rather than silently skipping them. Skipped jobs satisfy required
+  # Lets documentation and lint or documentation-tool updates skip the test and
+  # fit jobs (notes/202608281312-ci-critical-path.md). Documentation that tests
+  # read counts as code: every Quarto source, docs/models/**, the agent
+  # instructions and the files in `TESTED_DOCUMENTS` in scripts/ci_changes.py.
+  # Anything unrecognised also counts as code. Skipped jobs satisfy required
   # status checks, so this gate cannot block a merge.
   changes:
     runs-on: ubuntu-26.04-arm
@@ -141,19 +123,10 @@ jobs:
       - name: Check change classification
         run: python3 tests/test_ci_changes.py
 
-  # The suite in two halves whose union is everything `-m "slow or not slow"`
-  # selects. The split buys feedback latency: most failures surface from the
-  # fast half in a couple of minutes instead of waiting behind the compile-heavy
-  # half. It was recorded here that the slow half was "bounded by two
-  # compile-heavy serial units that no rebalancing can shrink"
-  # (notes/202608281312-ci-critical-path.md §2); that had gone stale, and
-  # rebalancing it is worth 2.9x on four workers -- see the `tests-slow`
-  # comment below and notes/202609101310-slow-test-distribution.md. The two jobs
-  # therefore distribute differently: `tests-fast` keeps `--dist loadfile`,
-  # which holds each module's fixtures on one worker and matters for the modules
-  # whose fixture is itself a fit. `--durations=25` on both keeps the slowest
-  # tests visible so growth in the floor is noticed rather than discovered (the
-  # suite grew 20% in the four days after the 2026-08-24 timing pass).
+  # The fast and slow jobs together run every test. The split reports most
+  # failures without waiting for the compile-heavy half. `--dist loadfile` holds
+  # each module's fixtures on one worker, which matters where a fixture is itself
+  # a fit. `--durations=25` keeps the slowest tests visible.
   tests-fast:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -247,16 +220,9 @@ jobs:
       - name: Prepare data
         run: uv run --no-sync python scripts/prepare_data.py
 
-      # `loadgroup`, not `loadfile`: the slow set's cost is concentrated in one
-      # module (`test_prior_table_coverage.py`, 106 of the set's 301 tests and
-      # 45% of its CPU), and `loadfile` pinned that whole module to a single
-      # worker, so the job could not finish faster than that one file -- 592 s
-      # of a 592 s run. Its tests share nothing, so they distribute per test;
-      # the three modules that *do* share an expensive module-scoped fixture
-      # carry an `xdist_group` mark and still travel together. Measured 592 s
-      # -> 207 s on four workers, and the run is now balanced rather than
-      # critical-path bound: it scales with the worker count, which it did not
-      # before.
+      # `loadgroup` rather than `loadfile`, because one module holds much of the
+      # slow set's cost and would keep a single worker busy. Modules that share an
+      # expensive fixture carry an `xdist_group` mark and stay on one worker.
       # See notes/202609101310-slow-test-distribution.md.
       - name: Run pytest (slow set)
         run: uv run --no-sync pytest -n auto --dist loadgroup -m "slow" --durations=25

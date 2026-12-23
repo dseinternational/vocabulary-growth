@@ -96,6 +96,8 @@ def _render_locked(output_dir: str, model_id: str | None, *, force: bool) -> Non
         stage_report_sources(model_id, output_dir)
     if not os.path.isfile(qmd_path):
         raise FileNotFoundError(f"Quarto source is missing: {qmd_path}")
+    # Taken before rendering, so an edit made meanwhile leads to another render.
+    inputs = render_inputs(output_dir, model_id)
     # Quarto otherwise resolves the Jupyter kernel for the report's python cells
     # from PATH, which is not this interpreter when the environment's python was
     # invoked by absolute path without activation. The report then renders against
@@ -104,7 +106,7 @@ def _render_locked(output_dir: str, model_id: str | None, *, force: bool) -> Non
     subprocess.run(["quarto", "render", qmd_path], check=True, env=render_env)
     if not os.path.isfile(os.path.join(output_dir, "index.html")):
         raise RuntimeError("Quarto render completed without producing index.html.")
-    record_checkpoint(checkpoint, render_inputs(output_dir, model_id), render_outputs(output_dir))
+    record_checkpoint(checkpoint, inputs, render_outputs(output_dir))
 
 
 def _render_contexts(contexts, *, force: bool = False):

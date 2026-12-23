@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-12. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-12, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (Claude Code/Opus 5).
@@ -70,52 +70,9 @@ render_reading_routes('record', joint=True, robustness=True, recovery=True)
 ```{python}
 #| echo: false
 #| output: asis
-from vocab_growth.report_cells import render_glossary
+from vocab_growth.report_cells import render_model_glossary
 
-render_glossary([
-    "Bayesian inference",
-    "Prior distribution",
-    "Posterior distribution",
-    "Likelihood",
-    "Estimand",
-    "Reference inventory",
-    "Logit",
-    "Odds and odds ratio",
-    "Beta-Binomial distribution",
-    "Concentration ($\\kappa$)",
-    "Overdispersion and variance inflation",
-    "Conditional probability",
-    "Production ratio ($q$)",
-    "Age anchor",
-    "Gaussian process (GP)",
-    "HSGP (Hilbert-space Gaussian process)",
-    "GP length-scale ($\\ell$)",
-    "GP amplitude ($\\eta$)",
-    "GP anchor",
-    "Mean clamp",
-    "Random intercept",
-    "Partial pooling",
-    "Between-child heterogeneity ($\\tau$)",
-    "Non-centred parameterisation",
-    "Sum-to-zero study effects",
-    "Population-level and subject-marginal",
-    "Credible interval",
-    "Equal-tailed interval (ETI)",
-    "Cross-sectional age derivative",
-    "Prior predictive check",
-    "Posterior predictive check",
-    "PMF and CDF",
-    "PIT (probability integral transform)",
-    "LOO and ELPD",
-    "MCMC (Markov chain Monte Carlo)",
-    "NUTS (No-U-Turn Sampler)",
-    "Chain",
-    "R-hat ($\\hat{R}$)",
-    "Effective sample size (ESS)",
-    "Divergent transition",
-    "BFMI (Bayesian fraction of missing information)",
-    "Sensitivity analysis",
-])
+render_model_glossary("VG20")
 ```
 
 ::: {.callout-note collapse="true" title="Terms specific to this model"}
@@ -142,11 +99,11 @@ render_glossary([
 
 The base age functions, anchors and dispersion blocks follow VG10. Current VG20 also includes sex effects; VG10 does not. Words understood are a bounded count out of the reference inventory with a Beta-Binomial likelihood; on the logit scale the expected proportion understood is a straight-line trend in age plus an anchored Gaussian process, plus a study offset and a child offset. Words spoken are modelled as a fraction $q$ of words understood, with its own trend, GP, study offset and child offset.
 
-The single difference is in how the two **child** offsets are drawn.
+Apart from the sex covariate, the single difference is in how the two **child** offsets are drawn.
 
 ### The correlated child block {#sec-rho-def}
 
-Every model from VG05 to VG16 draws the two offsets independently:
+The earlier joint models with two child offsets (VG09, VG10, VG13, VG15 and VG16) draw them independently:
 
 $$
 \delta^{u}_{i} \sim \mathrm{Normal}(0, \tau_{subj,u}), \qquad
@@ -190,7 +147,7 @@ from vocab_growth.report_cells import render_priors_table
 render_priors_table()
 ```
 
-The only prior that is new here is the one on the correlation. It is placed as $(\rho_{uq} + 1)/2 \sim \mathrm{Beta}(\eta, \eta)$, which for a two-by-two correlation matrix is exactly the LKJ($\eta$) prior, written in the form that keeps $\rho_{uq}$ a named parameter the summaries and the recovery scorer can read directly.
+Apart from those on the two sex coefficients, the only prior that is new here is the one on the correlation. It is placed as $(\rho_{uq} + 1)/2 \sim \mathrm{Beta}(\eta, \eta)$, which for a two-by-two correlation matrix is exactly the LKJ($\eta$) prior, written in the form that keeps $\rho_{uq}$ a named parameter the summaries and the recovery scorer can read directly.
 
 $\eta = 1$ would be uniform across every correlation from $-1$ to $+1$. The value used here is larger, which places more mass near zero — a deliberate choice, because the two independent measurements motivating the model both put the correlation small and positive, and a prior that made a large correlation cheap would be assuming the answer the model exists to test. The prior is symmetric about zero, so it favours no direction.
 
@@ -254,7 +211,7 @@ Those three set every random effect to zero, so they test the mean function and 
 
 ![The joint understood/spoken association the prior induces across unseen children, at four ages.](prior_joint_association.png){#fig-prior-association .lightbox fig-align="left"}
 
-The third is the one specific to this model, and it comes with a warning about how to read it. The per-panel correlation is of the **drawn counts**, and it is dominated by the shared age trend — both outcomes rise together draw by draw — so it would be positive under independent child effects too and is *not* evidence that the correlated block is doing anything. The number to read is the **child-deviate correlation** in the figure's title, which is what $\rho_{uq}$ actually controls. What the panels do show is that every child falls below the $y = x$ line, which is the nesting holding: no child says more distinct words than they understand.
+The third is the one specific to this model, and it comes with a warning about how to read it. The per-panel correlation is of the **drawn counts**, and it is dominated by the shared age trend — both outcomes rise together draw by draw — so it would be positive under independent child effects too and is *not* evidence that the correlated block is doing anything. The **child-deviate correlation** in the figure's title does not show it either. It pools one child from each prior draw, and the prior on $\rho_{uq}$ is symmetric about zero, so the pooled value is close to zero whatever the prior's width. Read that prior from the priors table and its prior-to-posterior comparison. What the panels do show is that every child falls below the $y = x$ line, which is the nesting holding: no child says more distinct words than they understand.
 
 ## Data {#sec-frame}
 
@@ -347,43 +304,9 @@ Check the effective sample size and convergence of $\rho_{uq}$ directly. In a co
 ```{python}
 #| echo: false
 #| output: asis
-import pandas as _pd
+from vocab_growth.report_cells import render_child_correlation
 
-_diagnostics = _pd.read_csv("diagnostics.csv", index_col=0)
-if "rho_uq" in _diagnostics.index:
-    _row = _diagnostics.loc["rho_uq"]
-    print("| Quantity | Posterior mean | SD | 89% ETI | ESS (bulk) | R-hat |")
-    print("| --- | --- | --- | --- | --- | --- |")
-    print(
-        f"| Correlation between child effects $\\rho_{{uq}}$ (`rho_uq`) | "
-        f"{_row['mean']:.3f} | {_row['sd']:.3f} | {_row['eti89_lb']:.3f} to "
-        f"{_row['eti89_ub']:.3f} | {_row['ess_bulk']:,.0f} | {_row['r_hat']:.3f} |"
-    )
-    print()
-    if _row["eti89_lb"] > 0:
-        _verdict = (
-            "lies entirely **above** zero, so the data establish the direction: "
-            "the children who understand more than expected for their age also "
-            "tend to say a larger share of what they understand"
-        )
-    elif _row["eti89_ub"] < 0:
-        _verdict = (
-            "lies entirely **below** zero, so the data establish the opposite "
-            "direction to the one the earlier evidence pointed at — which would "
-            "be a result worth investigating before reporting"
-        )
-    else:
-        _verdict = (
-            "**spans** zero, so this fit does not distinguish the correlation "
-            "from the independence every earlier model assumes"
-        )
-    print(
-        f": Read at render time from this fit's own `diagnostics.csv`, so it "
-        f"cannot drift from the model it describes. The 89% equal-tailed "
-        f"interval {_verdict}."
-    )
-else:
-    print("_This fit's `diagnostics.csv` carries no `rho_uq` row._")
+render_child_correlation("every earlier model")
 ```
 
 **This is the number the model exists to produce.** Under every earlier model in the family it is exactly zero by construction.
@@ -432,55 +355,22 @@ render_family_notes()
 
 ## Robustness {#sec-robustness}
 
-Sensitivity variants refit the model under changed assumptions. The table compares their reported quantities with this fit's 89% intervals and records missing or unsuitable comparisons. This is a screen for sensitivity to the tested choices, not proof that all assumptions are harmless.
-
 ```{python}
-from pathlib import Path
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_robustness_matrix
 
-import pandas as pd
-from IPython.display import Markdown, display
-
-
-def comparison_path(name):
-    """Locate a comparison artefact from wherever this report is rendered."""
-    for base in (Path("../../comparisons"), Path("comparisons"), Path("../comparisons")):
-        candidate = base / name
-        if candidate.is_file():
-            return candidate
-    return None
-
-
-robustness_path = comparison_path("sensitivity/robustness_matrix_vg20.csv")
-if robustness_path is None:
-    display(Markdown(
-        "_The sensitivity comparison has not been computed into this output root, "
-        "so no robustness matrix is available for this render._"
-    ))
-else:
-    robustness = pd.read_csv(robustness_path)
-    wanted = ["variant", "status", "n_within_ci", "n_checked", "max_abs_delta",
-              "quantities_outside_ci", "verdict", "baseline_fit_utc",
-              "variant_fit_utc"]
-    display(robustness[[c for c in wanted if c in robustness.columns]])
+render_robustness_matrix("VG20")
 ```
-
-Read the `verdict` column rather than the deltas. A variant marked robust kept the checked summaries within this fit's intervals. This does not establish equivalence or rule out smaller changes that matter for a particular use. A variant marked **sensitive** did, and is a live caveat on the quantities it names wherever the two fits disagree. Rows whose `status` records no fit have not been run, and a row marked `stale-baseline` was scored against a model of record that has since been refitted -- its `baseline_fit_utc` names the baseline it actually used, and its verdict should not be read beside the others until it is recomputed.
 
 ### Parameter recovery
 
-Parameter recovery simulates a dataset from the model at a known parameter draw, refits the model to it through the same pipeline, and asks whether the posterior covers the truth it was generated from. A replicate is scored only if its own fit's convergence is confirmed. A handful of replicates is indicative only: it can reveal a gross problem, and it cannot certify that the posterior is calibrated.
-
 ```{python}
-recovery_path = comparison_path("recovery/recovery_matrix_vg20.csv")
-if recovery_path is None:
-    display(Markdown(
-        "_No parameter-recovery comparison is available in this output root._"
-    ))
-else:
-    recovery = pd.read_csv(recovery_path)
-    wanted = ["replicate", "truth_source", "converged", "n_targets", "n_within_ci89",
-              "coverage_ci89", "coverage_ci50", "max_abs_z", "verdict"]
-    display(recovery[[c for c in wanted if c in recovery.columns]])
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_recovery_matrix
+
+render_recovery_matrix("VG20")
 ```
 
 ## By sex {#sec-sex}

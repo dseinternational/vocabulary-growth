@@ -28,8 +28,8 @@ def standardize_ages(X_obs: np.ndarray) -> tuple[float, float, np.ndarray]:
     every engine relies on for its z-scores. Raises ``ValueError`` if the
     standard deviation is non-finite or non-positive (degenerate ages).
 
-    The age *median* is intentionally not computed here: it is reporting-only and
-    used by a single engine's build table, so it stays in the caller.
+    The age *median* is intentionally not computed here: only the single-outcome
+    engines' build tables report it.
     """
     X_obs_mean = float(np.mean(X_obs))
     X_obs_std = float(np.std(X_obs, ddof=1))

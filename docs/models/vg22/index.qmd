@@ -31,7 +31,7 @@ format:
         href: https://github.com/dseinternational/vocabulary-growth/
 ---
 
-<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07. -->
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
 Drafted by an LLM-based AI tool (Claude Code/Opus 5).
@@ -70,52 +70,9 @@ render_reading_routes('development', instead='VG20')
 ```{python}
 #| echo: false
 #| output: asis
-from vocab_growth.report_cells import render_glossary
+from vocab_growth.report_cells import render_model_glossary
 
-render_glossary([
-    "Bayesian inference",
-    "Prior distribution",
-    "Posterior distribution",
-    "Likelihood",
-    "Estimand",
-    "Reference inventory",
-    "Logit",
-    "Odds and odds ratio",
-    "Beta-Binomial distribution",
-    "Concentration ($\\kappa$)",
-    "Overdispersion and variance inflation",
-    "Conditional probability",
-    "Production ratio ($q$)",
-    "Age anchor",
-    "Gaussian process (GP)",
-    "HSGP (Hilbert-space Gaussian process)",
-    "GP length-scale ($\\ell$)",
-    "GP amplitude ($\\eta$)",
-    "GP anchor",
-    "Mean clamp",
-    "Random intercept",
-    "Partial pooling",
-    "Between-child heterogeneity ($\\tau$)",
-    "Non-centred parameterisation",
-    "Sum-to-zero study effects",
-    "Population-level and subject-marginal",
-    "Credible interval",
-    "Equal-tailed interval (ETI)",
-    "Cross-sectional age derivative",
-    "Prior predictive check",
-    "Posterior predictive check",
-    "PMF and CDF",
-    "PIT (probability integral transform)",
-    "LOO and ELPD",
-    "MCMC (Markov chain Monte Carlo)",
-    "NUTS (No-U-Turn Sampler)",
-    "Chain",
-    "R-hat ($\\hat{R}$)",
-    "Effective sample size (ESS)",
-    "Divergent transition",
-    "BFMI (Bayesian fraction of missing information)",
-    "Sensitivity analysis",
-])
+render_model_glossary("VG22")
 ```
 
 ::: {.callout-note collapse="true" title="Terms specific to this model"}
@@ -130,15 +87,15 @@ render_glossary([
 
 **Implied correlation ($\rho_{uq}$)**
 
-: With a factor form the individual correlations are **derived, not sampled**: $\rho_{uq}$ is a deterministic function of the loadings — the element of the implied correlation matrix linking the two level effects, read at the 36-month reference age. Positive means the children who are ahead on comprehension also tend to convert more of it. Because it is derived, its prior is whatever the loading priors induce — see the known limitation under Priors.
+: The element of the correlation matrix linking the two level effects, read at the 36-month reference age. It is the one correlation with a sampled parameter and a chosen prior; the other five are derived from the loading directions. Positive means the children who are ahead on comprehension also tend to convert more of it.
 
 **Identification anchor (gauge)**
 
-: $L$ and $LQ$ give the same covariance for any orthogonal $Q$, so without a constraint the loadings sit on a rotational ridge. Taking $k$ anchor rows and making their $k \times k$ block lower-triangular with a positive diagonal pins the rotation and the sign of each factor. Which rows anchor is a gauge choice for the likelihood — it changes neither $\Sigma$ nor the fitted counts — but **not** for the induced priors on the implied correlations, which is part of the known limitation under Priors.
+: $L$ and $LQ$ give the same covariance for any orthogonal $Q$, so without a constraint the loadings sit on a rotational ridge. Taking $k$ anchor rows and making their $k \times k$ block lower-triangular with a positive diagonal pins the rotation and the sign of each factor. Which rows anchor is a gauge choice for the likelihood — it changes neither $\Sigma$ nor the fitted counts — but it does affect which correlation has a chosen prior and which priors are induced (see Priors).
 
 **Independence assumption**
 
-: Drawing child effects from separate distributions with no correlation between them. Every model from VG05 to VG16 does this for its two child offsets; it is an assumption, not a finding.
+: Drawing child effects from separate distributions with no correlation between them. The earlier joint models with two child offsets (VG09, VG10, VG13, VG15 and VG16) do this; it is an assumption, not a finding.
 
 :::
 
@@ -182,7 +139,7 @@ Fitted child effects from earlier models can show residual association worth exa
 
 ### What this model can do that VG16 cannot
 
-VG16 answers a related question through a lagged predictor, which restricts it to the children who have an earlier wave to lag from, and attenuates the coefficient because that predictor is an observed count carrying sampling noise. VG22 uses **every child in the frame**, is indifferent to whether a study happened to be longitudinal, and has no attenuation to correct for. The two are complements: VG16 asks whether earlier comprehension predicts later conversion, VG22 asks whether persistent comprehension standing and persistent conversion standing go together.
+VG16 answers a related question through a lagged predictor, which restricts it to the children who have an earlier wave to lag from, and may bias the coefficient, in a direction that is not established, because that predictor is an observed count carrying sampling noise. VG22 uses **every child in the frame**, is indifferent to whether a study happened to be longitudinal, and has no such predictor. The two are complements: VG16 asks whether earlier comprehension predicts later conversion, VG22 asks whether persistent comprehension standing and persistent conversion standing go together.
 
 ## Priors {#sec-priors}
 
@@ -194,25 +151,19 @@ from vocab_growth.report_cells import render_priors_table
 render_priors_table()
 ```
 
-The factor block replaces VG10's two child-intercept priors with four scale priors, nine loading-direction priors and the per-child factor scores. The two **level** scales, $\tau_{subj,u,0}$ and $\tau_{subj,q,0}$, inherit VG10's own $\mathrm{HalfNormal}(1.5)$ priors, so the intercept spreads keep the model of record's priors exactly. The two **rate** scales, $\tau_{subj,u,1}$ and $\tau_{subj,q,1}$, are $\mathrm{HalfNormal}(0.5)$ per year of age — VG19's choice, for the reason recorded there: in logit per month the maximum-likelihood values are unreadable as a prior, per year they are 0.12–0.29, and $\mathrm{HalfNormal}(0.5)$ has median 0.34, covering both while keeping mass near zero so a rate the data do not support shrinks away. The loading rows are unit directions, and are parameterised so that the level–level correlation is chosen rather than induced: the first anchor row is the constant $e_0$, the second is $(\rho_{uq}, \sqrt{1 - \rho_{uq}^2})$ with $(\rho_{uq} + 1)/2 \sim \mathrm{Beta}(2, 2)$, and the remaining two rows are sampled as $\mathrm{Normal}(0, 1)$ entries — one of them with a $\mathrm{HalfNormal}(1)$ on its anchor diagonal (`subject_factor_w_32`) — and normalised. Each child's factor scores are $\mathrm{Normal}(0, I_3)$. Seven sampled entries where there were nine; the next subsection says why, and why two prior-only magnitudes remain.
+The factor block replaces VG10's two child-intercept priors with four scale priors, priors on seven direction parameters and the per-child factor scores. The two **level** scales, $\tau_{subj,u,0}$ and $\tau_{subj,q,0}$, inherit VG10's own $\mathrm{HalfNormal}(1.5)$ priors, so the intercept spreads keep the model of record's priors exactly. The two **rate** scales, $\tau_{subj,u,1}$ and $\tau_{subj,q,1}$, are $\mathrm{HalfNormal}(0.5)$ per year of age — VG19's choice, for the reason recorded there: in logit per month the maximum-likelihood values are unreadable as a prior, per year they are 0.12–0.29, and $\mathrm{HalfNormal}(0.5)$ has median 0.34, covering both while keeping mass near zero so a rate the data do not support shrinks away. The loading rows are unit directions, and are parameterised so that the level–level correlation is chosen rather than induced: the first anchor row is the constant $e_0$, the second is $(\rho_{uq}, \sqrt{1 - \rho_{uq}^2})$ with $(\rho_{uq} + 1)/2 \sim \mathrm{Beta}(2, 2)$, and the remaining two rows are sampled as $\mathrm{Normal}(0, 1)$ entries — one of them with a $\mathrm{HalfNormal}(1)$ on its anchor diagonal (`subject_factor_w_32`) — and normalised. Each child's factor scores are $\mathrm{Normal}(0, I_3)$. The next subsection explains the choice.
 
-The rendered table above carries this block in full — the four scales, the loading directions and the factor scores — read from this fit's own manifest rather than from the paragraph above it. Until [#273](https://github.com/dseinternational/vocabulary-growth/issues/273) it omitted every one of them: the table had no notion of a factor prior, and looked the correlation prior up through a definition field (`subject_re_correlation_eta`) this model does not carry. The current level-level correlation has an explicit transformed Beta(2, 2) prior, matching the two-dimensional LKJ(2) marginal. The remaining correlations depend on the loading construction. The next subsection distinguishes this from the earlier induced prior.
+The rendered table above carries this block in full — the four scales, the loading directions and the factor scores — read from this fit's own manifest rather than from the paragraph above it. The level–level correlation has an explicit transformed Beta(2, 2) prior, matching the two-dimensional LKJ(2) marginal. The remaining correlations depend on the loading construction.
 
 **The trajectory anchors are VG10's, and they are frame calibration, not independent norms.** The understood anchors and the high production-ratio anchor were set so the prior trend line sits where this project's own directly observed comprehension and spoken/understood ratios sit, because no independent Down syndrome norm exists for either quantity; only the low production-ratio anchor is centred on an independent typically-developing estimate. Posterior agreement with those anchors is therefore partly by construction and is not independent corroboration. Every Down syndrome joint model from VG05 onwards carries the same anchor values, so the caution applies across the lineage; the registered broad-anchor sensitivity on VG10 (`u-anchor-broad`, [#147](https://github.com/dseinternational/vocabulary-growth/issues/147)) is what tests it, and on the pre-`us_03` pool it left every reported quantity inside the model of record's interval.
 
 ### The prior on $\rho_{uq}$ is designed, and matches VG20's
 
-The correlations here are derived from the loading directions rather than sampled, so until [#266](https://github.com/dseinternational/vocabulary-growth/issues/266) finding 5 was addressed their priors had never been chosen — they were whatever the loading priors happened to induce, and what they induced was not neutral.
+The first anchor row of the loadings is the constant $e_0$, so $\rho_{uq}$ is the first coordinate of the second row, and a prior placed on that coordinate is a prior on the correlation. The row is parameterised as $(\rho_{uq}, \sqrt{1 - \rho_{uq}^2})$ with $(\rho_{uq} + 1)/2 \sim \mathrm{Beta}(2, 2)$, which for a $2\times 2$ matrix is exactly $\mathrm{LKJ}(2)$. VG20 places the same prior on the same quantity, so a difference between the two models' correlations is not a difference between their priors. Fits made before 31 August 2026 used an induced prior that was not comparable ([record](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202608261700-issue-266-remediation.md)).
 
-**What it was.** At the registered anchor order the first row is exactly $e_0$, so $\rho_{uq}$ was the second row's first coordinate, $w_{20}/\sqrt{w_{20}^2 + w_{21}^2}$ with $w_{20} \sim \mathrm{Normal}(0, 1)$ and $w_{21} \sim \mathrm{HalfNormal}(1)$ — which makes the induced prior **exactly the arcsine distribution** on $(-1, 1)$, density $1/(\pi\sqrt{1 - \rho^2})$, piling its mass at the extremes. Measured over two million draws: $P(\lvert\rho_{uq}\rvert > 0.8) = 0.410$ and an 89% equal-tailed interval of $[-0.985, +0.985]$, against $0.056$ and $[-0.715, +0.715]$ under the $\mathrm{LKJ}(2)$ VG20 places on the same quantity. VG22's and VG20's posteriors on that quantity were therefore **not prior-comparable**, and a difference between them was partly a difference between their priors. It also depended on the anchor order, which the 2026-08-23 change had recorded as a pure gauge choice: permuting a wider row into second place made it uniform instead.
+**The other five are induced, and are uniform.** They are whatever the unit-row geometry gives, which is the uniform distribution on $(-1, 1)$: $P(\lvert\rho\rvert > 0.8) = 0.20$ and an 89% interval of $[-0.89, +0.89]$. Designing all six would need a different construction of the correlation matrix.
 
-**What it is now.** The same geometry that caused the problem is what makes the fix exact. Because the first anchor row is $e_0$, $\rho_{uq}$ *is* the second row's first coordinate — so a prior placed on that coordinate is a prior on the correlation, with no approximation. That row is now parameterised as $(\rho_{uq}, \sqrt{1 - \rho_{uq}^2})$ with $(\rho_{uq} + 1)/2 \sim \mathrm{Beta}(\eta, \eta)$, which for a $2\times 2$ is exactly $\mathrm{LKJ}(\eta)$ — the form VG20 uses, written the same way, so `rho_uq_raw` means the same thing in both models. $\eta = 2$ matches VG20 deliberately, for the reason VG23's registration gives for matching it there: the correlations are then estimated under the same prior in both models and their comparison is not a prior artefact. A prior-predictive check on the built graph returns $P(\lvert\rho_{uq}\rvert > 0.8) = 0.055$ and $[-0.714, +0.715]$ — VG20's numbers to sampling error.
-
-**The other five are still induced, and are uniform.** They are whatever the unit-row geometry gives, which is the $\mathrm{LKJ}(1)$ marginal: $P(\lvert\rho\rvert > 0.8) = 0.20$, 89% $[-0.890, +0.890]$. Flat rather than extreme, and unchanged by the reparameterisation — the direction distributions are identical, only their coordinates differ. Designing all six would need a vine construction over the rank-constrained correlation matrix and would change what Gate 1 analysed; it is not done, and the flatness is stated rather than hidden.
-
-**Two prior-only magnitudes remain, from four.** $\Sigma$ depends on the loading rows only through their directions, so each row's radial magnitude cancels before reaching the likelihood. Four of the nine sampled entries were such magnitudes. Two are gone: the first anchor row's single entry contributed nothing at all — its direction is $e_0$ for any positive value — and the second row's pair is replaced by $\rho_{uq}$ itself. The remaining two, on the rows for $b^{1q}$ and $b^{1u}$, are kept deliberately. Removing them needs a chart on the sphere, whose azimuth wraps at $0 = 2\pi$, and that was measured rather than assumed: on a direction with a real posterior the chart lost up to seventeenfold the effective sample size and reached $\hat{R} = 1.053$, which this project's convergence gate fails. An inert parameter costs a row in the gate; a wrapped coordinate costs the fit.
-
-Removing the first row's entry also fixed a small defect in the tail. That row had a single entry, so its norm *was* its magnitude, and a near-zero draw met the numerical floor in the normalisation and left the row shorter than unit length — making $\Sigma_{ii} = \tau_i^2$, which this model documents as exact, false for those draws. Measured at 55 draws in two million more than 0.1% short, worst case 37%. It now holds to floating point for every draw.
+**Two magnitudes are informed only by their prior.** $\Sigma$ depends on the loading rows only through their directions, so the magnitudes of the rows for $b^{1q}$ and $b^{1u}$ cancel before reaching the likelihood. They are kept because the alternative, which samples an angle that wraps round, lost most of the effective sample size in a test and failed the convergence check.
 
 **Rank 1 is exempt from all of this.** One latent dimension makes every child's four effects one deviate scaled four ways, so every implied correlation is $\pm 1$ by construction and no prior over $(-1, 1)$ can be placed on one. The registered `rank-1` variant reports that rather than a prior.
 
@@ -357,43 +308,9 @@ Replacing two independent child intercepts with a rank-3 factor is a change to t
 ```{python}
 #| echo: false
 #| output: asis
-import pandas as _pd
+from vocab_growth.report_cells import render_child_correlation
 
-_diagnostics = _pd.read_csv("diagnostics.csv", index_col=0)
-if "rho_uq" in _diagnostics.index:
-    _row = _diagnostics.loc["rho_uq"]
-    print("| Quantity | Posterior mean | SD | 89% ETI | ESS (bulk) | R-hat |")
-    print("| --- | --- | --- | --- | --- | --- |")
-    print(
-        f"| Correlation between child effects $\\rho_{{uq}}$ (`rho_uq`) | "
-        f"{_row['mean']:.3f} | {_row['sd']:.3f} | {_row['eti89_lb']:.3f} to "
-        f"{_row['eti89_ub']:.3f} | {_row['ess_bulk']:,.0f} | {_row['r_hat']:.3f} |"
-    )
-    print()
-    if _row["eti89_lb"] > 0:
-        _verdict = (
-            "lies entirely **above** zero, so the data establish the direction: "
-            "the children who understand more than expected for their age also "
-            "tend to say a larger share of what they understand"
-        )
-    elif _row["eti89_ub"] < 0:
-        _verdict = (
-            "lies entirely **below** zero, so the data establish the opposite "
-            "direction to the one the earlier evidence pointed at — which would "
-            "be a result worth investigating before reporting"
-        )
-    else:
-        _verdict = (
-            "**spans** zero, so this fit does not distinguish the correlation "
-            "from the independence every earlier model assumes"
-        )
-    print(
-        f": Read at render time from this fit's own `diagnostics.csv`, so it "
-        f"cannot drift from the model it describes. The 89% equal-tailed "
-        f"interval {_verdict}."
-    )
-else:
-    print("_This fit's `diagnostics.csv` carries no `rho_uq` row._")
+render_child_correlation("every earlier model")
 ```
 
 This is the implied level correlation at the 36-month reference age. VG10 fixes it to zero. VG20 and VG22 give this correlation the same marginal $\mathrm{LKJ}(2)$ prior. Their surrounding covariance structures and joint priors differ, so matching this one marginal prior does not isolate the reason for a difference between their fitted estimates.
@@ -490,55 +407,22 @@ render_family_notes()
 
 ## Robustness {#sec-robustness}
 
-Sensitivity variants refit the model under changed assumptions. The table compares their reported quantities with this fit's 89% intervals and records missing or unsuitable comparisons. This is a screen for sensitivity to the tested choices, not proof that all assumptions are harmless.
-
 ```{python}
-from pathlib import Path
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_robustness_matrix
 
-import pandas as pd
-from IPython.display import Markdown, display
-
-
-def comparison_path(name):
-    """Locate a comparison artefact from wherever this report is rendered."""
-    for base in (Path("../../comparisons"), Path("comparisons"), Path("../comparisons")):
-        candidate = base / name
-        if candidate.is_file():
-            return candidate
-    return None
-
-
-robustness_path = comparison_path("sensitivity/robustness_matrix_vg22.csv")
-if robustness_path is None:
-    display(Markdown(
-        "_The sensitivity comparison has not been computed into this output root, "
-        "so no robustness matrix is available for this render._"
-    ))
-else:
-    robustness = pd.read_csv(robustness_path)
-    wanted = ["variant", "status", "n_within_ci", "n_checked", "max_abs_delta",
-              "quantities_outside_ci", "verdict", "baseline_fit_utc",
-              "variant_fit_utc"]
-    display(robustness[[c for c in wanted if c in robustness.columns]])
+render_robustness_matrix("VG22")
 ```
-
-Read the `verdict` column rather than the deltas. A variant marked robust kept the checked summaries within this fit's intervals. This does not establish equivalence or rule out smaller changes that matter for a particular use. A variant marked **sensitive** did, and is a live caveat on the quantities it names wherever the two fits disagree. Rows whose `status` records no fit have not been run, and a row marked `stale-baseline` was scored against a model of record that has since been refitted -- its `baseline_fit_utc` names the baseline it actually used, and its verdict should not be read beside the others until it is recomputed.
 
 ### Parameter recovery
 
-Parameter recovery simulates a dataset from the model at a known parameter draw, refits the model to it through the same pipeline, and asks whether the posterior covers the truth it was generated from. A replicate is scored only if its own fit's convergence is confirmed. A handful of replicates is indicative only: it can reveal a gross problem, and it cannot certify that the posterior is calibrated.
-
 ```{python}
-recovery_path = comparison_path("recovery/recovery_matrix_vg22.csv")
-if recovery_path is None:
-    display(Markdown(
-        "_No parameter-recovery comparison is available in this output root._"
-    ))
-else:
-    recovery = pd.read_csv(recovery_path)
-    wanted = ["replicate", "truth_source", "converged", "n_targets", "n_within_ci89",
-              "coverage_ci89", "coverage_ci50", "max_abs_z", "verdict"]
-    display(recovery[[c for c in wanted if c in recovery.columns]])
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_recovery_matrix
+
+render_recovery_matrix("VG22")
 ```
 
 ## Predictive calibration {#sec-calibration}

@@ -6,6 +6,9 @@
 > [!NOTE]
 > Drafted by an LLM-based AI tool (Claude Code/Opus 4.8).
 
+> [!NOTE]
+> Added on 23 December 2026 with assistance from Claude Code/Opus 5.6. The run finished on 13 July 2026. See [Final results](#final-results).
+
 > [!WARNING]
 > Live run record started 2026-07-12 ~17:53 UTC while the run was still in
 > progress (TD tail + two convergence refits sampling). The convergence and

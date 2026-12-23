@@ -174,10 +174,9 @@ def build_child_factor(
     The anchors are therefore :data:`CHILD_FACTOR_ANCHOR_ORDER`,
     ``(b0u, b0q, b1q, b1u)``: the two levels, then the production-ratio rate,
     with the comprehension rate last so it carries a diagonal at no registered
-    rank. ``b1u`` is the one effect every fit of this family puts at ~0 (Gate 1:
-    0.079; the dev and first ``rep`` fits: 0.04), and anchoring the second
-    factor on it is exactly what split the 2026-08-23 ``rep`` fit into mirror
-    modes -- see ``notes/202608231420-vg22-factor-anchor-bimodality.md``. At
+    rank. Fits of this family put ``b1u`` near 0, and anchoring the second factor
+    on it split a fit into mirror modes -- see
+    ``notes/202608231420-vg22-factor-anchor-bimodality.md``. At
     ``k = 1`` the anchor order changes nothing: every row has one entry and only
     ``b0u``'s is positive.
 
@@ -222,14 +221,10 @@ def build_child_factor(
     # Sigma depends on the rows only through their DIRECTIONS -- each row's
     # radial magnitude cancels in the normalisation -- so a row sampled as m
     # entries and then normalised spends m parameters on m - 1 identified
-    # quantities. Issue #266 finding 5 asked for those prior-only magnitudes to
-    # be removed where possible. Two of the four can be, and are; the other two
-    # cannot without a chart on the sphere, whose azimuth wraps at 0 = 2*pi. That
-    # was measured rather than assumed: on a direction with a real posterior the
-    # (z, phi) chart lost up to 17x the effective sample size against normalised
-    # normals and reached R-hat 1.053, which this project's convergence gate
-    # fails. An inert parameter costs a row in the gate; a wrapped coordinate
-    # costs the fit.
+    # quantities. Two of the four prior-only magnitudes can be removed, and are
+    # (#266 finding 5). The other two would need a chart on the sphere, whose
+    # azimuth wraps at 0 = 2*pi; in a test that chart sampled far worse than the
+    # normalised normals and failed the convergence gate.
     width_of = {
         effect: min(position + 1, k)
         for position, effect in enumerate(CHILD_FACTOR_ANCHOR_ORDER)

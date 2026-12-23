@@ -35,7 +35,7 @@ from vocab_growth.data_utils import VOCABULARY_DATA_PATH, load_combined_data
 
 OUT_DIR = os.path.join(env.output_root(), "data")
 
-AGE_BIN_EDGES = list(range(0, 121, 6))  # 0, 6, 12, …, 120 months
+AGE_BIN_WIDTH = 6
 
 # Fraction of a form's native ceiling above which a count is counted as
 # "near-ceiling" for the harmonisation audit (issue #128): every count is
@@ -96,8 +96,10 @@ def _ceiling_by_form() -> pd.DataFrame:
 def _make_pivot(df: pd.DataFrame, column: str) -> pd.DataFrame:
     """Counts of non-null `column` rows per (study, age_bin)."""
     work = df[["study", "age", column]].dropna(subset=[column]).copy()
+    # Bins exclude their upper edge, so the last must end above the oldest age.
+    top = (int(df["age"].max()) // AGE_BIN_WIDTH + 1) * AGE_BIN_WIDTH
     work["age_bin"] = pd.cut(
-        work["age"], bins=AGE_BIN_EDGES, right=False, include_lowest=True,
+        work["age"], bins=range(0, top + 1, AGE_BIN_WIDTH), right=False,
     )
     pivot = (
         work.groupby(["study", "age_bin"], observed=False)

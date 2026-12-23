@@ -1,7 +1,7 @@
 > [!NOTE]
 > Drafted by an LLM-based AI tool (OpenAI Codex/GPT-6).
 
-**Statistical model code review, 13 September 2026**
+# Statistical model code review, 13 September 2026
 
 **Implementation follow-up.** The user accepted this review and its proposals. The [implementation record](202609131044-model-review-implementation.md) describes the resulting changes, the modelling choices retained, and the validation. The findings and source line references below describe the reviewed revisions and are preserved as that dated record.
 

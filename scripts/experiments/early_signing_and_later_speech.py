@@ -228,10 +228,10 @@ def main() -> None:
               f"  ({'sign-stable' if span.min() * span.max() > 0 else 'SIGN FLIPS'})")
 
     print("\n--- what would change the answer ---")
-    print("  Nothing here is randomised. Signing is taught because a child is not")
-    print("  talking, so the residual selection pushes the coefficient DOWN: a")
-    print("  positive estimate survives that bias, a negative one is confounded")
-    print("  with it and cannot be separated in these data.")
+    print("  Nothing here is randomised. Signing may be taught because a child is not")
+    print("  talking, which would push the coefficient down, but other differences")
+    print("  between signers and non-signers could push it either way. Neither sign")
+    print("  of the estimate can be separated from that selection in these data.")
     return pd.DataFrame(out)
 
 

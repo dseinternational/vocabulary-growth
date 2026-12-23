@@ -340,6 +340,32 @@ def compare_pair(
     print(df.to_string())
 
 
+def compare_study_effects(*, allow_stale: bool = False) -> None:
+    """Compare VG05 with VG07: the same data and outcomes, without and with study effects."""
+    pair = ("VG05", "VG07")
+    traces = {
+        short: os.path.join(MODELS_DIR, MODEL_LABELS[short], "trace.nc") for short in pair
+    }
+    missing = [short for short in pair if not os.path.exists(traces[short])]
+    if missing:
+        print(f"\n  {' and '.join(missing)}: trace not found — VG05 vs VG07 skipped")
+        return
+    print("\nLoading VG05 + VG07 for joint comparison …", flush=True)
+    members = []
+    for short in pair:
+        require_current_fit(
+            short.lower(),
+            os.path.dirname(traces[short]),
+            consumer="loo_compare.py",
+            allow_stale=allow_stale,
+        )
+        idata = az.from_netcdf(traces[short])
+        _attach_joint_log_likelihood(idata)
+        members.append((short, idata))
+    for tag, var_name in (("joint", "y_joint"), ("understood", "y_u_obs"), ("spoken", "y_s_obs")):
+        compare_pair(f"ds_bivariate_re_vs_no_re_{tag}", members, var_name=var_name)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     add_allow_stale_argument(parser)
@@ -351,25 +377,7 @@ def main() -> None:
     print("Computing per-model LOO …\n")
     per_model_loo(allow_stale=args.allow_stale_fit)
 
-    # Compare VG05 vs VG07 — same DS data, same outcomes, RE on vs off.
-    print("\nLoading VG05 + VG07 for joint comparison …", flush=True)
-    for short in ("VG05", "VG07"):
-        require_current_fit(
-            short.lower(),
-            os.path.join(MODELS_DIR, MODEL_LABELS[short]),
-            consumer="loo_compare.py",
-            allow_stale=args.allow_stale_fit,
-        )
-    vg05 = az.from_netcdf(os.path.join(MODELS_DIR, MODEL_LABELS["VG05"], "trace.nc"))
-    vg07 = az.from_netcdf(os.path.join(MODELS_DIR, MODEL_LABELS["VG07"], "trace.nc"))
-    _attach_joint_log_likelihood(vg05)
-    _attach_joint_log_likelihood(vg07)
-    compare_pair("ds_bivariate_re_vs_no_re_joint",
-                 [("VG05", vg05), ("VG07", vg07)], var_name="y_joint")
-    compare_pair("ds_bivariate_re_vs_no_re_understood",
-                 [("VG05", vg05), ("VG07", vg07)], var_name="y_u_obs")
-    compare_pair("ds_bivariate_re_vs_no_re_spoken",
-                 [("VG05", vg05), ("VG07", vg07)], var_name="y_s_obs")
+    compare_study_effects(allow_stale=args.allow_stale_fit)
 
     # Only the models a trace was actually found and read for are recorded: an
     # elpd table names the fits it scored, not the ones it hoped to.

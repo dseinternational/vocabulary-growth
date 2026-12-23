@@ -160,6 +160,20 @@ def _apply_gap_ceiling(prev_idx, has_lag_f, age, max_gap_months):
     return np.where(too_far, 0, prev_idx), np.where(too_far, 0.0, has_lag_f)
 
 
+def _apply_same_form(prev_idx, has_lag_f, ceiling):
+    """Disable lags whose source used another form, or a form of unknown size.
+
+    Like the gap limit, apply this after choosing the source. Falling back to an
+    earlier wave on the same form would lengthen the gap, and so confound the
+    measurement question with the interval one.
+    """
+    if ceiling is None:
+        return prev_idx, has_lag_f
+    # An unknown ceiling is NaN, which equals nothing, itself included.
+    crossed = (has_lag_f > 0) & (ceiling != ceiling[prev_idx])
+    return np.where(crossed, 0, prev_idx), np.where(crossed, 0.0, has_lag_f)
+
+
 def prev_wave_lag(
     subject,
     age,
@@ -213,21 +227,7 @@ def prev_wave_lag(
         subject, age, ~np.isnan(understood), rank_keys
     )
     prev_idx, has_lag_f = _apply_gap_ceiling(prev_idx, has_lag_f, age, max_gap_months)
-    # The same-form restriction drops the lag on the same terms and for the same
-    # reason: applied after the source is chosen, so a row whose source used a
-    # different form loses its lag rather than falling back to an earlier
-    # same-form wave, which would silently lengthen the gap and confound the
-    # measurement question with the interval one.
-    if ceiling is not None:
-        source_ceiling = ceiling[prev_idx]
-        same = (
-            (ceiling == source_ceiling)
-            & ~np.isnan(ceiling)
-            & ~np.isnan(source_ceiling)
-        )
-        crossed = (has_lag_f > 0) & ~same
-        has_lag_f = np.where(crossed, 0.0, has_lag_f)
-        prev_idx = np.where(crossed, 0, prev_idx)
+    prev_idx, has_lag_f = _apply_same_form(prev_idx, has_lag_f, ceiling)
 
     und_prev = np.where(has_lag_f > 0, understood[prev_idx], n_trials * 0.5)
     if zero_handling == LAG_ZERO_CONTINUITY:
@@ -413,16 +413,7 @@ def prev_wave_sign_share_lag(
         rank_keys,
     )
     prev_idx, has_lag_f = _apply_gap_ceiling(prev_idx, has_lag_f, age, max_gap_months)
-    if ceiling is not None:
-        source_ceiling = ceiling[prev_idx]
-        same = (
-            np.isfinite(ceiling)
-            & np.isfinite(source_ceiling)
-            & (ceiling == source_ceiling)
-        )
-        crossed = (has_lag_f > 0) & ~same
-        has_lag_f = np.where(crossed, 0.0, has_lag_f)
-        prev_idx = np.where(crossed, 0, prev_idx)
+    prev_idx, has_lag_f = _apply_same_form(prev_idx, has_lag_f, ceiling)
 
     # A neutral 0.5 / 1.0 placeholder where there is no source: both treatments
     # map it to logit(0.5) = 0, which `has_lag_f` then zeroes anyway. Written so

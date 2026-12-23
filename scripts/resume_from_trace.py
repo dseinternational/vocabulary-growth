@@ -236,14 +236,21 @@ def _loader_stage(trace, retained_dir, retained_manifest, *, implementation_chan
         # The pipeline wrote a fresh manifest before loading this trace.
         # Keep current code/runtime for the regenerated artefacts, and retain
         # the original trace's settings and full sampling provenance.
-        from vocab_growth.fit_artifacts import read_json, write_json_atomic
+        from vocab_growth.fit_artifacts import (
+            read_json,
+            without_local_package_origins,
+            write_json_atomic,
+        )
 
         path = os.path.join(context.reporting.output_dir, FIT_MANIFEST_FILENAME)
         current = read_json(path)
         current["sampling"] = retained_manifest["sampling"]
-        current.setdefault("artefacts", {})["retained_sampling_manifest"] = retained_manifest
+        current.setdefault("artefacts", {})["retained_sampling_manifest"] = without_local_package_origins(
+            retained_manifest
+        )
         current["artefacts"]["resumed_from"] = {
-            "retained_dir": os.path.abspath(retained_dir),
+            # The directory name alone: reports publish this manifest.
+            "retained_dir": os.path.basename(os.path.abspath(retained_dir)),
             "retained_fit_created_at_utc": retained_manifest.get("created_at_utc"),
             "note": "Posterior samples were loaded from the retained trace.",
         }

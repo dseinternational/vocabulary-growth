@@ -3,14 +3,11 @@
 
 """Recompute every geometry number quoted in the findings note, from the traces."""
 import os
-from typing import Any
 
 import arviz as az
 import numpy as np
 import pandas as pd
-from dse_research_utils.statistics.diagnostics import (
-    bfmi_per_chain as _shared_bfmi_per_chain,
-)
+from _bfmi import bfmi_per_chain
 from scipy import stats
 
 ROOT = "/scratch/vocabulary-growth/output/models"
@@ -31,16 +28,6 @@ def flat(idata, name):
 
 def energy(idata):
     return idata.sample_stats["energy"].values.reshape(-1)
-
-
-def bfmi_per_chain(idata: Any) -> np.ndarray:
-    """Return per-chain values; stop if energy diagnostics are unavailable."""
-    if "energy" not in idata.sample_stats:
-        raise KeyError("energy")
-    values = _shared_bfmi_per_chain(idata)
-    if values is None:
-        raise ValueError("Energy diagnostics cannot be read in chain and draw order")
-    return np.asarray(values, dtype=float)
 
 
 def scalar_names(idata):

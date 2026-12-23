@@ -26,7 +26,7 @@ REPORT_SUFFIXES = {
     ".docx",
 }
 
-# Where a model page's `comparison_path` cell looks for comparison artefacts,
+# Where a model page's shared cells (`report_cells`) look for comparison artefacts,
 # relative to the directory the page renders in, and the subdirectories holding
 # the recovery and robustness tables pages read.
 PAGE_COMPARISON_BASES = ("../../comparisons", "comparisons", "../comparisons")

@@ -3,7 +3,7 @@ abstract: "Sources, checklist measures, preparation rules and limits of the pool
 ---
 
 ::: {.callout-note}
-Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07.
+Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07, and from Claude Code/Opus 5.6 on 2026-12-23.
 Drafted in part by an LLM-based AI tool (Claude Code/Fable 5).
 :::
 
@@ -25,9 +25,9 @@ Signing columns differ in what they count. `uk_01` records sign-only words and c
 
 We pool data from a variety of sources, including data collected by charities and research groups across multiple countries.
 
-### A study of vocabulary, signing and grammatical complexity in 218 children with Down syndrome (uk_01)
+### A study of vocabulary, signing and grammatical complexity in children with Down syndrome (uk_01)
 
-This study (Le Prevost, 2000, unpublished) collected data using the MacArthur Communicative Development Inventory (CDI), using both the Words and Gestures and Words and Sentences forms [@marchmanMacArthurBatesCommunicativeDevelopment2023; @fensonMacArthurCommunicativeDevelopment1993].  The data were collected through several research projects at The Sarah Duffen Centre, a joint initiative of the University of Portsmouth and Down Syndrome Education International (then the Portsmouth Down's Syndrome Trust). Parents were provided with the form appropriate for their child's age. In many instances, adapted versions were used. In addition to the standard "understands" and "understands and says" options, the adapted Words and Gestures forms added an option to indicate if the child "signs" the word. The adapted Words and Sentences forms (which usually only include "says") added "understands" and "signs" as options. Each word takes one response, so a child's words understood are the words marked "understands", "understands and says" or "signs" together; no Words and Sentences form in the data supplied marks any word "understands", so this study's comprehension counts come from the Words and Gestures forms alone. Participants were 218 children with Down syndrome between 1 and 9 years of age, including 102 girls and 116 boys. Words and Sentences was completed by 154 participants and Words and Gestures was completed by 64 participants. The families participating lived in the five closest counties to Portsmouth: Hampshire, West Sussex, Surrey, Dorset and Wiltshire.
+This study (Le Prevost, 2000, unpublished) collected data using the MacArthur Communicative Development Inventory (CDI), using both the Words and Gestures and Words and Sentences forms [@marchmanMacArthurBatesCommunicativeDevelopment2023; @fensonMacArthurCommunicativeDevelopment1993].  The data were collected through several research projects at The Sarah Duffen Centre, a joint initiative of the University of Portsmouth and Down Syndrome Education International (then the Portsmouth Down's Syndrome Trust). Parents were provided with the form appropriate for their child's age. In many instances, adapted versions were used. In addition to the standard "understands" and "understands and says" options, the adapted Words and Gestures forms added an option to indicate if the child "signs" the word. The adapted Words and Sentences forms (which usually only include "says") added "understands" and "signs" as options. Each word takes one response, so a child's words understood are the words marked "understands", "understands and says" or "signs" together; no Words and Sentences form in the data supplied marks any word "understands", so this study's comprehension counts come from the Words and Gestures forms alone. The file supplied to this project holds 219 administrations from 130 children with Down syndrome, 69 boys and 61 girls, aged 1 to 9 years. Of these, 149 are Words and Sentences forms and 70 are Words and Gestures forms. The original project report gives 218 children. The families participating lived in the five closest counties to Portsmouth: Hampshire, West Sussex, Surrey, Dorset and Wiltshire.
 
 ### The development of vocabulary in Spanish children with Down syndrome: comprehension, production, and gestures (es_01)
 
@@ -73,7 +73,7 @@ print_wide_table(
 
 ## Vocabulary by age {#sec-vocabulary-by-age}
 
-Every observation in the pooled Down syndrome data, coloured by study, against the pooled interquartile band (25th–75th percentile) per 6-month age bin, drawn where a bin holds at least five observations. The scatter covers the pool's full age range deliberately: beyond about 72 months coverage rests on a couple of studies, so coverage should be checked before interpreting older ages. Reporting limits differ by outcome (@sec-models-of-record).
+Every observation in the pooled Down syndrome data, coloured by study, against the pooled interquartile band (25th–75th percentile) per 6-month age bin, drawn where a bin holds at least five observations. The scatter covers the pool's full age range deliberately: beyond about 72 months most observations come from two studies, `uk_01` and `uk_07`, so coverage should be checked before interpreting older ages. Reporting limits differ by outcome (@sec-models-of-record).
 
 ![Words understood by age in the pooled Down syndrome data, coloured by study, against the pooled interquartile band.](figures/descriptives/observations_age_understood_ds){#fig-obs-understood-ds .lightbox}
 

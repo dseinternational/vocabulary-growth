@@ -15,10 +15,14 @@ work left out of a campaign is recorded rather than dropped silently.
 
 from __future__ import annotations
 
+import importlib.util
+import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 from itertools import pairwise
 from pathlib import Path
 
@@ -53,9 +57,11 @@ def _models(name: str) -> list[str]:
 
 
 ARRAYS = ("C_DS_ARMS", "C_TD_ARMS", "D_DS_ARMS", "D_TD_ARMS")
+DEFERRED_ARM_ARRAYS = ("DEFERRED_ARMS", "DEFERRED_GATE_ARMS")
 DEFERRED_MODEL_ARRAYS = ("DEFERRED_HISTORICAL", "DEFERRED_COMPARATORS", "DEFERRED_SEPARATE")
 DEFERRED_MODELS = [model for name in DEFERRED_MODEL_ARRAYS for model in _models(name)]
 SCHEDULED_ARMS = [pair for name in ARRAYS for pair in _array(name)]
+DEFERRED_ARMS = [pair for name in DEFERRED_ARM_ARRAYS for pair in _array(name)]
 # The executable code outside the deferred lists, which name models only to
 # say that nothing runs them.
 SCHEDULE = (
@@ -77,7 +83,28 @@ REFITTED = [
 ]
 
 
-@pytest.mark.parametrize("name", (*ARRAYS, "DEFERRED_ARMS"))
+requires_bash = pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None, reason="requires POSIX bash"
+)
+FUNCTIONS = CAMPAIGN[CAMPAIGN.index("log() {"):CAMPAIGN.index("command=${1:-}")]
+
+
+def _planned(stages: str) -> dict[str, list[str]]:
+    """Each step the stages would run, with the arguments bash would pass it."""
+    harness = """
+STATE=/nonexistent PLAN_ONLY=1 POOL=1
+PY=(python)
+DRIVER=(pwsh scripts/run_replication.ps1)
+for stage in "$@"; do "stage_$stage"; done
+"""
+    result = subprocess.run(["bash", "-c", FUNCTIONS + harness, "test", *stages],
+                            text=True, capture_output=True, check=False)
+    assert result.returncode == 0, result.stderr
+    steps = (line.removeprefix("todo  ").split(" :: ") for line in result.stdout.splitlines())
+    return {name: command.split() for name, command in steps}
+
+
+@pytest.mark.parametrize("name", (*ARRAYS, *DEFERRED_ARM_ARRAYS))
 def test_every_arm_named_is_registered(name):
     unknown = [pair for pair in _array(name) if pair not in VARIANTS]
     assert not unknown, f"{name} names unregistered arms: {unknown}"
@@ -91,9 +118,9 @@ def test_every_deferred_model_is_registered():
 def test_every_registered_arm_is_scheduled_once_or_deferred():
     """A newly registered arm fails here until someone schedules or defers it."""
     assert len(SCHEDULED_ARMS) == len(set(SCHEDULED_ARMS)), "an arm is scheduled twice"
-    listed = _array("DEFERRED_ARMS")
+    listed = DEFERRED_ARMS
     assert len(listed) == len(set(listed)), "an arm is deferred twice"
-    # Arms of a deferred model are deferred with it. DEFERRED_ARMS is for
+    # Arms of a deferred model are deferred with it. The arm lists are for
     # arms of a model the campaign still fits.
     assert not {model for model, _ in listed} & set(DEFERRED_MODELS)
     deferred = set(listed) | {pair for pair in VARIANTS if pair[0] in DEFERRED_MODELS}
@@ -124,16 +151,15 @@ def test_stage_p_compares_every_model_with_scheduled_arms():
     assert set(compared) == {model for model, _ in SCHEDULED_ARMS}
 
 
-@pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None, reason="requires POSIX bash")
+@requires_bash
 def test_a_model_with_deferred_arms_compares_only_its_scheduled_arms():
     """Otherwise VG10's matrix lists its sixteen deferred arms as unfitted."""
-    functions = CAMPAIGN[CAMPAIGN.index("log() {"):CAMPAIGN.index("command=${1:-}")]
     harness = 'PY=(py); for model in "$@"; do sens_spec "$model"; done'
     models = sorted({model for model, _ in SCHEDULED_ARMS})
-    result = subprocess.run(["bash", "-c", functions + harness, "test", *models],
+    result = subprocess.run(["bash", "-c", FUNCTIONS + harness, "test", *models],
                             text=True, capture_output=True, check=False)
     assert result.returncode == 0, result.stderr
-    partial = {model for model, _ in _array("DEFERRED_ARMS")}
+    partial = {model for model, _ in DEFERRED_ARMS}
     for model, line in zip(models, result.stdout.splitlines(), strict=True):
         prefix = f"P-sens-{model}::py scripts/compare_sensitivity.py {model}"
         assert line.startswith(prefix), line
@@ -161,7 +187,10 @@ def test_stage_p_rerenders_every_page_that_reads_a_comparison():
     assert len(rendered) == len(set(rendered)), "a page is re-rendered twice"
     reading = {
         key for key in CATALOGUE
-        if "comparison_path(" in (MODEL_PAGES / key / "index.qmd").read_text(encoding="utf-8")
+        if re.search(
+            r"render_(?:robustness|recovery)_matrix\(",
+            (MODEL_PAGES / key / "index.qmd").read_text(encoding="utf-8"),
+        )
     }
     # A deferred model has no fit, so its page cannot be rendered.
     assert set(rendered) == reading & set(REFITTED), sorted(set(rendered) ^ (reading & set(REFITTED)))
@@ -170,10 +199,9 @@ def test_stage_p_rerenders_every_page_that_reads_a_comparison():
     assert CAMPAIGN.index('"P-sens-') < CAMPAIGN.index('"P-render-') < CAMPAIGN.index("    step P-sync ")
 
 
-@pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None, reason="requires POSIX bash")
+@requires_bash
 def test_stage_p_rechecks_book_inputs_and_stops_after_failed_sync(tmp_path):
     """Exercise two campaign passes without running fits or rendering a book."""
-    functions = CAMPAIGN[CAMPAIGN.index("log() {"):CAMPAIGN.index("command=${1:-}")]
     harness = """
 STATE=$1
 mkdir -p "$STATE/logs"
@@ -189,7 +217,7 @@ FAIL_SYNC=1
 stage_P && exit 2
 exit 0
 """
-    result = subprocess.run(["bash", "-c", functions + harness, "test", str(tmp_path)],
+    result = subprocess.run(["bash", "-c", FUNCTIONS + harness, "test", str(tmp_path)],
                             text=True, capture_output=True, check=False)
     assert result.returncode == 0, result.stderr
     calls = (tmp_path / "calls").read_text().splitlines()
@@ -198,35 +226,172 @@ exit 0
     assert sum("scripts/fit_model.py vg20 " in c for c in calls) == 2
 
 
-def test_stage_p_profiles_us03_comprehension_against_refitted_models():
+def _script(name: str):
+    path = SCRIPTS.parent / name
+    spec = importlib.util.spec_from_file_location("campaign_test_" + path.stem, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@requires_bash
+def test_stage_p_profiles_us03_comprehension_against_refitted_models(
+    tmp_path, require_prepared_data
+):
     """#289 task 2.3: us_03's comprehension offset by month, against the refit.
 
-    us_03 is in the pool, so its output is labelled in-sample. Its expressive
-    count is spoken and signed words together, so only the comprehension
-    profile reads it. The frame must be tracked, because the VM clone has
-    nothing else, and every model scored must be one stage A or B refits.
+    Every model in the profile is fitted to us_03, so each scheduled step must
+    pass the in-sample study check with the arguments it will receive. The frame
+    must be tracked, because the VM clone has nothing else.
     """
-    match = re.search(
-        r'"P-cmp-us_03-profile::\$\{PY\[\*\]\} scripts/predict_new_study_checks\.py ([^"]+)"',
-        CAMPAIGN,
-    )
-    assert match, "stage P's us_03 profile step is not where this test expects"
-    argv = match.group(1).split()
-    label = argv.index("--label")
-    assert argv[label + 1].endswith("-in-sample"), "an in-sample score must say so"
-    assert argv[label + 2] == "profile", "only the comprehension profile can read us_03"
-    frame = argv[argv.index("--frame") + 1]
-    tracked = subprocess.run(
-        ["git", "ls-files", "--error-unmatch", frame],
-        cwd=SCRIPTS.parents[1], capture_output=True, text=True,
-    )
-    assert tracked.returncode == 0, f"{frame} is not tracked, so a VM clone lacks it"
-    refitted = {
-        model for models in re.findall(r"-Models ([a-z0-9,]+)", CAMPAIGN)
-        for model in models.split(",")
+    steps = [
+        argv[argv.index("scripts/predict_new_study_checks.py") + 1:]
+        for argv in _planned("P").values()
+        if "scripts/predict_new_study_checks.py" in argv
+    ]
+    assert steps, "stage P no longer profiles us_03"
+    checks = _script("predict_new_study_checks.py")
+    for argv in steps:
+        args = checks.parse_args(argv)
+        # us_03's expressive count is spoken and signed words together.
+        assert args.command == "profile", "only the comprehension profile can read us_03"
+        models = args.models.split(",")
+        assert set(models) <= set(REFITTED), sorted(set(models) - set(REFITTED))
+        tracked = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", args.frame],
+            cwd=SCRIPTS.parents[1], capture_output=True, text=True,
+        )
+        assert tracked.returncode == 0, f"{args.frame} is not tracked, so a VM clone lacks it"
+
+        fits = {}
+        for model in models:
+            directory = tmp_path / model
+            directory.mkdir(exist_ok=True)
+            frame, _ = checks.build_analysis_frame(model, CATALOGUE[model].definition)
+            counts = frame["study"].value_counts().to_dict()
+            (directory / "fit_manifest.json").write_text(
+                json.dumps({"data": {"rows": len(frame), "source_row_counts": counts}})
+            )
+            fits[model] = str(directory)
+        # The check that run_profile makes for these arguments.
+        kind = "in_sample_fits" if args.in_sample else "external_fits"
+        frame, _ = checks.pns.load_frame(
+            str(SCRIPTS.parents[1] / args.frame), require_spoken=False, study=args.study,
+            **{kind: fits},
+        )
+        assert len(frame)
+        for scheme in args.bands:
+            assert checks._parse_bands(scheme)
+
+
+@requires_bash
+def test_the_memory_watcher_sees_every_script_that_fits():
+    source = (SCRIPTS.parent / "memwatch.ps1").read_text(encoding="utf-8")
+    pattern = re.search(r"\$Pattern = '([^']+)'", source).group(1)
+    fitting = {
+        word for argv in _planned("ABCD").values() for word in argv if word.endswith(".py")
     }
-    scored = set(argv[argv.index("--models") + 1].split(","))
-    assert scored <= refitted & set(CATALOGUE), sorted(scored - refitted)
+    assert fitting
+    unseen = {script for script in fitting if not re.search(pattern, script)}
+    assert not unseen, sorted(unseen)
+
+
+@pytest.fixture
+def pinned_checkout(tmp_path):
+    """A tagged checkout, its environment file and stand-ins for the VM's tools."""
+    checkout = tmp_path / "home" / "checkout"
+    (checkout / "scripts" / "vm").mkdir(parents=True)
+    shutil.copy2(SCRIPTS / "campaign.sh", checkout / "scripts" / "vm")
+    git = ["git", "-C", str(checkout), "-c", "user.name=test", "-c", "user.email=test",
+           "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
+    for command in (["init", "--quiet"], ["add", "--all"],
+                    ["commit", "--quiet", "-m", "test"], ["tag", "fits/2026-01-01"]):
+        subprocess.run([*git, *command], check=True)
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for name, body in {
+        "setsid": 'exec "$@"',
+        "systemd-run": 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"',
+        "pwsh": "exit 0",
+        "uv": "exit 0",
+        "pnpm": "exit 0",
+    }.items():
+        (tools / name).write_text(f"#!/bin/sh\n{body}\n")
+        (tools / name).chmod(0o755)
+    environment = {
+        **os.environ,
+        "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path / "home"),
+    }
+    environment.pop("VG_VM_ENV", None)
+    return checkout, tmp_path / "output", environment
+
+
+def _campaign(pinned_checkout, output, *arguments):
+    """Run the script by a relative path from the directory above the checkout."""
+    checkout, _, environment = pinned_checkout
+    env_file = checkout.parent / "vm.env"
+    env_file.write_text(f"DSE_VOCAB_GROWTH_OUTPUT_DIR='{output}'\n")
+    return subprocess.run(
+        ["bash", "checkout/scripts/vm/campaign.sh", *arguments],
+        cwd=checkout.parent, env={**environment, "VG_VM_ENV": str(env_file)},
+        text=True, capture_output=True, check=False, timeout=60,
+    )
+
+
+@requires_bash
+def test_launch_works_from_outside_the_checkout(pinned_checkout):
+    output = pinned_checkout[1]
+    result = _campaign(pinned_checkout, output, "launch", "B")
+    assert result.returncode == 0, result.stderr
+    assert "launched vg-campaign-" in result.stdout
+    done = output / "campaign/fits-2026-01-01/B-fit-ds.ok"
+    deadline = time.monotonic() + 30
+    while not done.exists() and time.monotonic() < deadline:
+        time.sleep(0.2)
+    assert done.exists()
+    usage = _campaign(pinned_checkout, output)
+    assert "campaign.sh plan" in usage.stdout
+
+
+@requires_bash
+def test_a_launch_that_cannot_start_is_not_reported_as_launched(pinned_checkout):
+    checkout, output, _ = pinned_checkout
+    (checkout.parents[1] / "tools" / "systemd-run").write_text("#!/bin/sh\nexit 1\n")
+    result = _campaign(pinned_checkout, output, "launch", "B")
+    assert result.returncode == 1
+    assert "launched" not in result.stdout
+    assert "stopped at once" in result.stderr
+
+
+@requires_bash
+def test_an_output_root_with_a_space_is_refused(pinned_checkout):
+    """Steps are split into words, so their paths cannot hold a space."""
+    result = _campaign(pinned_checkout, "/data/my output", "plan", "A")
+    assert result.returncode == 1
+    assert "may not contain a space" in result.stderr
+
+
+@requires_bash
+def test_bootstrap_writes_an_environment_file_that_keeps_its_values(pinned_checkout):
+    checkout, _, environment = pinned_checkout
+    home = checkout.parent
+    output, clone = home / "my output", home / "my clone"
+    result = subprocess.run(
+        ["bash", str(SCRIPTS / "bootstrap.sh"), "fits/2026-01-01",
+         "--output-root", str(output), "--checkout", str(clone)],
+        env={**environment, "VG_REPO_URL": str(checkout)},
+        text=True, capture_output=True, check=False, timeout=60,
+    )
+    env_file = home / ".config/vocabulary-growth/vm.env"
+    assert env_file.is_file(), result.stdout + result.stderr
+    values = subprocess.run(
+        ["bash", "-c", 'source "$1" && printf "%s\n" "$DSE_VOCAB_GROWTH_OUTPUT_DIR" '
+         '"$QUARTO_PYTHON" "$PYTENSOR_FLAGS"', "test", str(env_file)],
+        env=environment, text=True, capture_output=True, check=True,
+    ).stdout.splitlines()
+    assert values[:2] == [str(output), f"{clone}/.venv/bin/python"]
+    assert values[2].startswith("base_compiledir=/")
 
 
 def test_typically_developing_arms_run_serially_and_ds_arms_pool():

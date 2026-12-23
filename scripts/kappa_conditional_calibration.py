@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Conditional (GLMM) calibration of the Beta-Binomial dispersion prior.
 
-`scripts/`'s companion marginal calibration estimates the *total* spread of
-counts at an age: a free proportion per integer-age cell, one shared dispersion
-curve, nothing else. That is the right target for a model with no grouping
-structure (VG01, VG03), and it is what
+A marginal calibration estimates the *total* spread of counts at an age: a free
+proportion per integer-age cell, one shared dispersion curve, nothing else. That
+is the right target for a model with no grouping structure (VG01, VG03), and it
+is what
 ``notes/202608020829-kappa-and-eta-q-prior-recalibration.md`` §§1-2 and §18 used.
 
 It is the wrong target for a model that carries study and subject random
@@ -132,8 +132,8 @@ class Design:
         """Design matrix for the age mean.
 
         ``saturated`` spends one parameter per age cell, which the DS joint
-        frame (671 rows over a 12-46 month span) cannot afford; ``spline`` is
-        the cheaper alternative for those. The two agree to ~3% on every frame
+        frame, with few rows in each cell, cannot afford; ``spline`` is the
+        cheaper alternative for it. The two agree to ~3% on every frame
         dense enough to carry both -- ``--mean-sweep`` is what checks that, and
         it is also what showed the DS frame is *not* stable enough to calibrate
         from.
@@ -308,6 +308,8 @@ class Result:
     excess_old: float
     theta: np.ndarray
     converged: bool
+    #: Log-scale standard errors and correlations of tau, kappa_min and the two
+    #: excesses, in that order. ``None`` unless requested; see `_curvature`.
     se: np.ndarray | None = None
     corr: np.ndarray | None = None
     #: subject loading at the old anchor when fitted with ``loading=True``;
@@ -341,19 +343,46 @@ class Result:
             f"kappa({oa:.0f} mo)={self.kappa_old:8.1f} "
             f"(excess {self.excess_old:.1f})",
         ]
-        if self.se is not None:
+        if self.se is not None and not np.isfinite(self.se).any():
+            lines.append("    log-scale SE: unavailable (the curvature at the "
+                         "optimum is not positive definite)")
+        elif self.se is not None:
+            tau_se = f"{self.se[0]:.3f}" if np.isfinite(self.se[0]) else "fixed"
             lines.append(
-                f"    log-scale SE: tau {self.se[0]:.3f}  "
+                f"    log-scale SE: tau {tau_se}  "
                 f"kappa_min {self.se[1]:.3f}  excess_young {self.se[2]:.3f}  "
                 f"excess_old {self.se[3]:.3f}"
             )
-        if self.corr is not None:
+        if self.corr is not None and np.isfinite(self.corr[0, 1:]).all():
             lines.append(
                 f"    corr(log tau, .): kappa_min {self.corr[0, 1]:+.3f}  "
                 f"excess_young {self.corr[0, 2]:+.3f}  "
                 f"excess_old {self.corr[0, 3]:+.3f}"
             )
         return "\n".join(lines)
+
+
+def _curvature(hessian, layout, *, tau_fixed):
+    """Standard errors and correlations of tau and the kappa terms, on the log scale.
+
+    A pinned `tau` does not enter the likelihood, so its row of the Hessian is
+    zero. It is left out of the inversion and reported as NaN. Every entry is NaN
+    when the remaining matrix is not positive definite: the optimum then has no
+    usable curvature approximation.
+    """
+    free = np.array([i for i in range(layout["n_params"])
+                     if not (tau_fixed and i == layout["log_tau"])])
+    free = np.ix_(free, free)
+    cov = np.full(hessian.shape, np.nan)
+    try:
+        np.linalg.cholesky(hessian[free])
+        cov[free] = np.linalg.inv(hessian[free])
+    except np.linalg.LinAlgError:
+        pass
+    idx = [layout[key] for key in ("log_tau", "log_kmin", "log_ey", "log_eo")]
+    cov = cov[np.ix_(idx, idx)]
+    se = np.sqrt(np.diag(cov))
+    return se, cov / np.outer(se, se)
 
 
 def fit(design, anchor_ages, *, n_nodes=DEFAULT_NODES, tau_fixed=None, x0=None,
@@ -404,15 +433,8 @@ def fit(design, anchor_ages, *, n_nodes=DEFAULT_NODES, tau_fixed=None, x0=None,
 
     se = corr = None
     if standard_errors:
-        idx = [layout["log_tau"], layout["log_kmin"],
-               layout["log_ey"], layout["log_eo"]]
-        try:
-            cov = np.linalg.inv(np.asarray(jax.hessian(nll)(jnp.asarray(res.x)), float))
-            sub = cov[np.ix_(idx, idx)]
-            se = np.sqrt(np.abs(np.diag(sub)))
-            corr = sub / np.outer(se, se)
-        except np.linalg.LinAlgError:
-            pass
+        hessian = np.asarray(jax.hessian(nll)(jnp.asarray(res.x)), float)
+        se, corr = _curvature(hessian, layout, tau_fixed=tau_fixed is not None)
 
     return Result(
         design=design,
@@ -475,10 +497,8 @@ def _subject_key(df):
 def univariate_frame(definition, **basis):
     """VG11 / VG12: one outcome out of 810, study + subject random intercepts.
 
-    Mirrors ``prepare_univariate_re_data`` — same columns and, crucially, the
-    same registered language scope. This used to omit ``td_languages`` and so
-    calibrated on the loader's English-only default: 16,235 rows against
-    VG11's registered 18,500 and 5,997 against VG12's 7,049 (#240 §3.6).
+    Mirrors ``prepare_univariate_re_data``: the same columns and the same
+    registered language scope, which the loader would otherwise default to English.
     """
     y_col = definition.outcome.value
     columns = ["age", y_col, "study", "subject_id"]
@@ -506,14 +526,11 @@ def bivariate_frames(definition, **basis):
     """Joint models: understood out of 810, and spoken out of understood (q).
 
     Mirrors ``prepare_bivariate_re_data`` -- same columns, age bound, language
-    scope, us_01 ceiling exclusion and study minimum. (The language scope used
-    to be omitted, so VG13 calibrated on the English-only default: 5,406 rows
-    against its registered 6,356 — #240 §3.6.) The spoken design is the *nested* scale
-    of ``nested_outcome_spec``: spoken successes out of that child's observed
-    understood count, with mean q. Rows the engine falls back to the marginal
-    (spoken-out-of-810) likelihood for are excluded and counted in
-    ``n_excluded_scale_rows``; on the DS frame that is a large minority, which is
-    one reason its `kappa_s` is not calibrated from here.
+    scope, us_01 ceiling exclusion and study minimum. The spoken design is the
+    *nested* scale of ``nested_outcome_spec``: spoken successes out of that
+    child's observed understood count, with mean q. Rows the engine falls back to
+    the marginal (spoken-out-of-810) likelihood for are excluded and counted in
+    ``n_excluded_scale_rows``. On the DS frame that is a large minority.
     """
     columns = ["age", "understood", "spoken", "study", "subject_id"]
     load_columns = list(columns)
@@ -628,10 +645,14 @@ POOLS = {
 # --------------------------------------------------------------------------
 
 
-def run_pool(key, *, nodes=DEFAULT_NODES, basis=None, anchors=None):
+def _pool_at(key, anchors=None):
+    """The registered pool, read at ``anchors`` when they are given."""
     pool = POOLS[key]
-    if anchors is not None:
-        pool = replace(pool, anchors=tuple(float(a) for a in anchors))
+    return pool if anchors is None else replace(pool, anchors=tuple(map(float, anchors)))
+
+
+def run_pool(key, *, nodes=DEFAULT_NODES, basis=None, anchors=None):
+    pool = _pool_at(key, anchors)
     design = pool.design(**(basis or {}))
     print(f"\n{'=' * 78}\n{pool.label}   anchors={pool.anchors}")
     print(" ", design.describe(), flush=True)
@@ -664,14 +685,14 @@ def run_pool(key, *, nodes=DEFAULT_NODES, basis=None, anchors=None):
     return conditional, marginal
 
 
-def run_recovery(key, *, nodes=DEFAULT_NODES, basis=None):
+def run_recovery(key, *, nodes=DEFAULT_NODES, basis=None, anchors=None):
     """Simulate from two opposite truths on the real design and refit both.
 
-    Run this with the same ``basis`` the pool would be calibrated under —
-    a design that recovers a known truth with one mean model says nothing about
-    another.
+    The refit uses the requested ``basis``, which should be the one the pool would
+    be calibrated under: a design that recovers a known truth with one mean model
+    says nothing about another.
     """
-    pool = POOLS[key]
+    pool = _pool_at(key, anchors)
     base = pool.design(**(basis or {}))
     print(f"\n{'=' * 78}\nrecovery on {pool.label}\n  {base.describe()}", flush=True)
 
@@ -689,22 +710,24 @@ def run_recovery(key, *, nodes=DEFAULT_NODES, basis=None):
               f"{truth['kappa_min'] + truth['excess_old']:.1f}", flush=True)
         for seed in (11, 12):
             y = simulate(base, anchor_ages=pool.anchors, seed=seed, **truth)
+            # `base` has already dropped its sparse cells.
             sim = Design(
                 age=base.age, y=y, n_trials=base.n_trials,
-                subject=base.subject_idx, study=base.study_idx, min_cell=1,
+                subject=base.subject_idx, study=base.study_idx,
+                **{**(basis or {}), "min_cell": 1},
             )
             print(fit(sim, pool.anchors, n_nodes=nodes).summary(
                 label=f"seed {seed}: "), flush=True)
 
 
-def run_loading(key, *, nodes=DEFAULT_NODES, basis=None):
+def run_loading(key, *, nodes=DEFAULT_NODES, basis=None, anchors=None):
     """Compare constant and age-varying subject loadings in this calibration model.
 
     This diagnostic asks whether a changing subject scale improves fit beyond the
     constant-intercept calibration. Some registered models already use slopes or
     age-varying effects; the diagnostic does not reproduce all their structures.
     """
-    pool = POOLS[key]
+    pool = _pool_at(key, anchors)
     if not pool.subject_effects:
         print(f"\n{'=' * 78}\n{pool.label}\n  no subject effect — nothing to vary")
         return None
@@ -730,9 +753,7 @@ def run_mean_sweep(key, *, nodes=DEFAULT_NODES, anchors=None):
 
     A pool whose kappa moves with the mean model cannot be calibrated from.
     """
-    pool = POOLS[key]
-    if anchors is not None:
-        pool = replace(pool, anchors=tuple(float(a) for a in anchors))
+    pool = _pool_at(key, anchors)
     ya, oa = int(pool.anchors[0]), int(pool.anchors[1])
     print(f"\n{'=' * 78}\nmean sweep -- {pool.label}   anchors={pool.anchors}")
     print(f"  {'mean':>16} {'tau':>7} {'kappa_min':>10} "
@@ -767,9 +788,9 @@ def main(argv=None):
                         help="diagnostic: refit with an age-varying subject loading "
                              "to see how much of kappa is subject-scale drift")
     parser.add_argument("--mean", choices=("saturated", "spline"), default="saturated",
-                        help="mean model for --recover and the default fit "
+                        help="mean model for every mode except --mean-sweep "
                              "(default %(default)s; the DS joint frame needs spline, "
-                             "since the cell rule drops half its rows)")
+                             "because it has too few rows in many age cells)")
     parser.add_argument("--anchors", default=None,
                         help="override the pool's anchor ages, as YOUNG,OLD "
                              "(e.g. 18,72). The prior is placed at whatever "
@@ -797,11 +818,11 @@ def main(argv=None):
 
     for key in keys:
         if args.recover:
-            run_recovery(key, nodes=args.nodes, basis=basis)
+            run_recovery(key, nodes=args.nodes, basis=basis, anchors=anchors)
         elif args.mean_sweep:
             run_mean_sweep(key, nodes=args.nodes, anchors=anchors)
         elif args.loading:
-            run_loading(key, nodes=args.nodes, basis=basis)
+            run_loading(key, nodes=args.nodes, basis=basis, anchors=anchors)
         else:
             run_pool(key, nodes=args.nodes, basis=basis, anchors=anchors)
     return 0

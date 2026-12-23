@@ -143,11 +143,7 @@ def _precision_from_float_format(float_format: str) -> int:
     return 4
 
 
-# Backwards-compatible re-exports of the private formatter names used by a
-# few callers and tests that reached into the module.
 __all__ = [
-    "_format_duration",
-    "_format_value",
     "config_table",
     "console",
     "dataframe_table",

@@ -72,19 +72,6 @@ def test_override_is_expanded_and_absolute():
     assert env.output_root() == _resolved("~/foo/../foo")
 
 
-def test_legacy_attributes_resolve_dynamically():
-    # The historical module constants are now PEP 562 shims that honour overrides.
-    env.set_output_root(SCRATCH_ROOT)
-    assert env.OUTPUT_DIR == env.output_root() == _resolved(SCRATCH_ROOT)
-    assert env.MODELS_OUTPUT_DIR == env.models_output_dir()
-    assert env.COMPARISONS_OUTPUT_DIR == env.comparisons_output_dir()
-
-
-def test_unknown_attribute_still_raises():
-    with pytest.raises(AttributeError):
-        _ = env.DOES_NOT_EXIST
-
-
 def test_report_figs_dir_stays_repo_local(monkeypatch):
     monkeypatch.setenv(env.OUTPUT_DIR_ENV_VAR, SCRATCH_ROOT)
     assert env.REPORT_FIGS_DIR.startswith(env.ROOT_DIR)

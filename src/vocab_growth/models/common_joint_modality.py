@@ -71,6 +71,9 @@ from vocab_growth.models.build_utils import (
 )
 from vocab_growth.models.calibration import write_trace_calibration
 from vocab_growth.models.common import (
+    BUILD_STAGE_NAME,
+    PREPARE_STAGE_NAME,
+    PRIORS_STAGE_NAME,
     AnchoredKappaPriors,
     BaseModelConfiguration,
     ModelFitContext,
@@ -128,6 +131,7 @@ from vocab_growth.models.observation_arrays import (
 )
 from vocab_growth.models.observation_arrays import (
     prepare_joint_observations,
+    recorded_totals,
     sex_contrast_codes,
 )
 from vocab_growth.models.study_effects import informed_studies, zero_sum_study_offsets
@@ -153,9 +157,6 @@ from vocab_growth.reporting import (
 )
 
 EPSILON = math_constants.EPSILON
-
-
-
 
 
 # ============================================================
@@ -570,13 +571,10 @@ def build_joint_analysis_frame(
             )
         )
 
-    # Fail closed on a missing nz_01 source: this block used to tolerate an
-    # absent CSV so the model "still builds", which silently fitted VG15
-    # without all 111 nz_01 composition observations while the build banner
-    # reported include_nz01_cells=True (issue #266). The file has been
-    # committed since `abfcc3b`, and tests that need a fixture pool write
-    # their own CSV, so absence now means a broken checkout, not a supported
-    # configuration.
+    # Fail closed on a missing nz_01 source (issue #266): building without it
+    # would drop every nz_01 composition row while the build banner reported
+    # include_nz01_cells=True. The file is committed, so its absence means a
+    # broken checkout.
     if use_nz01_cells:
         nz01_csv = os.path.join(local_env.DATA_DIR, "vocab_data_nz_01.csv")
         if not os.path.exists(nz01_csv):
@@ -1303,16 +1301,13 @@ def build_model_graph(
             z_low=sa_young_z,
             z_mid=sa_peak_z,
             z_hi=sa_old_z,
-            # Optional: estimate the peak age rather than assert it. Read from the
-            # definition so no configuration class changes -- adding a field to a
-            # definition class invalidates every existing fit of that class, and
-            # nothing here should do that until the change is chosen deliberately.
+            # Optional: estimate the peak age rather than assert it.
             cfg_peak=(
                 pz.Beta(
                     alpha=definition.sign_peak_prior[0],
                     beta=definition.sign_peak_prior[1],
                 )
-                if getattr(definition, "sign_peak_prior", None) is not None
+                if definition.sign_peak_prior is not None
                 else None
             ),
             cfg_ell=config.ell_unit_sign_dist,
@@ -1668,12 +1663,12 @@ def prior_predictive_checks(context: JointContext):
         ("spoken", p_s, "Words spoken", "prior_samples_s"),
         ("signed", p_sign, "Words signed", "prior_samples_sign"),
     ]:
-        observed = analysis_df[analysis_df[y_col].notna()]
+        observed = recorded_totals(analysis_df, y_col).dropna()
         fig = plot_prior_samples(
             x_plot,
             samples,
-            observed["age"],
-            observed[y_col],
+            analysis_df.loc[observed.index, "age"],
+            observed,
             n_trials=context.model_data.n_trials,
             x_label="Age (months)",
             y_label=y_label,
@@ -1730,15 +1725,10 @@ def diagnostics(context: JointContext, definition: JointModelDefinition):
     engine, and the same remedy -- ``scripts/wave_forward_score.py`` is the
     forward-chaining score that replaces what is suppressed here.
 
-    ``definition`` is taken for the pair plot's ordering, which is issue #233's
-    problem on this engine: ArviZ caps the grid at ``floor(sqrt(max_subplots))``
-    -- six variables -- and this engine led with ``psi`` and ``conc`` and then
-    took build order, which puts the mean functions first. So VG25's
-    ``beta_sign_lag``, built eighteenth, never rendered, and neither did any of
-    VG24's three child correlations -- while both reports send the reader to the
-    pair plot to inspect exactly those. The ordering now comes from
-    :func:`~vocab_growth.models.diagnostics_utils.pair_plot_priority`, one
-    implementation shared with the bivariate engine.
+    ``definition`` sets the pair plot's ordering (issue #233). ArviZ caps the grid
+    at six variables and build order puts the mean functions first, so without
+    :func:`~vocab_growth.models.diagnostics_utils.pair_plot_priority` the
+    parameters that distinguish VG24 and VG25 would not be drawn.
     """
     _prioritise = pair_plot_var_names_fn(
         definition, set(context.trace.posterior.data_vars)
@@ -1755,10 +1745,8 @@ def diagnostics(context: JointContext, definition: JointModelDefinition):
                 ("y_sign_obs", "words signed"),
             ),
             # Every factor of an administration, the two composition terms
-            # included (issue #266 finding 4). Those terms are what identify
-            # `psi`, this model's headline association, and the per-outcome
-            # scores above omit them entirely -- so before this the LOO never
-            # scored the quantity the model exists to estimate.
+            # included (issue #266 finding 4). Those terms identify `psi`, this
+            # model's headline association, and the per-outcome scores omit them.
             administration_factors=JOINT_FACTORS,
         )
         return
@@ -2063,9 +2051,7 @@ def posterior_summary(context: JointContext):
     od = context.reporting.output_dir
     # Per-quantity reporting caps (vocab_growth.reporting_ages). r and p_any are
     # ratios of understood built from the signed ratio, so the tighter of the
-    # comprehension and signing caps binds; until #238 both tables carried the
-    # signing cap alone, so they ran to 84 months beside figures that (correctly)
-    # stopped at 72.
+    # comprehension and signing caps binds.
     config = context.model_config
     understood_cap = reporting_ages.max_age_for(
         config, reporting_ages.ReportedQuantity.UNDERSTOOD
@@ -2079,24 +2065,10 @@ def posterior_summary(context: JointContext):
     sign_ratio_cap = reporting_ages.max_age_for_sign_ratio(config)
 
     def probability_summary(X, draws, prefix, label, max_age=None):
-        Ey = draws * n_trials
-        p_o = intervals.bands(draws, ci_prob, ci_kind, sample_axis=1)
-        p_i = intervals.bands(draws, inner, ci_kind, sample_axis=1)
-        Ey_o = intervals.bands(Ey, ci_prob, ci_kind, sample_axis=1)
-        Ey_i = intervals.bands(Ey, inner, ci_kind, sample_axis=1)
-        d = pd.DataFrame({
-            "age_months": X,
-            f"p_{prefix}_median": np.median(draws, axis=1),
-            f"p_{prefix}_ci50_lo": p_i[:, 0],
-            f"p_{prefix}_ci50_hi": p_i[:, 1],
-            f"p_{prefix}_ci_lo": p_o[:, 0],
-            f"p_{prefix}_ci_hi": p_o[:, 1],
-            f"Ey_{prefix}_median": np.median(Ey, axis=1),
-            f"Ey_{prefix}_ci50_lo": Ey_i[:, 0],
-            f"Ey_{prefix}_ci50_hi": Ey_i[:, 1],
-            f"Ey_{prefix}_ci_lo": Ey_o[:, 0],
-            f"Ey_{prefix}_ci_hi": Ey_o[:, 1],
-        })
+        d = pd.DataFrame({"age_months": X})
+        posterior_analysis.add_probability_columns(
+            d, f"_{prefix}", draws, n_trials=n_trials, ci_prob=ci_prob, interval_kind=ci_kind
+        )
         d = posterior_analysis.trim_reported_ages(d, max_age)
         d.to_csv(os.path.join(od, f"posterior_summary_{prefix}.csv"), index=False)
         dataframe_table(d.round(3), title=label, show_index=False)
@@ -2139,21 +2111,15 @@ def posterior_summary(context: JointContext):
     # what probability_summary reports at query ages, which likewise has no Y_*
     # or bucket columns.
     #
-    # n_obs must count the administrations that observed *this* outcome, as the
-    # other engines do by passing their per-outcome x_obs; the three outcomes
-    # have different coverage here, so the whole frame's ages would report the
-    # same total for all three and overstate every one of them.
+    # n_obs counts the administrations that recorded this outcome, including
+    # those that recorded it as cross-tab cells.
     analysis_df = context.analysis_df
     for draws, suffix, column, label in (
         (s.p_u_plot, "u", "understood", "words understood"),
         (s.p_u_plot * s.q_plot, "s", "spoken", "words spoken"),
         (s.p_u_plot * s.r_plot, "sign", "signed", "words signed"),
     ):
-        observed_ages = (
-            analysis_df.loc[analysis_df[column].notna(), "age"]
-            if column in analysis_df.columns
-            else None
-        )
+        observed_ages = analysis_df.loc[recorded_totals(analysis_df, column).notna(), "age"]
         emit_monthly_summary(
             output_dir=od,
             X_plot=s.X_plot,
@@ -2174,27 +2140,12 @@ def posterior_summary(context: JointContext):
         )
 
     # Data-identified p_any vs independence (expected counts)
-    Ey = s.p_any_query * n_trials
-    Ey_i = s.p_any_indep_query * n_trials
-    p_any_o = intervals.bands(s.p_any_query, ci_prob, ci_kind, sample_axis=1)
-    p_any_in = intervals.bands(s.p_any_query, inner, ci_kind, sample_axis=1)
-    Ey_o = intervals.bands(Ey, ci_prob, ci_kind, sample_axis=1)
-    Ey_in = intervals.bands(Ey, inner, ci_kind, sample_axis=1)
-    pany = pd.DataFrame({
-        "age_months": s.X_query,
-        "p_any_median": np.median(s.p_any_query, axis=1),
-        "p_any_ci50_lo": p_any_in[:, 0],
-        "p_any_ci50_hi": p_any_in[:, 1],
-        "p_any_ci_lo": p_any_o[:, 0],
-        "p_any_ci_hi": p_any_o[:, 1],
-        "Ey_any_median": np.median(Ey, axis=1),
-        "Ey_any_ci50_lo": Ey_in[:, 0],
-        "Ey_any_ci50_hi": Ey_in[:, 1],
-        "Ey_any_ci_lo": Ey_o[:, 0],
-        "Ey_any_ci_hi": Ey_o[:, 1],
-        "p_any_indep_median": np.median(s.p_any_indep_query, axis=1),
-        "Ey_any_indep_median": np.median(Ey_i, axis=1),
-    })
+    pany = pd.DataFrame({"age_months": s.X_query})
+    posterior_analysis.add_probability_columns(
+        pany, "_any", s.p_any_query, n_trials=n_trials, ci_prob=ci_prob, interval_kind=ci_kind
+    )
+    pany["p_any_indep_median"] = np.median(s.p_any_indep_query, axis=1)
+    pany["Ey_any_indep_median"] = np.median(s.p_any_indep_query * n_trials, axis=1)
     # Total expressive is conditioned on understood and a function of the
     # signed ratio, so the tighter of those two caps binds
     # (reporting_ages.max_age_for_sign_ratio).
@@ -2424,7 +2375,7 @@ def run_joint_plots(context: JointContext):
         color="C0",
         label="Expressive vocabulary as a multiple of spoken",
     )
-    ax.axhline(1.0, ls=":", color="grey", label="speech alone")
+    ax.axhline(1.0, ls=":", color=plot_styles.MUTED_TEXT_COLOUR, label="speech alone")
     ax.set_xlabel("Age (months)")
     ax.set_ylabel("p_any / spoken")
     ax.legend(loc="upper right", frameon=True)
@@ -2463,8 +2414,7 @@ def run_joint_plots(context: JointContext):
     # here can be refreshed by a replot, while the same table moved into
     # `posterior_summary` could only be refreshed by a reporting-quality refit. The
     # next time a reporting cap moves, that is the difference between minutes and
-    # multiple gigabytes. (Recorded until now only in a `KNOWN_STALE` comment inside
-    # tests/test_reporting_age_policy.py.)
+    # multiple gigabytes.
     _signing_milestones(X_sign, sign_only_w, both_w, speak_only_w, ci_prob).to_csv(
         os.path.join(od, "signing_milestones.csv"), index=False
     )
@@ -2472,7 +2422,9 @@ def run_joint_plots(context: JointContext):
     # 3) psi posterior
     fig, ax = plt.subplots(figsize=plot_styles.FIGSIZE_MD)
     ax.hist(s.psi, bins=60, color="C4", alpha=0.8)
-    ax.axvline(1.0, ls=":", color="grey", label="independence (psi=1)")
+    ax.axvline(
+        1.0, ls=":", color=plot_styles.MUTED_TEXT_COLOUR, label="independence (psi=1)"
+    )
     ax.axvline(
         float(np.median(s.psi)),
         ls="-",
@@ -2512,10 +2464,11 @@ def run_joint_plots(context: JointContext):
     # then added, so the knot need not be the maximum of the fitted curve
     # (#238). This table is the quantity to quote as "the age at which the
     # signed ratio peaks"; the knot position is a parameter, reported as such.
-    # Schema matches expected_learning_rate_peak.csv (#234): median + HDI over
-    # the draws whose maximum is interior, and the boundary share as the
-    # censoring disclosure. multi_peak_draw_share flags GP-induced multimodality
-    # (more than one local maximum), which would make "the" peak ill-defined.
+    # Median and HDI over the draws whose maximum is interior, with the boundary
+    # share as the censoring disclosure. expected_learning_rate_peak.csv differs:
+    # it summarises every draw and uses the reporting interval kind.
+    # multi_peak_draw_share flags GP-induced multimodality (more than one local
+    # maximum), which would make "the" peak ill-defined.
     r_grid = s.r_plot[keep_sign, :]
     peak_idx = np.argmax(r_grid, axis=0)
     boundary = (peak_idx == 0) | (peak_idx == r_grid.shape[0] - 1)
@@ -2538,8 +2491,7 @@ def run_joint_plots(context: JointContext):
     ).to_csv(os.path.join(od, "signed_ratio_peak.csv"), index=False)
 
     # 5) Four-cell PPC (observed vs predicted cell totals), one panel per
-    # source. This was a single figure named and titled uk_02 until #238, while
-    # its bars aggregated every within-understood four-cell source; the per-study
+    # source (#238): the per-study
     # associations differ severalfold, so an aggregate can hide offsetting
     # source-specific errors as well as mislabelling what is shown.
     lo, hi = 100 * (1 - ci_prob) / 2, 100 * (1 + ci_prob) / 2
@@ -2628,13 +2580,13 @@ def joint_stages(
     simulated analysis frame (see :mod:`vocab_growth.recovery.refit`).
     """
     return [
-        ("Prepare data", lambda ctx: prepare_joint_data(ctx, definition)),
+        (PREPARE_STAGE_NAME, lambda ctx: prepare_joint_data(ctx, definition)),
         (
-            "Priors and hyperparameters",
+            PRIORS_STAGE_NAME,
             lambda ctx: configure_joint_priors(ctx, definition),
         ),
         (
-            "Model definition and initialisation",
+            BUILD_STAGE_NAME,
             lambda ctx: build_model(ctx, definition),
         ),
         ("Prior predictive checks", prior_predictive_checks),

@@ -9,6 +9,7 @@ Helper-only tests would miss references to fields an engine does not supply.
 import inspect
 from types import SimpleNamespace
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
@@ -76,6 +77,18 @@ def test_emit_monthly_summary_handles_absent_predictive_draws(tmp_path):
     assert (tmp_path / "expected_counts_by_month_sign.png").exists()
 
 
+@pytest.mark.parametrize(("suffix", "colour"), [("u", "C0"), ("s", "C1"), ("sign", "C2"), (None, "C0")])
+def test_the_monthly_figure_uses_the_colour_of_its_outcome(tmp_path, suffix, colour):
+    X_plot, p_plot, y_plot = _grid()
+    plots: dict = {}
+    common.emit_monthly_summary(
+        output_dir=str(tmp_path), X_plot=X_plot, p_plot=p_plot, y_plot=y_plot,
+        X_obs=pd.Series([12.0]), n_trials=810, ci_prob=0.89, suffix=suffix, plots=plots,
+    )
+    (figure,) = plots.values()
+    assert figure.axes[0].lines[0].get_color() == colour
+
+
 @pytest.mark.parametrize(
     "helper, samples_class, outcomes",
     [
@@ -94,6 +107,25 @@ def test_outcome_plot_helpers_accept_the_p_plot_argument(helper, samples_class, 
     for outcome in outcomes:
         assert f"p_{outcome}_plot" in fields
         assert f"y_{outcome}_plot" in fields
+
+
+@pytest.mark.parametrize("helper", [cb._run_bivariate_outcome_plots, ct._run_trivariate_outcome_plots])
+def test_outcome_plot_helpers_leave_no_figure_open(helper, tmp_path):
+    """One process can report many models, and pyplot keeps every open figure."""
+    X_plot, p_plot, y_plot = _grid()
+    ages = np.array([12.0, 24.0, 48.0])
+    at_ages = [int(np.argmin(np.abs(X_plot - age))) for age in ages]
+    kappa = np.full_like(p_plot, 20.0)
+    opened = plt.get_fignums()
+    helper(
+        SimpleNamespace(X_plot=X_plot, X_query=ages), y_plot, y_plot[at_ages],
+        np.log(p_plot / (1 - p_plot)), p_plot, kappa, kappa[at_ages],
+        pd.Series([12.0, 24.0]), pd.Series([5, 100]), n_trials=810, ci_prob=0.89,
+        interval_kind="eti", output_dir=str(tmp_path), suffix="u",
+        outcome_label="Words understood", y_label="Words understood",
+    )
+    assert (tmp_path / "posterior_predictive_count_distributions_u.csv").exists()
+    assert plt.get_fignums() == opened
 
 
 def test_joint_engine_reads_only_fields_its_samples_have():
@@ -148,16 +180,7 @@ def test_n_obs_counts_only_the_administrations_observing_that_outcome(tmp_path):
     assert int(understood["n_obs"].sum()) == 5
 
 
-def test_joint_engine_scopes_n_obs_per_outcome():
-    """The joint engine's monthly block must filter its X_obs by outcome column."""
-    source = inspect.getsource(cj.posterior_summary)
-    assert "emit_monthly_summary" in source
-    # It must select on the outcome column rather than handing over the frame.
-    assert 'analysis_df[column].notna()' in source
-    assert 'X_obs=context.analysis_df["age"]' not in source
-
-
-def test_weighted_monthly_tables_report_observations_per_outcome(tmp_path, monkeypatch):
+def test_weighted_monthly_tables_report_observations_per_outcome(tmp_path):
     frame = pd.DataFrame({
         "age": [12.0, 12.0, 13.0],
         "study_code": [0, 0, 0],
@@ -165,18 +188,14 @@ def test_weighted_monthly_tables_report_observations_per_outcome(tmp_path, monke
         "spoken": [np.nan, 2, np.nan],
     })
     ages = np.array([12.0, 13.0])
-    logits = np.zeros((2, 4))
-    offsets = np.zeros((1, 4))
-    monkeypatch.setattr(
-        cb, "study_marginal_inputs",
-        lambda context, definition: (ages, logits, logits, offsets, offsets, frame, None),
-    )
+    half = np.full((2, 4), 0.5)
+    marginals = SimpleNamespace(ages=ages, frame=frame, weighted_u=half, weighted_s=half)
     context = SimpleNamespace(
         analysis_df=frame,
         reporting=SimpleNamespace(ci_prob=0.89, interval_kind="eti", output_dir=tmp_path),
         dataframes={},
     )
-    tables = cb.write_weighted_monthly_summaries(context, 810)
+    tables = cb.write_weighted_monthly_summaries(context, marginals, 810)
     assert tables["u"]["n_obs"].tolist() == [1, 1]
     assert tables["s"]["n_obs"].tolist() == [1, 0]
 

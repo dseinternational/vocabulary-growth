@@ -53,6 +53,9 @@ from vocab_growth.models.build_utils import (
 )
 from vocab_growth.models.calibration import write_trace_calibration
 from vocab_growth.models.common import (
+    BUILD_STAGE_NAME,
+    PREPARE_STAGE_NAME,
+    PRIORS_STAGE_NAME,
     AnchoredKappaPriors,
     BaseModelConfiguration,
     ModelFitContext,
@@ -69,7 +72,11 @@ from vocab_growth.models.common import (
 )
 from vocab_growth.models.common import diagnostics as _shared_diagnostics
 from vocab_growth.models.common import sample as _shared_sample
-from vocab_growth.models.definitions import BivariateModelDefinition, clamp_targets
+from vocab_growth.models.definitions import (
+    BivariateModelDefinition,
+    clamp_targets,
+    refuse_unsupported_options,
+)
 from vocab_growth.models.diagnostics_utils import pair_plot_var_names_fn
 from vocab_growth.models.gp_utils import GPGrid, trend_and_gp
 from vocab_growth.models.likelihood_utils import (
@@ -157,11 +164,9 @@ class BivariateModelConfiguration(BaseModelConfiguration):
 class BivariateModelSamples:
     """Posterior and predictive samples from the bivariate model.
 
-    Plot- and query-grid quantities only: the observation-level posterior
-    (``f_u_obs``, ``p_u_obs``, ``h_obs``, ``q_obs``, ``f_s_obs``, ``p_s_obs``,
-    ``z_obs``) used to be extracted as well, at ``n_obs x n_samples`` each, and
-    nothing read it; since 2026-08-23 the sampler does not store those
-    variables at all (:func:`vocab_growth.fit_artifacts.sampled_variable_names`).
+    Plot- and query-grid quantities only. The sampler does not store the
+    observation-level posterior
+    (:func:`vocab_growth.fit_artifacts.sampled_variable_names`).
     """
 
     # Shared age grids
@@ -218,6 +223,24 @@ BivariateContext = ModelFitContext[BivariateModelConfiguration, BivariateModelSa
 # ============================================================
 
 
+#: Options on the shared definition class that only the random-effect engine reads.
+_RE_ENGINE_ONLY = (
+    "min_study_observations",
+    "max_age_months",
+    "one_observation_per_subject",
+    "dse_native_only",
+    "exclude_studies",
+    "use_subject_re_u",
+    "use_subject_re_q",
+    "use_cross_lag",
+    "anchor_g_u_at_ref",
+    "anchor_g_q_at_ref",
+    "sex_effect_sigma",
+    "sex_known_only",
+    "study_age_slope_sigma",
+)
+
+
 def build_bivariate_analysis_frame(
     definition: BivariateModelDefinition,
 ) -> tuple[pd.DataFrame, dict]:
@@ -227,6 +250,7 @@ def build_bivariate_analysis_frame(
     recompute the frame (and its exact hash) without a fit context — see
     :mod:`vocab_growth.analysis_frames` (issue #266 finding 1).
     """
+    refuse_unsupported_options(definition, _RE_ENGINE_ONLY, engine="bivariate")
     columns = ["age", "understood", "spoken"]
     if definition.exclude_us01_spoken_ceiling:
         columns.extend(["study", "survey_vocab_max"])
@@ -410,9 +434,7 @@ def configure_bivariate_priors(
     # --- Cross-lag coefficient prior (VG16) ---
     # Emitted as its own artefact so the report can put a prior figure beside
     # the beta_lag posterior — the shared trajectory prior predictives cannot
-    # isolate this term (issue #242). A full effect-scale prior predictive
-    # (the prior translated into q shifts over the empirical x_lag range)
-    # remains registered follow-up work in #242.
+    # isolate this term (issue #242).
     if getattr(definition, "use_cross_lag", False):
         if context.report_build:
             heading("Cross-lag coefficient prior", style="bold cyan")
@@ -483,27 +505,7 @@ def build_model_graph(
     definition: BivariateModelDefinition,
 ) -> BuildReport:
     """Build the bivariate PyMC model."""
-    unsupported = [
-        name
-        for name, is_set in (
-            ("sex_effect_sigma / sex_known_only", sex_covariate.needs_sex_column(definition)),
-            (
-                "study_age_slope_sigma",
-                getattr(definition, "study_age_slope_sigma", None) is not None,
-            ),
-        )
-        if is_set
-    ]
-    if unsupported:
-        # These fields are on the class this engine shares with the random-effect
-        # one, and the random-effect engine is the only one that implements them.
-        # Refused here rather than ignored: a definition that asks for a term and
-        # fits without it would report a model it is not.
-        raise ValueError(
-            f"{definition.model_id} sets {', '.join(unsupported)}, which the bivariate "
-            "engine without random effects does not implement; use the bivariate_re "
-            "engine."
-        )
+    refuse_unsupported_options(definition, _RE_ENGINE_ONLY, engine="bivariate")
     build_report = BuildReport()
     config = context.model_config
 
@@ -607,7 +609,7 @@ def build_model_graph(
         "Derived quantities",
         [
             ("HSGP basis size (m)", M),
-            ("HSGP boundary factor (L)", L),
+            ("HSGP boundary (L)", L),
             ("Slope anchors (z-score)", (slope_age_a_z, slope_age_b_z)),
             ("Length-scale range (z-score)", (ell_low_z, ell_high_z)),
             *kappa_anchor_derived_rows(
@@ -911,10 +913,8 @@ def extract_model_samples(trace: xr.DataTree) -> BivariateModelSamples:
     p_s_plot_subject_marginal = _optional_posterior_predictive(
         trace, "p_s_plot_subject_marginal", "plot_id"
     )
-    # Optional for the same reason and one more: no fit made before 2026-09-07
-    # stores them at all (issue #233), so requiring them would make every
-    # existing fit unreadable by this extractor rather than merely unable to
-    # report one estimand.
+    # Optional for the same reason: fits made before 2026-09-07 do not store
+    # them, and can still report every other estimand.
     q_query_subject_marginal = _optional_posterior_predictive(
         trace, "q_query_subject_marginal", "query_id"
     )
@@ -965,27 +965,20 @@ def extract_model_samples(trace: xr.DataTree) -> BivariateModelSamples:
 # ============================================================
 
 
+@plotting.closing_new_figures()
 def prior_predictive_checks(
     context: BivariateContext, definition: BivariateModelDefinition
 ):
     """Run prior predictive checks.
 
     The three figures below are **population mean functions**: they set every
-    random effect to zero and carry no count noise, so they test the mean and
-    not the counts. That is the right check for the trend and the GP, and until
-    2026-08-24 it was the only check any of these reports had -- which left the
-    gap #233 named, that a child-effect model's prior figures contain no child
-    and so cannot test the prior the model was added for.
+    random effect to zero and carry no count noise, so they test the trend and
+    the GP but not a child-effect prior.
 
-    When ``definition`` is supplied and the model carries child effects,
-    :mod:`vocab_growth.models.prior_child_checks` adds the complementary
-    figures: unseen-child trajectories, nested Beta-Binomial counts, and (for a
-    model that couples the two outcomes) the induced joint association. Those
-    are computed in NumPy from these same draws, so they add no node to the
-    graph. A definition carrying no child effects simply adds no figures --
-    ``prior_child_checks`` returns nothing for it -- so ``definition`` is required
-    rather than optional: VG05 was the only caller that omitted it, and passing its
-    own definition produces byte-identical output.
+    For a model with child effects, :mod:`vocab_growth.models.prior_child_checks`
+    adds unseen-child trajectories, nested Beta-Binomial counts, and (for a model
+    that couples the two outcomes) the induced joint association. Those are
+    computed in NumPy from these same draws, so they add no node to the graph.
     """
     with context.model:
         # No ``mode="FAST_COMPILE"`` -- it makes this fixed-cost stage 20-40x
@@ -1059,12 +1052,9 @@ def prior_predictive_checks(
     context.plots["prior_samples_q"] = fig
     plt.close(fig)
 
-    if definition is not None:
-        written = prior_child_checks.run(context, definition)
-        if written:
-            console.print(
-                "[dim]Child-level prior checks: " + ", ".join(written) + "[/dim]"
-            )
+    written = prior_child_checks.run(context, definition)
+    if written:
+        console.print("[dim]Child-level prior checks: " + ", ".join(written) + "[/dim]")
 
 
 # ``sample`` is engine-agnostic (identical pm.sample() call in every engine) —
@@ -1076,10 +1066,7 @@ def diagnostics(context: BivariateContext, definition: BivariateModelDefinition)
     """Run diagnostics on the posterior samples.
 
     Thin wrapper over the shared engine (common.py): bivariate reports
-    per-outcome LOO-CV for the spoken/understood likelihoods. (It used to name
-    ``kappa_u_obs``/``kappa_s_obs`` for the trace plot as well; an
-    observation-sized variable never fitted under ArviZ's subplot cap, so they
-    never rendered, and since 2026-08-23 the sampler does not store them.)
+    per-outcome LOO-CV for the spoken/understood likelihoods.
 
     Both per-outcome scores are leave-one-likelihood-term-out rather than
     leave-one-administration-out: the spoken likelihood's trial count is the
@@ -1093,11 +1080,8 @@ def diagnostics(context: BivariateContext, definition: BivariateModelDefinition)
     grid instead of falling off the end of model order (issue #233). The
     ordering comes from
     :func:`~vocab_growth.models.diagnostics_utils.pair_plot_priority`, which
-    returns an empty tuple for a model without one -- and then the reordering is
-    not installed at all, so those pair plots are unchanged. That is why ``definition`` is required
-    rather than defaulted: a model without a distinguishing structure passes its
-    definition and gets the same plots it got from ``None``. This began as VG16's own reordering for
-    ``beta_lag`` (#242) and is now general.
+    returns an empty tuple for a model without one, and those pair plots then keep
+    model order.
 
     A cross-lag definition (VG16, issue #242) additionally **suppresses
     understood LOO**. The lag predictor embeds earlier observed understood
@@ -1181,17 +1165,8 @@ def _child_slope_offsets(context: BivariateContext, definition):
 def unseen_child_correlated_delta_q(delta_u_query, *, tau_subj_u, tau_subj_q, rho):
     """VG20's unseen child: the q deviate that goes with an already-drawn u one.
 
-    Extracted from :func:`sample_posterior_predictive` so the correlated branch
-    can be executed by a test rather than only reached (#233). The two branches
-    beside it -- VG19's slope and VG22's factor -- were already functions; this
-    one was inline, and the only automated check on it was that ``rho_uq`` is
-    visible from the predictive path, which is a precondition rather than the
-    behaviour.
-
-    The construction is unchanged, ops and names included, so the graph is
-    identical: ``z_u`` is recovered by dividing the existing logit-scale deviate
-    by its own scale rather than introducing a standardised RV, and the single
-    new variable keeps the name ``_z_subj_q_marg``.
+    ``z_u`` is recovered by dividing the existing logit-scale deviate by its own
+    scale, so the only new variable is ``_z_subj_q_marg``.
 
     Each deviate keeps its own marginal SD; only their joint behaviour changes.
     """
@@ -1376,26 +1351,16 @@ def sample_posterior_predictive(
         # Stored rather than recomputed by the plotting code because the unseen
         # child differs by model -- a correlated pair under `rho_uq`, a (b0, b1)
         # pair for VG19, a factor block for VG22, one deviate scaled by tau(age)
-        # under the age-varying scale -- and reproducing that outside this
-        # function is how the correlation came to be silently dropped once
-        # before (#224).
+        # under the age-varying scale -- and code outside this function could
+        # silently drop that structure (#224).
         pm.Deterministic("p_u_plot_subject_marginal", p_u_plot, dims=("plot_id",))
         pm.Deterministic(
             "p_s_plot_subject_marginal", p_u_plot * q_plot, dims=("plot_id",)
         )
-        # The conversion rate for the same unseen child (issue #233). It was
-        # computed here and discarded, so the reports had a population `q` and a
-        # subject-marginal `p_s` built out of it, and no way to say what share of
-        # their own comprehension a freshly drawn child converts. It is not
-        # recoverable from the stored summaries: the ratio of the `p_s` and `p_u`
-        # medians is not the median of the ratio, and the two are correlated
-        # within a draw by construction.
-        #
-        # Written for every model, as the `p_*` pair above is. Where a model puts
-        # no child effect on `q` -- VG08 -- these equal the population rate, and
-        # that is a true statement about the graph rather than a mislabelling:
-        # its subject-marginal `p_s` is already the marginal `p_u` times this
-        # same population `q`.
+        # The share of their understood words the same unseen child speaks (issue
+        # #233). The stored summaries cannot supply it: the ratio of the `p_s` and
+        # `p_u` medians is not the median of the ratio. Where a model puts no
+        # child effect on `q` -- VG08 -- these equal the population rate.
         pm.Deterministic("q_query_subject_marginal", q_query, dims=("query_id",))
         pm.Deterministic("q_plot_subject_marginal", q_plot, dims=("plot_id",))
 
@@ -1761,136 +1726,53 @@ def plot_understood_spoken_trajectory(
     filename: str | None = None,
     max_age_months_understood: float | None = None,
     max_age_months_spoken: float | None = None,
+    *,
+    show_observed: bool = True,
 ):
-    """Plot both understood and spoken posterior predictive median trends on one figure.
+    """Plot understood and spoken posterior predictive medians with their intervals.
 
-    This figure carries **two** outcomes with different evidence, so it takes two
-    caps rather than one: understood stops at its comprehension cap and spoken at
-    its own, and each series is trimmed independently. A single
-    ``max_age_months`` could only have been the narrower of the two, which would
-    have thrown away the spoken tail the figure exists to show. See
-    :mod:`vocab_growth.reporting_ages`.
+    The bands are equal-tailed and summarise predictive counts, not the mean
+    trajectory. With ``show_observed`` the figure adds the administrations;
+    without it the legend names each band instead.
 
-    The companion CSV keeps one row per age out to the wider cap, and blanks the
-    understood columns beyond the narrower one — so a reader can see that
-    comprehension stops being reported rather than inferring it from a short row.
-    """
-    X_plot = samples.X_plot
-
-    outer, inner = intervals.DEFAULT_CI_PROB, intervals.INNER_CI_PROB
-
-    # Understood
-    y_u_median = np.quantile(samples.y_u_plot, 0.50, axis=1)
-    y_u_ci = intervals.bands(samples.y_u_plot, outer, "eti", sample_axis=1)
-    y_u_ci50 = intervals.bands(samples.y_u_plot, inner, "eti", sample_axis=1)
-
-    # Spoken
-    y_s_median = np.quantile(samples.y_s_plot, 0.50, axis=1)
-    y_s_ci = intervals.bands(samples.y_s_plot, outer, "eti", sample_axis=1)
-    y_s_ci50 = intervals.bands(samples.y_s_plot, inner, "eti", sample_axis=1)
-
-    ku = np.ones_like(X_plot, dtype=bool) if max_age_months_understood is None \
-        else X_plot <= max_age_months_understood
-    ks = np.ones_like(X_plot, dtype=bool) if max_age_months_spoken is None \
-        else X_plot <= max_age_months_spoken
-
-    fig, ax = plt.subplots(figsize=plot_styles.FIGSIZE_XL)
-
-    # Understood bands
-    ax.fill_between(X_plot[ku], y_u_ci[ku, 0], y_u_ci[ku, 1], alpha=0.15, color="C0")
-    ax.fill_between(X_plot[ku], y_u_ci50[ku, 0], y_u_ci50[ku, 1], alpha=0.25, color="C0")
-    ax.plot(X_plot[ku], y_u_median[ku], lw=3, color="C0", label="Words understood (median)")
-
-    # Spoken bands
-    ax.fill_between(X_plot[ks], y_s_ci[ks, 0], y_s_ci[ks, 1], alpha=0.15, color="C1")
-    ax.fill_between(X_plot[ks], y_s_ci50[ks, 0], y_s_ci50[ks, 1], alpha=0.25, color="C1")
-    ax.plot(X_plot[ks], y_s_median[ks], lw=3, color="C1", label="Words spoken (median)")
-
-    # Observed data, each modality trimmed with its own curve.
-    X_obs = samples.X_obs
-    u_cap = np.inf if max_age_months_understood is None else max_age_months_understood
-    s_cap = np.inf if max_age_months_spoken is None else max_age_months_spoken
-    u_mask = ~np.isnan(samples.y_u_obs) & (X_obs <= u_cap)
-    if u_mask.any():
-        ax.scatter(X_obs[u_mask], samples.y_u_obs[u_mask], s=10, alpha=0.2, color="C0")
-    s_mask = ~np.isnan(samples.y_s_obs) & (X_obs <= s_cap)
-    if s_mask.any():
-        ax.scatter(X_obs[s_mask], samples.y_s_obs[s_mask], s=10, alpha=0.2, color="C1")
-
-    ax.set_xlabel("Age (months)")
-    ax.set_ylabel("Word count")
-    ax.legend(loc="upper left", frameon=True)
-    ax.set_ylim(-20, n_trials + 50)
-
-    if output_dir is not None and filename is not None:
-        fig.savefig(os.path.join(output_dir, f"{filename}.png"), dpi=300)
-        fig.savefig(os.path.join(output_dir, f"{filename}.svg"))
-        blank_u = np.where(ku, 1.0, np.nan)
-        blank_s = np.where(ks, 1.0, np.nan)
-        plot_io.save_plot_data(output_dir, filename, pd.DataFrame({
-            "age_months": X_plot,
-            "understood_median": y_u_median * blank_u,
-            "understood_ci50_lo": y_u_ci50[:, 0] * blank_u,
-            "understood_ci50_hi": y_u_ci50[:, 1] * blank_u,
-            "understood_ci_lo": y_u_ci[:, 0] * blank_u,
-            "understood_ci_hi": y_u_ci[:, 1] * blank_u,
-            "spoken_median": y_s_median * blank_s,
-            "spoken_ci50_lo": y_s_ci50[:, 0] * blank_s,
-            "spoken_ci50_hi": y_s_ci50[:, 1] * blank_s,
-            "spoken_ci_lo": y_s_ci[:, 0] * blank_s,
-            "spoken_ci_hi": y_s_ci[:, 1] * blank_s,
-        })[ku | ks])
-
-    return fig
-
-
-def plot_understood_spoken_trajectory_intervals(
-    samples: BivariateModelSamples,
-    n_trials: int,
-    output_dir: str | None = None,
-    filename: str | None = None,
-    max_age_months_understood: float | None = None,
-    max_age_months_spoken: float | None = None,
-):
-    """Plot understood and spoken posterior predictive medians with 50% and 89% equal-tailed intervals.
-
-    The bands summarise the posterior predictive draws (``y_u_plot`` / ``y_s_plot``),
-    not the mean trajectory, and are equal-tailed per the house convention in
-    :mod:`vocab_growth.intervals` — counts are not on the HDI short-list.
-
-    Two caps, one per outcome, for the reason given in
-    :func:`plot_understood_spoken_trajectory`.
+    Each outcome has its own evidence, so each has its own age cap (see
+    :mod:`vocab_growth.reporting_ages`). The companion CSV keeps one row per age
+    out to the wider cap and leaves an outcome blank beyond its own.
     """
     X_plot = samples.X_plot
     outer, inner = intervals.DEFAULT_CI_PROB, intervals.INNER_CI_PROB
     pct = int(round(outer * 100))
 
-    ku = np.ones_like(X_plot, dtype=bool) if max_age_months_understood is None \
-        else X_plot <= max_age_months_understood
-    ks = np.ones_like(X_plot, dtype=bool) if max_age_months_spoken is None \
-        else X_plot <= max_age_months_spoken
-
-    # Understood bands (equal-tailed)
-    y_u_median = np.median(samples.y_u_plot, axis=1)
-    y_u_ci = intervals.bands(samples.y_u_plot, outer, "eti", sample_axis=1)
-    y_u_ci50 = intervals.bands(samples.y_u_plot, inner, "eti", sample_axis=1)
-
-    # Spoken bands (equal-tailed)
-    y_s_median = np.median(samples.y_s_plot, axis=1)
-    y_s_ci = intervals.bands(samples.y_s_plot, outer, "eti", sample_axis=1)
-    y_s_ci50 = intervals.bands(samples.y_s_plot, inner, "eti", sample_axis=1)
-
     fig, ax = plt.subplots(figsize=plot_styles.FIGSIZE_XL)
+    table = {"age_months": X_plot}
+    reported = np.zeros_like(X_plot, dtype=bool)
+    for outcome, draws, observed, cap, colour in (
+        ("understood", samples.y_u_plot, samples.y_u_obs, max_age_months_understood, "C0"),
+        ("spoken", samples.y_s_plot, samples.y_s_obs, max_age_months_spoken, "C1"),
+    ):
+        cap = np.inf if cap is None else cap
+        keep = X_plot <= cap
+        reported |= keep
+        columns = {"median": np.median(draws, axis=1)}
+        for name, probability in (("ci50", inner), ("ci", outer)):
+            band = intervals.bands(draws, probability, "eti", sample_axis=1)
+            columns[f"{name}_lo"], columns[f"{name}_hi"] = band[:, 0], band[:, 1]
+        table |= {
+            f"{outcome}_{name}": np.where(keep, values, np.nan)
+            for name, values in columns.items()
+        }
 
-    # Understood bands
-    ax.fill_between(X_plot[ku], y_u_ci[ku, 0], y_u_ci[ku, 1], alpha=0.15, color="C0", label=f"Words understood ({pct}% interval)")
-    ax.fill_between(X_plot[ku], y_u_ci50[ku, 0], y_u_ci50[ku, 1], alpha=0.25, color="C0", label="Words understood (50% interval)")
-    ax.plot(X_plot[ku], y_u_median[ku], lw=3, color="C0", label="Words understood (median)")
-
-    # Spoken bands
-    ax.fill_between(X_plot[ks], y_s_ci[ks, 0], y_s_ci[ks, 1], alpha=0.15, color="C1", label=f"Words spoken ({pct}% interval)")
-    ax.fill_between(X_plot[ks], y_s_ci50[ks, 0], y_s_ci50[ks, 1], alpha=0.25, color="C1", label="Words spoken (50% interval)")
-    ax.plot(X_plot[ks], y_s_median[ks], lw=3, color="C1", label="Words spoken (median)")
+        for name, alpha, width in (("ci", 0.15, pct), ("ci50", 0.25, 50)):
+            ax.fill_between(
+                X_plot[keep], columns[f"{name}_lo"][keep], columns[f"{name}_hi"][keep],
+                alpha=alpha, color=colour,
+                label=None if show_observed else f"Words {outcome} ({width}% interval)",
+            )
+        ax.plot(X_plot[keep], columns["median"][keep], lw=3, color=colour, label=f"Words {outcome} (median)")
+        if show_observed:
+            shown = ~np.isnan(observed) & (samples.X_obs <= cap)
+            # Above both outcomes' bands and below both medians.
+            ax.scatter(samples.X_obs[shown], observed[shown], s=10, alpha=0.2, color=colour, zorder=1.5)
 
     ax.set_xlabel("Age (months)")
     ax.set_ylabel("Word count")
@@ -1900,29 +1782,13 @@ def plot_understood_spoken_trajectory_intervals(
     if output_dir is not None and filename is not None:
         fig.savefig(os.path.join(output_dir, f"{filename}.png"), dpi=300)
         fig.savefig(os.path.join(output_dir, f"{filename}.svg"))
-        blank_u = np.where(ku, 1.0, np.nan)
-        blank_s = np.where(ks, 1.0, np.nan)
-        plot_io.save_plot_data(output_dir, filename, pd.DataFrame({
-            "age_months": X_plot,
-            "understood_median": y_u_median * blank_u,
-            "understood_ci50_lo": y_u_ci50[:, 0] * blank_u,
-            "understood_ci50_hi": y_u_ci50[:, 1] * blank_u,
-            "understood_ci_lo": y_u_ci[:, 0] * blank_u,
-            "understood_ci_hi": y_u_ci[:, 1] * blank_u,
-            "spoken_median": y_s_median * blank_s,
-            "spoken_ci50_lo": y_s_ci50[:, 0] * blank_s,
-            "spoken_ci50_hi": y_s_ci50[:, 1] * blank_s,
-            "spoken_ci_lo": y_s_ci[:, 0] * blank_s,
-            "spoken_ci_hi": y_s_ci[:, 1] * blank_s,
-        })[ku | ks])
+        plot_io.save_plot_data(output_dir, filename, pd.DataFrame(table)[reported])
 
     return fig
 
 
-#: Ages marked along a path whose x axis is comprehension rather than age. The
-#: reparameterised figures hid age entirely, which is what let a reader take the
-#: population path for a statement about children at a level (issue #233); a
-#: marker every year restores it without changing the curve.
+#: Ages marked along a path whose x axis is comprehension rather than age, so
+#: that the path is not read as a statement about children at a level (issue #233).
 _AGE_MARKER_STEP_MONTHS = 12.0
 
 #: Width of the comprehension bins the observed children are summarised in, and
@@ -1964,7 +1830,8 @@ def _observed_by_level(understood, values):
     :func:`vocab_growth.report_cells.observed_production_ratio_at_levels` prints
     beside the curve, binned rather than windowed so the marks tile the axis.
     """
-    edges = np.arange(0, np.nanmax(understood) + _OBSERVED_BIN_WORDS, _OBSERVED_BIN_WORDS)
+    n_bins = int(np.nanmax(understood) // _OBSERVED_BIN_WORDS) + 1
+    edges = np.arange(n_bins + 1) * _OBSERVED_BIN_WORDS
     rows = []
     for lo, hi in zip(edges[:-1], edges[1:], strict=True):
         inside = (understood >= lo) & (understood < hi)
@@ -1999,7 +1866,7 @@ def _draw_age_markers(ax, ages, x, y, *, colour="C0"):
         ax.plot(x[i], y[i], "o", ms=6, color=colour, zorder=4)
         ax.annotate(
             f"{a:.0f} mo", (x[i], y[i]), xytext=(6, -11), textcoords="offset points",
-            fontsize=9, color=plot_styles.TEXT_COLOUR,
+            fontsize=9, color=plot_styles.MUTED_TEXT_COLOUR,
         )
 
 
@@ -2080,7 +1947,7 @@ def plot_production_rate_by_understood(
     ax.set_ylabel("Share of understood words that are spoken")
     ax.set_ylim(0, 1)
     ax.legend(loc="upper left", frameon=True)
-    ax.set_title("Production ratio: the population's path through age, and the children at each level")
+    ax.set_title("Production ratio: the reference child's path through age, and the children at each level")
 
     if output_dir is not None and filename is not None:
         fig.savefig(os.path.join(output_dir, f"{filename}.png"), dpi=300)
@@ -2165,7 +2032,7 @@ def plot_production_rate_predictive(
     ax.set_xlabel("Age (months)")
     ax.set_ylabel("Words spoken / words understood")
     ax.set_ylim(0, 1.05)
-    ax.axhline(1.0, ls=":", lw=1, color="grey", alpha=0.5)
+    ax.axhline(1.0, ls=":", lw=1, color=plot_styles.MUTED_TEXT_COLOUR)
     ax.legend(loc="upper left", frameon=True)
     ax.set_title("Posterior predictive production ratio")
 
@@ -2233,7 +2100,7 @@ def plot_understood_vs_spoken(
 
     ax.plot(
         E_u_median, E_s_median, lw=3, color="C0", zorder=3,
-        label="Population path by age (median child)",
+        label="Reference child by age (zero study and child effects)",
     )
     _draw_age_markers(ax, X_plot, E_u_median, E_s_median)
     _draw_observed_levels(
@@ -2249,7 +2116,7 @@ def plot_understood_vs_spoken(
     ax.set_ylabel("Words spoken")
     ax.set_xlim(0, limit)
     ax.set_ylim(0, limit)
-    ax.set_title("Words spoken against words understood: the population path and the children")
+    ax.set_title("Words spoken against words understood: the reference child and the children observed")
     ax.legend(loc="upper left", frameon=True)
 
     if output_dir is not None and filename is not None:
@@ -2314,7 +2181,7 @@ def plot_understood_vs_spoken_predictive(
         )
 
     ax.plot(y_u_median, y_s_median, lw=3, color="C0", zorder=3,
-            label="Population path by age (median child)")
+            label="New child by age (median of each count)")
     _draw_age_markers(ax, X_plot, y_u_median, y_s_median)
 
     limit = float(n_trials)
@@ -2375,6 +2242,7 @@ def _optional_posterior_predictive(trace, name: str, dim: str) -> np.ndarray | N
     return posterior_analysis.extract_posterior_predictive_float(trace, name, dim)
 
 
+@plotting.closing_new_figures()
 def _run_bivariate_outcome_plots(
     samples: BivariateModelSamples,
     y_plot: np.ndarray,
@@ -2524,12 +2392,30 @@ def _run_bivariate_outcome_plots(
     )
 
 
-def study_marginal_inputs(context, definition=None):
+@dataclass(frozen=True)
+class StudyMarginals:
+    """Posterior curves for each study and for the study-weighted child.
+
+    Arrays are plot ages by draws, or studies by draws, in one draw order.
+    """
+
+    ages: np.ndarray
+    f_u: np.ndarray
+    h: np.ndarray
+    delta_u: np.ndarray
+    delta_q: np.ndarray
+    frame: pd.DataFrame
+    slopes: posterior_analysis.StudyAgeSlopes | None
+    weighted_u: np.ndarray
+    weighted_s: np.ndarray
+
+
+def study_marginals(context, definition=None) -> StudyMarginals | None:
     """Everything the study fans and the weighted curves need, or ``None``.
 
     ``None`` when the fit carries no study effects (VG05) or predates the stored
     ``h_plot`` -- every consumer is then skipped rather than drawn from the wrong
-    curve. All posterior arrays use the same chain and draw order.
+    curve. Each outcome is weighted by the administrations that recorded it.
     """
     trace = context.trace
     post = trace.posterior
@@ -2539,34 +2425,32 @@ def study_marginal_inputs(context, definition=None):
     frame = context.analysis_df
     if "study_code" not in frame.columns or "age" not in frame.columns:
         return None
-    X_plot = np.asarray(trace.constant_data["X_plot"].values, dtype=float)
-    return (
-        X_plot,
-        posterior_analysis.extract_posterior(trace, "f_u_plot", "plot_id"),
-        posterior_analysis.extract_posterior(trace, "h_plot", "plot_id"),
-        posterior_analysis.extract_posterior(trace, "delta_u", "study_id"),
-        posterior_analysis.extract_posterior(trace, "delta_q", "study_id"),
-        frame,
-        posterior_analysis.study_age_slopes(trace, definition, X_plot),
+    ages = np.asarray(trace.constant_data["X_plot"].values, dtype=float)
+    f_u = posterior_analysis.extract_posterior(trace, "f_u_plot", "plot_id")
+    h = posterior_analysis.extract_posterior(trace, "h_plot", "plot_id")
+    delta_u = posterior_analysis.extract_posterior(trace, "delta_u", "study_id")
+    delta_q = posterior_analysis.extract_posterior(trace, "delta_q", "study_id")
+    slopes = posterior_analysis.study_age_slopes(trace, definition, ages)
+    weighted_u, weighted_s = weighted_population_curves(
+        f_u, h, delta_u, delta_q,
+        administration_weights(frame, ages, recorded=("understood",)),
+        administration_weights(frame, ages, recorded=("spoken",)),
+        slopes=slopes,
     )
+    return StudyMarginals(ages, f_u, h, delta_u, delta_q, frame, slopes, weighted_u, weighted_s)
 
 
-def write_weighted_monthly_summaries(context, n_trials, *, definition=None, max_age_months_understood=None,
+def write_weighted_monthly_summaries(context, marginals, n_trials, *, max_age_months_understood=None,
                                      max_age_months_spoken=None):
     """Monthly study-weighted reference curves with observed counts per outcome."""
-    inputs = study_marginal_inputs(context, definition)
-    if inputs is None:
-        return None
-    X_plot, f_u, h, d_u, d_q, frame, slopes = inputs
-    weights = administration_weights(frame, X_plot)
-    p_u, p_s = weighted_population_curves(f_u, h, d_u, d_q, weights, slopes=slopes)
+    frame = marginals.frame
     out = {}
     for suffix, column, p, cap in (
-        ("u", "understood", p_u, max_age_months_understood),
-        ("s", "spoken", p_s, max_age_months_spoken),
+        ("u", "understood", marginals.weighted_u, max_age_months_understood),
+        ("s", "spoken", marginals.weighted_s, max_age_months_spoken),
     ):
         table = posterior_analysis.monthly_summary_table(
-            X_plot, p, None, n_trials, X_obs=frame.loc[frame[column].notna(), "age"],
+            marginals.ages, p, None, n_trials, X_obs=frame.loc[frame[column].notna(), "age"],
             ci_prob=context.reporting.ci_prob,
             interval_kind=context.reporting.interval_kind,
         )
@@ -2578,26 +2462,17 @@ def write_weighted_monthly_summaries(context, n_trials, *, definition=None, max_
     return out
 
 
-def plot_study_fans(context, n_trials, *, definition=None, output_dir=None, filename=None,
+def plot_study_fans(marginals, n_trials, *, output_dir=None, filename=None,
                     max_age_months_understood=None, max_age_months_spoken=None):
-    """Study-specific reference curves over each study's observed age range.
+    """Study-specific reference curves over the ages at which each study recorded the outcome.
 
-    Compare them with the zero-study-effect curve and the administration-weighted
+    A study appears only in the panels for outcomes it recorded. Compare the
+    curves with the zero-study-effect curve and the administration-weighted
     mixture. Study and age coverage differ, so this plot helps inspect how the
     model allocates variation between its age trend and study offsets.
     """
-    inputs = study_marginal_inputs(context, definition)
-    if inputs is None:
-        return None
-    X_plot, f_u, h, d_u, d_q, frame, slopes = inputs
-    weights = administration_weights(frame, X_plot)
-    p_u_w, p_s_w = weighted_population_curves(f_u, h, d_u, d_q, weights, slopes=slopes)
-    ref_u = np.median(expit(f_u), axis=1) * n_trials
-    ref_s = np.median(expit(f_u) * expit(h), axis=1) * n_trials
-    w_u = np.median(p_u_w, axis=1) * n_trials
-    w_s = np.median(p_s_w, axis=1) * n_trials
+    X_plot, frame = marginals.ages, marginals.frame
     names = frame.groupby("study_code")["study"].first()
-    spans = frame.groupby("study_code")["age"].agg(["min", "max"])
 
     # One colour per study rather than letting two studies share one. The six
     # typically developing studies take the chart colours. The fifteen Down
@@ -2615,36 +2490,50 @@ def plot_study_fans(context, n_trials, *, definition=None, output_dir=None, file
     }
 
     fig, axes = plt.subplots(1, 2, figsize=plot_styles.FIGSIZE_XL, sharex=True)
-    rows = []
     panels = (
-        (axes[0], ref_u, w_u, max_age_months_understood, "Words understood"),
-        (axes[1], ref_s, w_s, max_age_months_spoken, "Words spoken"),
+        (axes[0], "understood", expit(marginals.f_u), marginals.weighted_u, max_age_months_understood),
+        (axes[1], "spoken", expit(marginals.f_u) * expit(marginals.h), marginals.weighted_s, max_age_months_spoken),
     )
+    spans = [
+        frame[frame[outcome].notna()].groupby("study_code")["age"].agg(["min", "max"])
+        for _, outcome, *_ in panels
+    ]
+    medians = [[], []]
     for k in names.index:
-        lo, hi = float(spans.loc[k, "min"]), float(spans.loc[k, "max"])
-        in_study = (X_plot >= lo) & (X_plot <= hi)
-        curves = posterior_analysis.study_curves(f_u, h, d_u, d_q, int(k), slopes)
+        curves = posterior_analysis.study_curves(
+            marginals.f_u, marginals.h, marginals.delta_u, marginals.delta_q, int(k), marginals.slopes,
+        )
         for panel, curve in enumerate(curves):
-            ax, _, _, cap, _ = panels[panel]
-            inside = in_study if cap is None else in_study & (X_plot <= cap)
+            ax, outcome, _, _, cap = panels[panel]
+            if k not in spans[panel].index:
+                continue
+            lo, hi = spans[panel].loc[k]
+            inside = (X_plot >= lo) & (X_plot <= (hi if cap is None else min(hi, cap)))
             if inside.sum() < 2:
                 continue
             median = np.median(curve[inside], axis=1) * n_trials
             ax.plot(X_plot[inside], median, lw=1.2, alpha=0.9,
                     label=str(names.loc[k]), **style_of[k])
-            if panel == 0:
-                for a, m_u in zip(X_plot[inside], median, strict=True):
-                    rows.append({"study": str(names.loc[k]), "age_months": float(a), "understood_median": float(m_u)})
-    for ax, ref, wgt, cap, title in panels:
+            medians[panel].append(pd.DataFrame({
+                "study": str(names.loc[k]), "age_months": X_plot[inside], f"{outcome}_median": median,
+            }))
+    for ax, outcome, reference, weighted, cap in panels:
         keep = np.ones_like(X_plot, dtype=bool) if cap is None else X_plot <= cap
-        ax.plot(X_plot[keep], ref[keep], lw=3, color=plot_styles.TEXT_COLOUR, label="Reference child (average study)", zorder=4)
-        ax.plot(X_plot[keep], wgt[keep], lw=2, ls="--", color=plot_styles.TEXT_COLOUR,
-                label="Administration-weighted child", zorder=4)
-        ax.set_title(title)
+        ax.plot(X_plot[keep], np.median(reference[keep], axis=1) * n_trials, lw=3,
+                color=plot_styles.TEXT_COLOUR, label="Reference child (average study)", zorder=4)
+        ax.plot(X_plot[keep], np.median(weighted[keep], axis=1) * n_trials, lw=2, ls="--",
+                color=plot_styles.TEXT_COLOUR, label="Administration-weighted child", zorder=4)
+        ax.set_title(f"Words {outcome}")
         ax.set_xlabel("Age (months)")
         ax.set_ylabel("Expected word count")
         ax.set_ylim(0, n_trials)
-    handles, labels = axes[0].get_legend_handles_labels()
+    # A study can appear in one panel only, so take the legend from both.
+    entries = {}
+    for ax in axes:
+        entries.update((label, handle) for handle, label in zip(*ax.get_legend_handles_labels(), strict=True))
+    labels = [name for name in names.astype(str) if name in entries]
+    labels += [label for label in entries if label not in labels]
+    handles = [entries[label] for label in labels]
     ncol = min(4, max(2, -(-len(labels) // 4)))
     fig.suptitle("Where each study sits: per-study curves over their own ages")
     fig.tight_layout(rect=(0, 0.0, 1, 0.96))
@@ -2658,8 +2547,11 @@ def plot_study_fans(context, n_trials, *, definition=None, output_dir=None, file
     if output_dir is not None and filename is not None:
         fig.savefig(os.path.join(output_dir, f"{filename}.png"), dpi=300, bbox_inches="tight")
         fig.savefig(os.path.join(output_dir, f"{filename}.svg"), bbox_inches="tight")
-        if rows:
-            plot_io.save_plot_data(output_dir, filename, pd.DataFrame(rows))
+        tables = [pd.concat(frames, ignore_index=True) for frames in medians if frames]
+        if tables:
+            data = tables[0] if len(tables) == 1 else tables[0].merge(
+                tables[1], on=["study", "age_months"], how="outer")
+            plot_io.save_plot_data(output_dir, filename, data)
     return fig
 
 
@@ -2676,69 +2568,48 @@ def run_bivariate_joint_plots(
     has_u = analysis_df["understood"].notna()
     has_s = analysis_df["spoken"].notna()
 
-    # ---- Joint trajectory plot ----
+    # ---- Joint trajectory plots ----
 
-    fig = plot_understood_spoken_trajectory(
-        samples,
-        n_trials=context.model_data.n_trials,
-        output_dir=context.reporting.output_dir,
-        filename="joint_trajectory",
-        max_age_months_understood=reporting_ages.max_age_for(
-            context.model_config, reporting_ages.ReportedQuantity.UNDERSTOOD
-        ),
-        max_age_months_spoken=reporting_ages.max_age_for(
-            context.model_config, reporting_ages.ReportedQuantity.SPOKEN
-        ),
-    )
-    context.plots["joint_trajectory"] = fig
-    plt.close(fig)
-
-    # ---- Joint trajectory interval plot ----
-
-    fig = plot_understood_spoken_trajectory_intervals(
-        samples,
-        n_trials=context.model_data.n_trials,
-        output_dir=context.reporting.output_dir,
-        filename="joint_trajectory_intervals",
-        max_age_months_understood=reporting_ages.max_age_for(
-            context.model_config, reporting_ages.ReportedQuantity.UNDERSTOOD
-        ),
-        max_age_months_spoken=reporting_ages.max_age_for(
-            context.model_config, reporting_ages.ReportedQuantity.SPOKEN
-        ),
-    )
-    context.plots["joint_trajectory_intervals"] = fig
-    plt.close(fig)
+    for stem, show_observed in (("joint_trajectory", True), ("joint_trajectory_intervals", False)):
+        fig = plot_understood_spoken_trajectory(
+            samples,
+            n_trials=context.model_data.n_trials,
+            output_dir=context.reporting.output_dir,
+            filename=stem,
+            max_age_months_understood=reporting_ages.max_age_for(
+                context.model_config, reporting_ages.ReportedQuantity.UNDERSTOOD
+            ),
+            max_age_months_spoken=reporting_ages.max_age_for(
+                context.model_config, reporting_ages.ReportedQuantity.SPOKEN
+            ),
+            show_observed=show_observed,
+        )
+        context.plots[stem] = fig
+        plt.close(fig)
 
     # ---- Per-study fans and the administration-weighted child ----
 
-    fig = plot_study_fans(
-        context,
-        n_trials=context.model_data.n_trials,
-        definition=definition,
-        output_dir=context.reporting.output_dir,
-        filename="study_fans",
-        max_age_months_understood=reporting_ages.max_age_for(
-            context.model_config, reporting_ages.ReportedQuantity.UNDERSTOOD
-        ),
-        max_age_months_spoken=reporting_ages.max_age_for(
-            context.model_config, reporting_ages.ReportedQuantity.SPOKEN
-        ),
-    )
-    if fig is not None:
+    marginals = study_marginals(context, definition)
+    if marginals is not None:
+        caps = {
+            "max_age_months_understood": reporting_ages.max_age_for(
+                context.model_config, reporting_ages.ReportedQuantity.UNDERSTOOD
+            ),
+            "max_age_months_spoken": reporting_ages.max_age_for(
+                context.model_config, reporting_ages.ReportedQuantity.SPOKEN
+            ),
+        }
+        fig = plot_study_fans(
+            marginals,
+            context.model_data.n_trials,
+            output_dir=context.reporting.output_dir,
+            filename="study_fans",
+            **caps,
+        )
         context.plots["study_fans"] = fig
         plt.close(fig)
-    write_weighted_monthly_summaries(
-        context,
-        context.model_data.n_trials,
-        definition=definition,
-        max_age_months_understood=reporting_ages.max_age_for(
-            context.model_config, reporting_ages.ReportedQuantity.UNDERSTOOD
-        ),
-        max_age_months_spoken=reporting_ages.max_age_for(
-            context.model_config, reporting_ages.ReportedQuantity.SPOKEN
-        ),
-    )
+        write_weighted_monthly_summaries(context, marginals, context.model_data.n_trials, **caps)
+        del marginals
 
     # ---- Production rate q(a) ----
 
@@ -2883,13 +2754,13 @@ def bivariate_stages(
 ) -> list[tuple[str, Callable[[BivariateContext], None]]]:
     """Stages used to fit this model or resume it from a retained trace."""
     return [
-        ("Prepare data", lambda ctx: prepare_bivariate_data(ctx, definition)),
+        (PREPARE_STAGE_NAME, lambda ctx: prepare_bivariate_data(ctx, definition)),
         (
-            "Priors and hyperparameters",
+            PRIORS_STAGE_NAME,
             lambda ctx: configure_bivariate_priors(ctx, definition),
         ),
         (
-            "Model definition and initialisation",
+            BUILD_STAGE_NAME,
             lambda ctx: build_model(ctx, definition),
         ),
         (

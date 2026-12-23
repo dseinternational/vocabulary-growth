@@ -183,7 +183,9 @@ def test_loader_preserves_original_sampling_provenance(tmp_path):
 
     sampling = asdict(_MODULE.sampling.get_sampling_configuration("dev"))
     retained = {"sampling": {"configuration_name": "dev", "parameters": sampling},
-                "code": {"commit": "original", "dirty": True}, "runtime": {"host": "original"}}
+                "code": {"commit": "original", "dirty": True},
+                "runtime": {"host": "original", "direct_package_origins": {
+                    "dse-vocab-growth": {"url": "file:///home/someone/checkout", "dir_info": {"editable": True}}}}}
     path = tmp_path / _MODULE.FIT_MANIFEST_FILENAME
     path.write_text(json.dumps({"code": {"commit": "new"}, "runtime": {"host": "new"}}), encoding="utf-8")
     trace = xr.DataTree.from_dict({"posterior": xr.Dataset({"x": (("chain", "draw"), [[1.]])})})
@@ -194,11 +196,16 @@ def test_loader_preserves_original_sampling_provenance(tmp_path):
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert loaded == [trace]
     assert asdict(context.sampling) == sampling
-    assert saved["artefacts"]["resumed_from"]["retained_dir"] == str(tmp_path / "retained")
+    assert saved["artefacts"]["resumed_from"]["retained_dir"] == "retained"
     assert saved["sampling"] == retained["sampling"]
     assert saved["code"] == {"commit": "new"}
     assert saved["runtime"] == {"host": "new"}
-    assert saved["artefacts"]["retained_sampling_manifest"] == retained
+    kept = saved["artefacts"]["retained_sampling_manifest"]
+    origin = kept["runtime"].pop("direct_package_origins")["dse-vocab-growth"]
+    assert origin == {"url": "file://<local>", "dir_info": {"editable": True}}
+    del retained["runtime"]["direct_package_origins"]
+    assert kept == retained
+    assert str(tmp_path) not in path.read_text(encoding="utf-8")
     assert saved["artefacts"]["implementation_change_review"]["reason"] == "Reporting correction only"
 
 
@@ -338,7 +345,7 @@ def test_resume_runs_prior_checks_and_keeps_verified_trace_during_promotion(
         for _, stage in stages:
             stage(context)
         assert loaded[0]["posterior"]["x"].item() == 17.
-        assert json.loads(path.read_text())["artefacts"]["resumed_from"]["retained_dir"] == str(source)
+        assert json.loads(path.read_text())["artefacts"]["resumed_from"]["retained_dir"] == source.name
 
     monkeypatch.setattr(_MODULE, "run_fit_pipeline", pipeline)
     source.chmod(0o555)

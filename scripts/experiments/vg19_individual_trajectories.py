@@ -3,14 +3,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """What does VG19's child random slope say about individual trajectories?
 
-VG08-VG10 and VG20 give each child a single constant offset, so every child's
-latent logit curve has a constant shift, so that component cannot express a
-child who changes standing. VG19 gives each child an offset *and* a rate, drawn
-from a per-outcome 2x2 covariance. This harness reads those three scalars per
-outcome out of the fitted trace and turns them into the quantities a reader
-actually asks about: how stable a child's standing is, how much of later
-standing is predictable from earlier standing, and how wide the between-child
-band is on the natural scale.
+VG08-VG10 and VG20 give each child a single constant offset on the latent logit
+scale, which cannot express a child who changes standing. VG19 gives each child
+an offset *and* a rate, drawn from a per-outcome 2x2 covariance. This harness
+reads those three scalars per outcome out of the fitted trace and turns them into
+the quantities a reader actually asks about: how stable a child's standing is, how
+much of later standing is predictable from earlier standing, and how wide the
+between-child band is on the natural scale.
 
 The latent-effect summaries are deterministic functions of
 ``tau_subj_{u,q}_{0,1,rho}`` evaluated over posterior draws. ``spoken_spread``
@@ -60,6 +59,15 @@ def sd(t0, t1, r, a):
     return np.sqrt(cov(t0, t1, r, a, a))
 
 
+def population_logit(path, which, age):
+    """Logit of the tabulated population median, or ``None`` past the reported ages."""
+    d = pd.read_csv(f"{path}/posterior_summary_{which}.csv")
+    age_col = next(c for c in d.columns if "age" in c.lower())
+    med_col = next(c for c in d.columns if "median" in c.lower())
+    row = d.loc[np.isclose(d[age_col], age), med_col]
+    return float(np.log(row.iloc[0] / (1 - row.iloc[0]))) if len(row) else None
+
+
 def eti89(x):
     lo, hi = stats_intervals.eti_1d(x, eti_prob=stats_intervals.DEFAULT_CI_PROB)
     return np.mean(x), lo, hi
@@ -105,15 +113,13 @@ def main():
 
     print("\n######## q on the natural scale, at the population median trajectory")
     t0, t1, r = g["tau_subj_q_0"], g["tau_subj_q_1"], g["tau_subj_q_rho"]
-    pop = pd.read_csv(VG19 + "/posterior_summary_q.csv")
-    age_col = next(c for c in pop.columns if "age" in c.lower())
-    med_col = next(c for c in pop.columns if "median" in c.lower())
     for a in (24, 36, 48, 60, 72, 84):
-        i = int(np.abs(pop[age_col].to_numpy() - a).argmin())
-        qm = float(pop[med_col].iloc[i])
-        lo = np.log(qm / (1 - qm))
+        lo = population_logit(VG19, "q", a)
+        if lo is None:
+            print(f"  {a:2d} mo: past the reported ages")
+            continue
         s = sd(t0, t1, r, a).mean()
-        print(f"  {a:2d} mo: median q = {qm:.2f} -> 10th pct child {expit(lo - 1.2816 * s):.2f}, "
+        print(f"  {a:2d} mo: median q = {expit(lo):.2f} -> 10th pct child {expit(lo - 1.2816 * s):.2f}, "
               f"90th pct child {expit(lo + 1.2816 * s):.2f}  (SD {s:.2f} logit)")
 
 
@@ -129,13 +135,6 @@ def spoken_spread():
     g = posterior(VG19, [f"tau_subj_{k}_{s}" for k in "uq" for s in ("0", "1", "rho")])
     f = posterior(VG20, ["tau_subj_u", "tau_subj_q", "rho_uq"])
 
-    def curve(path, which, age):
-        d = pd.read_csv(f"{path}/posterior_summary_{which}.csv")
-        ac = next(c for c in d.columns if "age" in c.lower())
-        mc = next(c for c in d.columns if "median" in c.lower())
-        m = d[mc].to_numpy()[np.abs(d[ac].to_numpy() - age).argmin()]
-        return np.log(m / (1 - m))
-
     rng = np.random.default_rng(11)
     ndraw, nkid = 400, 4000
     i19 = rng.choice(len(g["tau_subj_u_0"]), ndraw, replace=False)
@@ -145,10 +144,15 @@ def spoken_spread():
     print(f"{'age':>4} | {'VG19 sd(log p)':>15} {'p10-p90 words':>15}"
           f" | {'VG20 sd(log p)':>15} {'p10-p90 words':>15}")
     for age in (24, 36, 48, 60, 72, 84):
-        d_ = (age - REF_AGE) / 12.0
+        curves = {
+            lab: (population_logit(path, "u", age), population_logit(path, "q", age))
+            for lab, path in (("VG19", VG19), ("VG20", VG20))
+        }
+        if None in (*curves["VG19"], *curves["VG20"]):
+            print(f"{age:4d} | past the reported ages")
+            continue
         out = {}
-        for lab, path in (("VG19", VG19), ("VG20", VG20)):
-            fu, fq = curve(path, "u", age), curve(path, "q", age)
+        for lab, (fu, fq) in curves.items():
             sds, p10, p90 = [], [], []
             for j in range(ndraw):
                 if lab == "VG19":
@@ -167,7 +171,6 @@ def spoken_spread():
             out[lab] = (np.mean(sds), np.mean(p10) * 810, np.mean(p90) * 810)
         print(f"{age:4d} | {out['VG19'][0]:15.2f} {out['VG19'][1]:6.0f}-{out['VG19'][2]:<8.0f}"
               f" | {out['VG20'][0]:15.2f} {out['VG20'][1]:6.0f}-{out['VG20'][2]:<8.0f}")
-        _ = d_
 
 
 if __name__ == "__main__":

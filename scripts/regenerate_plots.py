@@ -258,7 +258,10 @@ def _refuse_non_reproducing(model_id: str, differences: list[str], fit_dir: str)
 
 
 def regenerate(model_id: str, config: str, dry_run: bool = False) -> bool:
-    """Redraw one model's figures. Returns True if the fit was updated."""
+    """Redraw one model's figures, or check that a dry run could.
+
+    Returns False if the model was refused or the redraw failed.
+    """
     definition = MODEL_REGISTRY[model_id]
     output_root = env.output_root()
     canonical = _reporting_configuration(definition, output_root)
@@ -318,7 +321,7 @@ def _regenerate(model_id: str, config: str, target: str, *, dry_run: bool) -> bo
         # engine builds its samples inside the posterior-predictive stage, which is
         # re-run and writes its trace copy into staging, never over the promoted
         # one. The univariate, bivariate and trivariate engines declare an
-        # extractor; `bivariate_re` (eleven models) and `joint` do not.
+        # extractor; `bivariate_re` and `joint` do not.
         #
         # The re-run is seeded from the sampling configuration, which reproduces the
         # stored draws only on the fit's own numerical stack. VG13, fitted with
@@ -380,7 +383,7 @@ def _regenerate(model_id: str, config: str, target: str, *, dry_run: bool) -> bo
     if dry_run:
         console.print(f"\\[dry-run] {model_id}: would replace {len(produced)} artefact(s)")
         shutil.rmtree(staging_root, ignore_errors=True)
-        return False
+        return True
 
     for name in produced:
         shutil.copy2(os.path.join(staged_dir, name), os.path.join(target, name))
@@ -389,7 +392,7 @@ def _regenerate(model_id: str, config: str, target: str, *, dry_run: bool) -> bo
     return True
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", help="Model id (e.g. vg10) or 'all'.")
     parser.add_argument("--config", default="rep")
@@ -399,7 +402,7 @@ if __name__ == "__main__":
         action="store_true",
         help="Redraw into staging and report, without replacing anything.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     env.set_output_root(args.output_dir)
     setup.init_script()
@@ -417,8 +420,13 @@ if __name__ == "__main__":
             f"[bold red]No regeneration path for model: {args.model}"
             f" ({_no_replot_reason(args.model)})[/bold red]"
         )
-        sys.exit(1)
+        return 1
 
-    updated = [m for m in selected if regenerate(m, args.config, dry_run=args.dry_run)]
-    console.print(f"\n{len(updated)}/{len(selected)} model(s) updated.")
-    sys.exit(0 if (updated or args.dry_run) else 1)
+    accepted = [m for m in selected if regenerate(m, args.config, dry_run=args.dry_run)]
+    outcome = "can be updated" if args.dry_run else "updated"
+    console.print(f"\n{len(accepted)}/{len(selected)} model(s) {outcome}.")
+    return 0 if len(accepted) == len(selected) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

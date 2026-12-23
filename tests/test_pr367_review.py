@@ -134,7 +134,7 @@ def _trace(tmp_path, key):
 
 def test_public_trajectory_loaders_apply_caps_before_crossings(tmp_path):
     path = _trace(tmp_path, "vg20")
-    frame = pd.DataFrame({"age": [12., 108.], "study_code": [0, 0]})
+    frame = pd.DataFrame({"age": [12., 108.], "study_code": [0, 0], "understood": [60, 580], "spoken": [30, 290]})
     ages, u, s = c.load_population_trajectory(path, 810)
     assert ages[-1] == 72
     assert np.isnan(c.compute_q_at_U(ages, u, s, np.array([450.]))).all()
@@ -148,8 +148,6 @@ def test_public_trajectory_loaders_apply_caps_before_crossings(tmp_path):
     sign_ages, values = c.load_sign_speech_trajectory(sign_path, 810)
     assert sign_ages[-1] == 72
     assert np.isnan(c.first_crossing_age(values["any"], sign_ages, 450.)).all()
-    any_ages, _ = c.load_p_any_trajectory(sign_path, 810)
-    assert any_ages[-1] == 72
     td_path = _trace(tmp_path, "vg12")
     assert c.load_univariate_trajectory(td_path, 810)[0][-1] == 25
     assert c.load_univariate_trajectory_weighted(td_path, 810, frame)[0][-1] == 25
@@ -201,11 +199,16 @@ def test_degenerate_importance_weights_warn_and_are_reported():
 def test_expressive_self_check_exercises_the_nested_helper(monkeypatch):
     expressive = script("compare_ds_td_expressive.py")
 
-    def obsolete(*args, **kwargs):
-        raise AssertionError("obsolete approximation used")
+    helper = expressive.C.new_child_percentile_fraction
+    calls = []
 
-    monkeypatch.setattr(expressive.C, "fraction_below_reference_percentile", obsolete)
+    def recorded(*args, **kwargs):
+        calls.append(args)
+        return helper(*args, **kwargs)
+
+    monkeypatch.setattr(expressive.C, "new_child_percentile_fraction", recorded)
     expressive._verify()
+    assert calls
 
 
 def test_nested_experiment_outputs_do_not_poison_publication(tmp_path, monkeypatch):

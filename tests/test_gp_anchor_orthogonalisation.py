@@ -13,8 +13,10 @@ variance.
 import numpy as np
 import pymc as pm
 import pytensor.tensor as pt
+import pytest
 
 from vocab_growth.models.gp_utils import _orthogonalise_and_anchor
+from vocab_growth.models.study_effects import zero_sum_study_offsets
 
 
 def _apply(g_np, basis_np, n_obs, anchor_idx):
@@ -121,14 +123,16 @@ def test_tent_basis_removes_all_three_anchor_directions():
         assert abs(_centered_cov(out_obs, basis[:n_obs, j])) < 1e-6
 
 
-def test_zero_sum_rescale_preserves_marginal_variance():
-    # ZeroSumNormal(sigma=1) has marginal variance (K-1)/K; rescaling sigma by
-    # sqrt(K/(K-1)) restores it to 1 (the independent-Normal(0,1) marginal), so
-    # only the group-mean DOF is removed, not the per-study prior scale.
-    for K in (3, 4, 6):
-        sigma = float(np.sqrt(K / (K - 1)))
-        with pm.Model():
-            x = pm.ZeroSumNormal("x", sigma=sigma, shape=K)
-            draws = pm.draw(x, draws=40000, random_seed=0)
-        assert np.allclose(draws.sum(axis=1), 0.0, atol=1e-6)
-        assert abs(draws.var(axis=0).mean() - 1.0) < 0.05
+@pytest.mark.parametrize("centred", [False, True])
+@pytest.mark.parametrize("n_studies", [2, 3, 6])
+def test_zero_sum_study_offsets_keep_the_requested_scale(n_studies, centred):
+    # ZeroSumNormal(sigma=1) has marginal variance (K-1)/K, so the builder must
+    # rescale sigma by sqrt(K/(K-1)) for each offset to have variance scale**2.
+    scale = 0.5
+    with pm.Model(coords={"study_id": range(n_studies)}):
+        offsets = zero_sum_study_offsets(
+            "delta", scale=scale, n_studies=n_studies, centred=centred
+        )
+        draws = pm.draw(offsets, draws=40000, random_seed=0)
+    assert np.allclose(draws.sum(axis=1), 0.0, atol=1e-6)
+    np.testing.assert_allclose(draws.var(axis=0), scale**2, rtol=0.05)

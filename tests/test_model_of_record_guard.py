@@ -94,18 +94,20 @@ def test_a_fit_under_other_code_is_refused_and_says_what_moved(tmp_path):
     assert "--replace-model-of-record" in refusal
 
 
-def test_a_lower_tier_fit_is_refused_even_under_the_same_code(tmp_path):
+@pytest.mark.parametrize("recorded,new", [("rep", "dev"), ("rep", "rep-lite"), ("rep-lite", "test")])
+def test_a_lower_tier_fit_is_refused_even_under_the_same_code(tmp_path, recorded, new):
     canonical = tmp_path / "models" / CANONICAL_NAME
-    _fit_of_record(canonical)
-    refusal = _refusal(canonical, "dev")
-    assert refusal is not None and "a dev fit would replace" in refusal
+    _fit_of_record(canonical, tier=recorded)
+    refusal = _refusal(canonical, new)
+    assert refusal is not None and f"a {new} fit would replace a complete {recorded} fit" in refusal
 
 
-def test_a_reporting_fit_under_the_same_code_may_replace_it(tmp_path):
+@pytest.mark.parametrize("recorded,new", [("rep", "rep"), ("rep-lite", "rep-lite"), ("rep-lite", "rep")])
+def test_a_reporting_fit_under_the_same_code_may_replace_it(tmp_path, recorded, new):
     """An escalation rung within a cycle replaces a fit made by the same code."""
     canonical = tmp_path / "models" / CANONICAL_NAME
-    _fit_of_record(canonical)
-    assert _refusal(canonical) is None
+    _fit_of_record(canonical, tier=recorded)
+    assert _refusal(canonical, new) is None
 
 
 @pytest.mark.parametrize("existing", [

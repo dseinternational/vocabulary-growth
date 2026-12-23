@@ -5,7 +5,7 @@ abstract: "*Statistical models provide a framework for expressing hypotheses, qu
 # Models {#sec-models}
 
 ::: {.callout-note}
-Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07, 2026-12-08 and 2026-12-12.
+Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07, 2026-12-08 and 2026-12-12, and from Claude Code/Opus 5.6 on 2026-12-23.
 :::
 
 We estimate distributions of words understood, spoken and signed at monthly ages. These describe both expected counts and the spread around them. A mean alone cannot show how much children differ.
@@ -156,7 +156,7 @@ $$
 
 The exponential term is positive and changes with age; the constant sets a lower bound on concentration. A negative slope makes concentration approach that floor as age increases. A positive slope makes it rise. Neither direction alone determines how the standard deviation in words changes, because the expected count changes too.
 
-For comprehension and speech we specify priors on the floor and the distance above it at two reference ages. These determine $a_\kappa$ and $b_\kappa$. The two reference values describe dispersion at ages we can compare with observations, even when the mean and standard deviation of age differ between samples. The concentration can rise or fall. For signing, VG15 and VG24 retain priors directly on the floor, intercept and slope, with the slope constrained to be negative. This assumption makes the concentration fall with age. We assess its implications in predictive checks and sensitivity analyses.
+For comprehension and speech we specify priors on the floor and the distance above it at two reference ages. These determine $a_\kappa$ and $b_\kappa$. In VG11 and VG12 the distance at the younger age has no prior of its own; it follows from the prior on total scatter (@sec-randomeffects). The two reference values describe dispersion at ages we can compare with observations, even when the mean and standard deviation of age differ between samples. The concentration can rise or fall. For signing, VG15 and VG24 retain priors directly on the floor, intercept and slope, with the slope constrained to be negative. This assumption makes the concentration fall with age. We assess its implications in predictive checks and sensitivity analyses.
 
 ## Trends {#sec-trends}
 
@@ -353,9 +353,11 @@ $$
 
 where $s(i)$ and $j(i)$ are the study and child of observation $i$.[^non-centred] The offsets are not fitted freely. Each set is drawn from a Normal distribution centred on zero whose spread $\tau$ is estimated from the data, so a study or child with little data is pulled toward the population curve, and one with much data can stand apart from it. The study offsets sum to zero over the studies contributing to the relevant model component. An offset shifts a trajectory on the logit scale. In the reporting models each offset stays constant with age (@sec-child-structure).
 
-[^non-centred]: The offsets are sampled in the non-centred form, as a unit-scale draw multiplied by $\tau$, which changes the sampler's coordinates and nothing about the model. VG11 and VG12 sample their study offsets in the centred form instead, because each of their datasets carries thousands of administrations and the trade-off reverses.
+[^non-centred]: The offsets are sampled in the non-centred form, as a unit-scale draw multiplied by $\tau$, which changes the sampler's coordinates and nothing about the model. VG11 and VG12 sample their study offsets in the centred form instead, because each of their datasets carries hundreds to thousands of administrations and the trade-off reverses.
 
-The two spreads have different priors because the data put them on different scales. Fitted outside the models with the same grouping structure, children of the same age in the same study differ with a standard deviation of 0.74 to 1.15 logits across the family, roughly the difference between understanding 300 and 500 of the 810 words at the same age, while studies differ by about a third of that. The child prior has its median near one logit and the study prior is correspondingly tighter. With child offsets in the model, the Beta-Binomial dispersion of @sec-kappa describes the scatter of a child's administrations around that child's own curve, and the child offsets describe the scatter of children around the population curve.
+The two spreads have different priors because the data put them on different scales. Fitted outside the models with the same grouping structure, children of the same age in the same study differ with a standard deviation of 0.74 to 1.15 logits across the family, roughly the difference between understanding 300 and 500 of the 810 words at the same age, while studies differ by about a third of that. The child prior has its median near one logit and the study prior is correspondingly tighter.
+
+VG11 and VG12 do not use this child prior. They put one prior on the total scatter at the younger reference age and another on the share of it due to persistent differences between children. Together these determine the child scale and the concentration at that age. With child offsets in the model, the Beta-Binomial dispersion of @sec-kappa describes the scatter of a child's administrations around that child's own curve, and the child offsets describe the scatter of children around the population curve.
 
 **The reported population curves set every offset to zero.** They describe a reference child in a zero-offset study, and a study's or a child's own curve is that curve shifted by its offset. Predictions are reported in two forms (@sec-interval-convention). A population-level predictive interval keeps the offsets at zero, so it carries uncertainty about the curve and the scatter of administrations around it. A subject-marginal predictive interval also draws a fresh child offset from the fitted spread; it answers where one more child would fall, and usually gives a wider interval. Both forms still condition on the stated treatment of study effects.
 
@@ -465,6 +467,8 @@ These checks use the same observations that informed the parameters. Coverage ne
 ## Parameter recovery
 
 For the models that carry reported numbers, we simulate data from the model at known parameter values, refit the model to the simulation with the same pipeline, and score the recovered posterior against the truth. A replicate counts only if its own fit converges. A small study can reveal large errors worth investigating at the tested truths. It cannot estimate interval coverage precisely or establish identification over the full parameter space.
+
+The tests of the 12 December 2026 fits found three biases in the TD models. VG12 understated the total spread of words understood by 4–10% at 15–30 months. VG11 overstated the total spread of words spoken by 1.5–16% at 9–18 months, which is less than two words. VG23 overstated the correlation between children's comprehension and spoken share by 0.03–0.05. Two or three replicates converged for each model, and the causes are unknown ([#431](https://github.com/dseinternational/vocabulary-growth/issues/431), [#433](https://github.com/dseinternational/vocabulary-growth/issues/433)). VG20 recovered the total spread of words understood and the correlation without bias in the DS data.
 
 ## Sensitivity analyses
 

@@ -116,6 +116,8 @@ VARIANTS: dict[tuple[str, str], dict] = {
         "tau_subj_u_sigma": 0.75, "tau_subj_q_sigma": 0.75}},
     ("vg10", "no-subject"): {"suffix": "no-subject", "scalar": {
         "use_subject_re_u": False, "use_subject_re_q": False}},
+    # These change only VG11's study scale. Its variance partition sets the child
+    # scale, so ``tau_subject_sigma`` has no effect here.
     ("vg11", "tau-wide"): {"suffix": "tau-wide", "scalar": {
         "tau_study_sigma": 1.0, "tau_subject_sigma": 3.0}},
     ("vg11", "tau-narrow"): {"suffix": "tau-narrow", "scalar": {
@@ -409,36 +411,6 @@ VARIANTS: dict[tuple[str, str], dict] = {
      "kappa": {"kappa_u": {"anchor_ages": (12.0, 20.0)},
                "kappa_s": {"anchor_ages": (12.0, 20.0)}}},
 
-    # -- Target 9: where the dispersion prior is placed (#229) --
-    #
-    # These three were registered on 2026-08-19 as `kappa-anchor-18-72`,
-    # `kappa-floor-recentred` and `kappa-anchor-18-72-floor`, perturbing a base
-    # anchored at (24, 48) with a floor prior median of 3.0. The combination was
-    # promoted into `_DS_JOINT_*_KAPPA_RE` the same day, so they are restated
-    # here as the inverse: a sensitivity variant has to perturb *away* from the
-    # model of record, and after promotion the originals pointed at it. The
-    # priors are unchanged, so the `test`-tier fits made under the old names are
-    # these variants under new labels -- their output directories still carry the
-    # old suffixes, and the numbers are in
-    # notes/202608191800-kappa-components-not-estimands.md.
-    #
-    #   kappa-anchor-24-48   the old anchors, keeping the calibrated floor. Asks
-    #                        whether anchoring outside the reporting range, so
-    #                        that everything above 48 months is extrapolation
-    #                        onto the asymptote, changes what is reported. On the
-    #                        evidence so far it does not: under 1% on
-    #                        comprehension at every age above 24 months.
-    #   kappa-floor-generic  the old generic log(3.0) floor prior, keeping the
-    #                        new anchors. This is the factor that does move the
-    #                        old-age numbers -- 14.2% at 84 months -- though only
-    #                        by about a fifth of that quantity's own 89%
-    #                        interval, and notes/202608020829 §22 had already
-    #                        judged the uncentred floor immaterial because only
-    #                        the sum at the anchors is identified.
-    #   kappa-pre-promotion  both, which is the dispersion block every DS joint
-    #                        fit carried before 2026-08-19. Keeps the previous
-    #                        model of record reachable as a registered variant
-    #                        rather than only in git history.
     # Tail-leverage check: change only the admitted age maximum.
     # Keep the GP domain, anchors and priors so the below-cap likelihood has
     # the same parameterisation. Any refitted change can involve shared fixed
@@ -447,6 +419,17 @@ VARIANTS: dict[tuple[str, str], dict] = {
     ("vg19", "max-age-84"): {"suffix": "max-age-84", "scalar": {
         "max_age_months": 84}},
 
+    # -- VG20: where the dispersion prior is placed (#229) --
+    #
+    # VG20 anchors its dispersion priors at (18, 72) months with a calibrated
+    # floor. Each arm restores part of the prior it replaced. See
+    # notes/202608191800-kappa-components-not-estimands.md.
+    #
+    #   kappa-anchor-24-48   the earlier anchors with the calibrated floor, so
+    #                        ages above 48 months extrapolate onto the asymptote.
+    #   kappa-floor-generic  the earlier log(3.0) floor prior at the current
+    #                        anchors.
+    #   kappa-pre-promotion  both.
     ("vg20", "kappa-anchor-24-48"): {"suffix": "kappa-anchor-24-48", "kappa": {
         "kappa_u": {"anchor_ages": (24.0, 48.0),
                     "excess_young_mu": math.log(63.4),
@@ -513,26 +496,23 @@ VARIANTS: dict[tuple[str, str], dict] = {
     },
 
     #
-    # The three below need the fields added on 2026-08-25. They are registered
-    # in the same change as the fields, because a field with no variant using it
-    # is dead weight in the fingerprint of all twelve bivariate models.
-    #
     # `lag-gap-12` tests the constancy assumption directly. `beta_lag` is one
     # number for gaps running 1 to 28 months (median 6), and a prospective
     # association measured over two years is not the same quantity as one
     # measured over six months. A ceiling at 12 keeps the bulk and drops the
-    # tail: 41 of 477 lagged rows on the current frame, with 9 above 18 months
-    # and 4 above 24. Dropping a lag does not drop the row -- the observation
-    # still enters both likelihoods, it just stops informing the coefficient.
+    # tail: 59 of the frame's 500 spoken counts with a lag, 18 of them above 18
+    # months and 5 above 24. Dropping a lag does not drop the row -- the
+    # observation still enters its likelihoods, it just stops informing the
+    # coefficient.
     ("vg16", "lag-gap-12"): {"suffix": "lag-gap-12", "scalar": {
         "lag_max_gap_months": 12.0}},
     #
     # `no-us01` is the leave-one-study-out check with the most leverage. `us_01`
-    # supplies 136 of VG16's 477 lagged rows, 28.5% of the evidence for a
-    # coefficient reported as a property of children with Down syndrome rather
-    # than of a study. `it_01` is the next largest at 106 and is one registry
-    # line away; the field takes any tuple of study codes, so a full
-    # leave-one-out sweep over the eight contributing studies needs no code.
+    # supplies 133 of VG16's 500 spoken counts with a lag, for a coefficient
+    # reported as a property of children with Down syndrome rather than of a
+    # study. `it_01` is the next largest at 106 and is one registry line away;
+    # the field takes any tuple of study codes, so a full leave-one-out sweep
+    # over the eight contributing studies needs no code.
     ("vg16", "no-us01"): {"suffix": "no-us01", "scalar": {
         "exclude_studies": ("us_01",)}},
     #

@@ -39,49 +39,6 @@ from vocab_growth.reporting import console, dataframe_table, heading, key_value_
 HALDANE = 0.5
 
 
-def _cells() -> pd.DataFrame:
-    """Every within-understood four-cell row, from all three sources that have one.
-
-    nz_01 is deliberately absent: it records no comprehension total, so its cells
-    are a within-*produced* three-cell partition and its "neither" would span all
-    unproduced items rather than understood-but-unproduced. It is reported
-    separately in :func:`report_association_by_source` with that caveat attached,
-    because the reference set changes the odds ratio (see the uk_07 both-ways row).
-    """
-    four_02, _ = cross_tab_sources.load_uk02_four_cell()
-    four_07, _ = cross_tab_sources.load_uk07_four_cell()
-    four_es, _ = cross_tab_sources.load_es01_four_cell()
-
-    def frame(study, age, neither, sign_only, speak_only, both, subject):
-        return pd.DataFrame({
-            "study": study,
-            "subject_id": np.asarray(subject),
-            "age": np.asarray(age, dtype=float),
-            "neither": np.asarray(neither, dtype=float),
-            "sign_only": np.asarray(sign_only, dtype=float),
-            "speak_only": np.asarray(speak_only, dtype=float),
-            "both": np.asarray(both, dtype=float),
-        })
-
-    frames = [
-        frame("uk_02", four_02["age"], four_02["understood_only"],
-              four_02["signed_only"], four_02["spoken_only"],
-              four_02["signed_spoken"], four_02["subject_id"]),
-        # uk_07's expressive columns are modality-exclusive cells, so they map
-        # straight onto the partition (see data/vocab_data_uk_07.md).
-        frame("uk_07", four_07["age"], four_07["understood_only"],
-              four_07["signed"], four_07["spoken"],
-              four_07["spoken_signed"], four_07["subject_id"]),
-        frame("es_01", four_es["age"], four_es["understood_only"],
-              four_es["signed_only"], four_es["spoken_only"],
-              four_es["signed_spoken"], four_es["subject_id"]),
-    ]
-    out = pd.concat(frames, ignore_index=True)
-    out["produced"] = out["sign_only"] + out["speak_only"] + out["both"]
-    out["understood"] = out["neither"] + out["produced"]
-    return out
-
-
 def mantel_haenszel(df: pd.DataFrame) -> float:
     """Mantel-Haenszel odds ratio with each administration as its own stratum.
 
@@ -204,8 +161,7 @@ def report_age_confounding(cells: pd.DataFrame) -> None:
     # Age WITHOUT a study term is free to claim the between-study variation.
     beta, se, ssr_age = _wls(y, np.column_stack([np.ones(len(y)), age_years]), w, _child_keys(scored))
     _, _, ssr_study = _wls(y, dummies, w, _child_keys(scored))
-    _, _, ssr_both = _wls(y, np.column_stack([dummies, age_years]), w, _child_keys(scored))
-    beta_adj, se_adj, _ = _wls(y, np.column_stack([dummies, age_years]), w, _child_keys(scored))
+    beta_adj, se_adj, ssr_both = _wls(y, np.column_stack([dummies, age_years]), w, _child_keys(scored))
 
     dataframe_table(pd.DataFrame([
         {"model": "age only (no study term)", "age_slope_per_year": round(beta[1], 3),
@@ -218,8 +174,9 @@ def report_age_confounding(cells: pd.DataFrame) -> None:
          "weighted_SSR": round(ssr_both)},
     ]), title="Age versus study as an explanation", show_index=False)
     console.print(
-        "[yellow]Age alone looks strong, but fits worse than study alone and adds "
-        "an amount shown in the table after adjustment. Study fixed effects absorb between-study age "
+        "[yellow]Age alone looks strong, but fits worse than study alone. Adding age to "
+        f"the study terms lowers the weighted SSR by {ssr_study - ssr_both:.1f}, from "
+        f"{ssr_study:,.1f}. Study fixed effects absorb between-study age "
         "differences by construction, so the adjusted slope answers only the "
         "WITHIN-study question.[/yellow]"
     )
@@ -267,19 +224,15 @@ def report_level_gradient(cells: pd.DataFrame) -> None:
 
     # es_01 is the only source carrying a developmental measure external to the
     # cells, so it is the only place the clean version of this test can be run.
-    es = pd.read_csv("./data/vocab_data_es_01.csv")
-    es = es.assign(
-        neither=es["understood"] - es["spoken_or_gestured"],
-        speak_only=es["spoken_or_gestured"] - es["gestured"],
-        sign_only=es["spoken_or_gestured"] - es["spoken"],
-        both=es["spoken"] + es["gestured"] - es["spoken_or_gestured"],
-    )
-    es = es[(es[["neither", "speak_only", "sign_only", "both"]] >= 0).all(axis=1)]
-    es_scored = _log_or_and_weight(es.assign(study=es["group"], age=es["age"]))
+    es_scored = {
+        group: _log_or_and_weight(cross_tab_sources.within_understood_cells(
+            "es_01", cross_tab_sources.load_es01_four_cell(group)[0]
+        ))
+        for group in ("DS", "TD")
+    }
     rows = []
-    for group in ("DS", "TD"):
-        g = es_scored[es_scored["study"] == group]
-        for label, covariate in [("mental age (per 6 mo) [external]",
+    for group, g in es_scored.items():
+        for label, covariate in [("mental age (per 6 mo)",
                                   g["mental_age"].to_numpy() / 6.0),
                                  ("chronological age (per year)",
                                   g["age"].to_numpy() / 12.0)]:
@@ -292,21 +245,14 @@ def report_level_gradient(cells: pd.DataFrame) -> None:
                     title="es_01 against a covariate external to the cells",
                     show_index=False)
     key_value_table("es_01, identical instrument, both groups", [
-        (group, round(mantel_haenszel(es_scored[es_scored["study"] == group]), 2))
-        for group in ("DS", "TD")
+        (group, round(mantel_haenszel(g), 2)) for group, g in es_scored.items()
     ])
 
 
 def report_uk07_trial_arm(cells: pd.DataFrame) -> None:
     """Compare descriptive uk_07 association by recorded trial arm."""
     heading("uk_07 trial arm")
-    source = pd.read_csv("./data/vocab_data_uk_07.csv")
-    source = source[source["understood"] >= source["produced"]]
-    source = source.assign(
-        neither=source["understood"] - source["produced"],
-        sign_only=source["signed"], speak_only=source["spoken"],
-        both=source["spoken_signed"],
-    )
+    source = cells[cells["study"] == "uk_07"]
     dataframe_table(pd.DataFrame([
         {"arm": arm, "timepoint": tp, "MH_psi": round(mantel_haenszel(g), 2), "n": len(g)}
         for (arm, tp), g in source.groupby(["group", "timepoint"])
@@ -316,14 +262,15 @@ def report_uk07_trial_arm(cells: pd.DataFrame) -> None:
         for arm, g in source.groupby("group")
     ]), title="Association by arm (pooled over timepoints)", show_index=False)
     console.print(
-        "[yellow]The CONTROL arm is higher, and the gap is present at t1 before any "
-        "intervention — a baseline imbalance at 15 per arm, not an effect. uk_07's "
-        "association is a property of its context, not of its trial.[/yellow]"
+        "[yellow]The control arm is higher pooled and at t1 and t2, but lower at t3. The "
+        "t1 gap precedes any intervention, so it is a baseline imbalance between arms "
+        "of 15 children. These rows cannot show whether the trial changed the "
+        "association.[/yellow]"
     )
 
 
 def main() -> None:
-    cells = _cells()
+    cells = cross_tab_sources.load_within_understood_cells()
     report_association_by_source(cells)
     report_age_confounding(cells)
     report_level_gradient(cells)

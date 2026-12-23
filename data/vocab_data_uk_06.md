@@ -1,12 +1,12 @@
 # Vocabulary data - UK (6)
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and Claude Code/Opus 5.6 on 2026-12-23.
 
 > [!NOTE]
 > Column semantics drafted by an LLM-based AI tool (Claude Code/Opus 5), from the checklist completion instructions supplied by the study owner and a check against the data (2026-08-12).
 
-A small UK Down syndrome sample: **11 children, 60–115 months**, all from one area. Its value to the pool is its age range — before `uk_07` arrived it was the only source of signing observations above 60 months, and it remains the only source above 96.
+A small UK Down syndrome sample: **11 children, 60–115 months**, all from one area. Its value to the pool is its age range: it is the only source of total signing counts above 96 months (`uk_01` counts only words signed and not said).
 
 ## Fields
 

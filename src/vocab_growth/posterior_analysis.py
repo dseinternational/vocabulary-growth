@@ -48,19 +48,27 @@ def extract_posterior(trace, name, dim=None):
     return _extract_samples(array, dim)
 
 
-def administration_weights(frame, plot_ages, *, bandwidth=3.0):
+def administration_weights(frame, plot_ages, *, recorded=(), bandwidth=3.0):
     """Study shares at each age, weighted by distance to observed administrations.
 
-    The Gaussian bandwidth is in months. The shares sum to one even far from
-    every observation, so they do not measure the amount of local data.
+    Only administrations with a count in every ``recorded`` column contribute, so
+    a study that never recorded an outcome has no share of its curve. The result
+    has a column for every study in the frame. The Gaussian bandwidth is in
+    months. The shares sum to one even far from every observation, so they do not
+    measure the amount of local data.
     """
     codes = np.asarray(frame["study_code"], dtype=int)
     obs_ages = np.asarray(frame["age"], dtype=float)
+    K = int(codes.max()) + 1
+    if recorded:
+        used = frame[list(recorded)].notna().all(axis=1).to_numpy()
+        if not used.any():
+            raise ValueError(f"No administration recorded {' and '.join(recorded)}.")
+        codes, obs_ages = codes[used], obs_ages[used]
     if not np.isfinite(bandwidth) or bandwidth <= 0:
         raise ValueError("The study-weight bandwidth must be finite and positive.")
     log_kernel = -0.5 * ((np.asarray(plot_ages)[:, None] - obs_ages[None, :]) / bandwidth) ** 2
     kernel = np.exp(log_kernel - log_kernel.max(axis=1, keepdims=True))
-    K = int(codes.max()) + 1
     weights = np.stack([kernel[:, codes == k].sum(axis=1) for k in range(K)], axis=1)
     weights /= weights.sum(axis=1, keepdims=True)
     return weights
@@ -99,21 +107,22 @@ def study_curves(f_u, h, delta_u, delta_q, study, slopes):
     return understood, understood * expit(ratio_logit)
 
 
-def weighted_population_curves(f_u_plot, h_plot, delta_u, delta_q, weights, *, slopes=None):
+def weighted_population_curves(f_u_plot, h_plot, delta_u, delta_q, weights_u, weights_s, *, slopes=None):
     """Administration-weighted ``(p_u, p_s)`` draws over the plot grid, ``(n_plot, S)`` each.
 
-    Sum one study at a time to limit the working arrays to ages by draws.
+    Each outcome has its own study weights. Sum one study at a time to limit the
+    working arrays to ages by draws.
     """
     n_plot, n_samples = f_u_plot.shape
     p_u = np.zeros((n_plot, n_samples))
     p_s = np.zeros((n_plot, n_samples))
-    for k in range(weights.shape[1]):
-        w = weights[:, k][:, None]
-        if not np.any(w):
+    for k in range(weights_u.shape[1]):
+        w_u, w_s = weights_u[:, k][:, None], weights_s[:, k][:, None]
+        if not (np.any(w_u) or np.any(w_s)):
             continue
         pu_k, ps_k = study_curves(f_u_plot, h_plot, delta_u, delta_q, k, slopes)
-        p_u += w * pu_k
-        p_s += w * ps_k
+        p_u += w_u * pu_k
+        p_s += w_s * ps_k
     return p_u, p_s
 
 
@@ -174,28 +183,42 @@ def add_probability_estimand_columns(
     (``*_ci_*``) interval at the project convention (:mod:`vocab_growth.intervals`).
     """
     out = summary.copy()
-
-    def add_block(prefix: str, draws: np.ndarray) -> None:
-        _interval_columns(
+    for suffix, draws in (
+        ("_population", p_population),
+        ("_subject_marginal", p_subject_marginal),
+    ):
+        add_probability_columns(
             out,
-            f"p_{prefix}",
+            suffix,
             draws,
+            n_trials=n_trials,
             ci_prob=ci_prob,
             inner_ci_prob=inner_ci_prob,
             interval_kind=interval_kind,
         )
+    return out
+
+
+def add_probability_columns(
+    out: pd.DataFrame,
+    suffix: str,
+    draws: np.ndarray,
+    *,
+    n_trials: int,
+    ci_prob: float = intervals.DEFAULT_CI_PROB,
+    inner_ci_prob: float = intervals.INNER_CI_PROB,
+    interval_kind: intervals.IntervalKind = "eti",
+) -> None:
+    """Add ``p{suffix}_*`` then expected-count ``Ey{suffix}_*`` columns, in place."""
+    for prefix, values in (("p", draws), ("Ey", draws * n_trials)):
         _interval_columns(
             out,
-            f"Ey_{prefix}",
-            draws * n_trials,
+            f"{prefix}{suffix}",
+            values,
             ci_prob=ci_prob,
             inner_ci_prob=inner_ci_prob,
             interval_kind=interval_kind,
         )
-
-    add_block("population", p_population)
-    add_block("subject_marginal", p_subject_marginal)
-    return out
 
 
 def _interval_columns(

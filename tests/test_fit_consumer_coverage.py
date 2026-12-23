@@ -30,7 +30,7 @@ VALIDATION_MARKERS = (
     "_verified_frame",  # compare_ds_td_re.py, through report_cells
 )
 
-TRACE_MARKERS = ("from_netcdf", "trace.nc")
+TRACE_MARKERS = ("from_netcdf", "trace.nc", "trace_path(")
 
 
 def _trace_reading_scripts() -> dict[str, str]:

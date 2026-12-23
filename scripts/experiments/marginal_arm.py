@@ -31,6 +31,24 @@ from multiprocessing import freeze_support
 
 import dse_research_utils.environment.setup as setup
 
+from vocab_growth.models import definitions as D
+
+
+def arm_definition(model: str, arm: str, nodes: int) -> D.UnivariateModelDefinition:
+    base = getattr(D, model.upper())
+    if arm == "explicit":
+        definition = dataclasses.replace(base, config_name=f"marg-explicit-{model}")
+    else:
+        definition = D._as_definition_subclass(
+            base,
+            D.UnivariateMarginalisedREModelDefinition,
+            singleton_marginalisation=D.SingletonMarginalisationParams(n_nodes=nodes),
+            config_name=f"marg-{nodes}-{model}",
+        )
+    D.validate_model_definition(definition)
+    return definition
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("arm", choices=["explicit", "marginal"])
@@ -42,24 +60,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     from vocab_growth import environment as env
-    from vocab_growth.models import definitions as D
 
     model_id = args.model.upper()
-    base = getattr(D, model_id)
-
-    if args.arm == "explicit":
-        definition = dataclasses.replace(base, config_name=f"marg-explicit-{args.model}")
-    else:
-        definition = D._as_definition_subclass(
-            base,
-            D.UnivariateMarginalisedREModelDefinition,
-            singleton_marginalisation=D.SingletonMarginalisationParams(
-                n_nodes=args.nodes
-            ),
-            config_name=f"marg-{args.nodes}-{args.model}",
-        )
-
-    D.validate_model_definition(definition)
+    definition = arm_definition(args.model, args.arm, args.nodes)
     setattr(D, model_id, definition)
     D.MODEL_REGISTRY[model_id.lower()] = definition
 

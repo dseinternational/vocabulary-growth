@@ -5,7 +5,7 @@ same prediction artefact schema, so their reports share this include.
 Paths are relative to the fit's output directory, into
 which the report stage copies this file alongside `index.qmd`.
 
-Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07.
+Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07, and from Claude Code/Opus 5.6 on 2026-12-23.
 
 Nothing model-specific belongs here. A section that only one of the four
 models needs goes in that model's own template.
@@ -17,7 +17,7 @@ models needs goes in that model's own template.
 
 ![Words understood and words spoken against age, as **subject-marginal** predictive counts: the band is where individual children fall, not uncertainty in the average. The understood line stops before the spoken line because the two outcomes carry different reporting caps, stated in the glance box at the top of this report.](joint_trajectory.png){#fig-joint-trajectory .lightbox fig-align="left"}
 
-![Where each study sits. One curve per study over the ages it actually covers, the **reference child** (zero study and child effects — the child in the average study) in bold, and the **administration-weighted child** — the same fit re-weighted to the studies present at each age — dashed. Studies are segregated by age, so at a given age the reference child can sit above or below every study sampled there; every population figure and milestone on this page is the reference child's.](study_fans.png){#fig-study-fans .lightbox fig-align="left"}
+![Where each study sits. One curve per study over the ages at which it recorded that outcome, the **reference child** (zero study and child effects — the child in the average study) in bold, and the **administration-weighted child** — the same fit re-weighted to the studies that recorded the outcome near each age — dashed. Studies are segregated by age, so at a given age the reference child can sit above or below every study sampled there; every population figure and milestone on this page is the reference child's.](study_fans.png){#fig-study-fans .lightbox fig-align="left"}
 
 
 ![The same subject-marginal predictive trajectories with an inner 50% and an outer 89% equal-tailed interval on each outcome.](joint_trajectory_intervals.png){#fig-joint-trajectory-intervals .lightbox fig-align="left"}
@@ -58,11 +58,11 @@ The gap is a difference between reference curves at each age. A peak or narrowin
 
 ### Words understood versus words spoken {#sec-spoken-given-understood}
 
-The blue path links expected comprehension and speech at each age with study and child effects set to zero. Grey points are observed administrations. Orange marks show the median spoken count and interquartile range within 50-word comprehension bins. The dashed line is equality; the nested likelihood constrains speech to the understood set, while recorded checklists can disagree.
+The path links expected comprehension and speech at each age with study and child effects set to zero. Grey points are observed administrations. Square marks show the median spoken count and interquartile range within 50-word comprehension bins. The dashed line is equality; the nested likelihood constrains speech to the understood set, while recorded checklists can disagree.
 
 ![Words spoken against words understood. The population path with age markers, the observed administrations, and the children's own median spoken count at each comprehension level.](understood_vs_spoken.png){#fig-understood-vs-spoken .lightbox fig-align="left"}
 
-The path pairs two expected values at the same age. The orange marks instead condition on an observed comprehension count and combine ages and studies. They can differ because of child variation, observation noise and the sample mix. Neither is automatically a prediction for an individual child at that comprehension level.
+The path pairs two expected values at the same age. The square marks instead condition on an observed comprehension count and combine ages and studies. They can differ because of child variation, observation noise and the sample mix. Neither is automatically a prediction for an individual child at that comprehension level.
 
 ![Where a single child may fall: predicted (understood, spoken) pairs for a freshly drawn child across ages, with the observed administrations. The cloud's width is between-child variation, which the population path excludes.](understood_vs_spoken_predictive.png){#fig-understood-vs-spoken-predictive .lightbox fig-align="left"}
 

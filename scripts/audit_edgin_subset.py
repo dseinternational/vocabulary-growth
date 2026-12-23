@@ -1,7 +1,14 @@
 # Copyright (c) 2026 Down Syndrome Education International and contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Systematic data audit of the Edgin (``us_01``) Down syndrome subset.
+"""Audit of the Edgin Down syndrome rows in the Wordbank by-child export.
+
+This is a historical audit. It supports
+``notes/202607261245-edgin-duplicated-outcome-records.md`` and does not check the
+current ``us_01`` source, ``data/vocab_data_us_01.csv``, which since August 2026 is
+built from the item-level files. The export omits administrations outside each
+form's age window, so check 3 cannot find any here. It also gives a child a
+different identifier on each form, so check 7 compares visits on one form only.
 
 Check impossible counts, duplicate records, form age windows, outcome duplication,
 ceiling runs and large falls between visits. These checks flag records for review;
@@ -55,11 +62,9 @@ COLLAPSE_MAX_AGE_MONTHS = 30
 def _load() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Return (Edgin Down syndrome rows, the whole Edgin cohort, reference rows).
 
-    ``us_01`` is not a study file supplied by the source team: it is the
-    ``dataset_name == 'Edgin'`` Down syndrome subset of the public Wordbank
-    by-child export. The cohort also contains pre-term, autism and
-    unlabelled-condition children, who are *not* in ``us_01`` but who share the
-    dataset's preparation. Batch-structure checks therefore run over the whole
+    When this audit was made, ``us_01`` was the ``dataset_name == 'Edgin'`` Down
+    syndrome subset of the export. The cohort also contains pre-term, autism and
+    unlabelled-condition children, who share the dataset's preparation. Batch-structure checks therefore run over the whole
     cohort: a defect introduced during preparation does not respect the
     condition label we happen to filter on, and looking only at the Down
     syndrome rows truncates any such run at the subset boundary.

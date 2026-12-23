@@ -48,14 +48,9 @@ they do stop it being published as a clean fit (see ``require_clean_convergence`
 in :func:`validate_fit_output`).
 """
 
-REPORTING_CONFIGS = {
-    "reporting",
-    "report",
-    "rep",
-    "rep-lite",
-    "reporting-lite",
-    "rep_lite",
-}
+#: Reporting tiers with fewer chains, draws and tuning iterations than ``rep``.
+LITE_REPORTING_CONFIGS = {"rep-lite", "reporting-lite", "rep_lite"}
+REPORTING_CONFIGS = {"reporting", "report", "rep"} | LITE_REPORTING_CONFIGS
 NON_REPORTING_CONFIGS = {"dev", "development", "test", "testing"}
 
 
@@ -190,6 +185,38 @@ def git_metadata(repo_dir: str) -> dict[str, object]:
     }
 
 
+#: Replaces a package origin that names a directory on the fitting machine.
+LOCAL_PACKAGE_ORIGIN = "file://<local>"
+
+
+def portable_package_origin(direct_url: str) -> dict[str, object]:
+    """Parse a PEP 610 ``direct_url.json`` without its local path.
+
+    Reports publish the fit manifest. An editable install records a checkout
+    path, which can hold a username. Repository origins keep their URL and
+    commit, and local origins keep only the editable flag.
+    """
+    try:
+        origin = json.loads(direct_url)
+    except json.JSONDecodeError:
+        origin = None
+    if not isinstance(origin, dict):
+        return {"unparsed": True}
+    if str(origin.get("url", "")).lower().startswith("file:"):
+        origin["url"] = LOCAL_PACKAGE_ORIGIN
+    return origin
+
+
+def without_local_package_origins(manifest: dict[str, Any]) -> dict[str, Any]:
+    """Copy a manifest written before local package origins were omitted."""
+    runtime = manifest.get("runtime")
+    origins = runtime.get("direct_package_origins") if isinstance(runtime, dict) else None
+    if not isinstance(origins, dict):
+        return manifest
+    portable = {name: portable_package_origin(json.dumps(origin)) for name, origin in origins.items()}
+    return {**manifest, "runtime": {**runtime, "direct_package_origins": portable}}
+
+
 def source_data_hash(data_dir: str) -> str:
     """Hash the raw CSV inputs that determine the prepared analysis data."""
     digest = hashlib.sha256()
@@ -225,6 +252,17 @@ def is_reporting_quality_config(sampling_config_name: str) -> bool:
         f"Sampling configuration {sampling_config_name!r} has no convergence-gate "
         "classification. Add it explicitly before fitting or publication."
     )
+
+
+def _below_reporting_tier(sampling_config_name: str, recorded_tier: str) -> bool:
+    """Whether a tier is lower than the reporting tier already recorded."""
+    if not is_reporting_quality_config(sampling_config_name):
+        return True
+    lite = [
+        name.strip().lower() in LITE_REPORTING_CONFIGS
+        for name in (sampling_config_name, recorded_tier)
+    ]
+    return lite == [True, False]
 
 
 def _sampling_parameter_errors(
@@ -934,8 +972,9 @@ def model_of_record_replacement_refusal(
     reporting tier, from a clean checkout, and its recorded diagnostics pass the
     hard tier or carry an accepted exception. Replacing it is refused when the
     new fit is at a lower tier, or when the recorded executable-code signature
-    differs from ``current_implementation``. A fit under the same signature at a
-    reporting tier may replace it, as an escalation rung within a cycle does.
+    differs from ``current_implementation``. A fit under the same signature at
+    the same or a higher tier may replace it, as an escalation rung within a
+    cycle does.
 
     Only a registered model's canonical directory is protected. Sensitivity,
     recovery, fold and experiment directories are each owned by the pipeline
@@ -977,7 +1016,7 @@ def model_of_record_replacement_refusal(
 
     commit = (manifest.get("code") or {}).get("commit") or "an unrecorded commit"
     existing = f"a complete {recorded_tier} fit of record from {str(commit)[:12]}"
-    if not is_reporting_quality_config(sampling_config_name):
+    if _below_reporting_tier(sampling_config_name, recorded_tier):
         reason = f"a {sampling_config_name} fit would replace {existing}"
     else:
         recorded = (manifest.get("model") or {}).get("implementation")
@@ -1017,23 +1056,13 @@ def retain_failed_fit(staged_output_dir: str, output_root: str) -> str | None:
 # Trace persistence
 # ----------------------------------------------------------------------------
 # The posterior of these models is dominated by deterministic functions of the
-# free parameters evaluated at every observation. On a reporting fit of VG03
-# (10.94 GB, 4,075 observations, 6 x 6,000 draws) `f_obs`/`p_obs`/`kappa_obs`
-# and the concatenated `f_all`/`g`/`g_unit` grids account for ~7 GB, while the
-# free parameters and `sample_stats` together come to ~0.1 GB.
+# free parameters evaluated at every observation. Storing them would make fit
+# memory and trace size scale as `n_obs x draws`, so `sampled_variable_names`
+# below leaves them out and nutpie never evaluates them. They stay in the model,
+# so `pm.compute_deterministics` can rebuild any of them from the stored free
+# parameters. See `notes/202608231410-td-geometry-remaining-levers.md` §2.
 #
-# Since 2026-08-23 those observation-sized deterministics are not sampled at
-# all: `sampled_variable_names` below decides what the sampler stores, and the
-# engines' `sample` stage passes it to `pm.sample(var_names=...)`, which nutpie
-# honours by never evaluating the rest. The graph is unchanged — the
-# deterministics still exist in the model, so `pm.compute_deterministics` can
-# rebuild any of them from the stored free parameters — and so are the draws.
-# Nothing in the fit pipeline read them (see
-# `notes/202608231410-td-geometry-remaining-levers.md` §2), and storing them
-# was what made fit memory scale as `n_obs x draws`
-# (`notes/202608050900-td-hierarchical-geometry.md` §10).
-#
-# The persistence tiers remain the storage policy for what *is* sampled:
+# The persistence tiers are the storage policy for what *is* sampled:
 # `COMPACT` still drops the duplicated scaled random effects, `MINIMAL` the
 # `log_likelihood` and `posterior_predictive` groups. Both are applied when
 # writing, to a copy, never to the in-memory trace that the rest of the fit

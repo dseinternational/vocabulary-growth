@@ -13,6 +13,10 @@ Outputs (under each `output/models/<MODEL>/`):
 
 - `prior_vs_posterior.png` / `.svg` — multi-panel figure (one panel per
   headline parameter).
+
+With `--table`, writes the same comparison as numbers instead: each selected
+model's rows in its own `prior_posterior_contraction.csv`, which its report
+reads, and those rows together in `output/comparisons/prior_posterior_conflict.csv`.
 """
 
 from __future__ import annotations
@@ -251,10 +255,7 @@ def overlay_model(short: str, label: str,
     idata = az.from_netcdf(trace_path)
     post = idata.posterior
 
-    if isinstance(definition, UnivariateModelDefinition):
-        priors = univariate_priors(definition)
-    else:
-        priors = bivariate_priors(definition)
+    priors = model_priors(definition)
 
     n = len(priors)
     ncols = 4
@@ -433,11 +434,15 @@ def main() -> None:
         help=(
             "Restrict to one model key (repeatable, e.g. --model vg20 --model vg15). "
             "Each model's trace is loaded whole, so the default sweep over the registry "
-            "is a large transient memory cost; use this to backfill a single fit."
+            "is a large transient memory cost. With --table, each selected fit's own "
+            "table is written, and the combined table in the comparisons directory "
+            "is replaced by one holding only the selected models."
         ),
     )
     add_allow_stale_argument(parser)
     args = parser.parse_args()
+    if args.table and args.allow_stale_fit:
+        parser.error("--allow-stale-fit applies to the plots; --table always skips a stale fit")
     selected = MODEL_LABELS
     if args.model:
         wanted = {m.lower() for m in args.model}

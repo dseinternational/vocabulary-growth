@@ -29,6 +29,12 @@ def test_clamp_targets_resolves_all_three_values():
     assert clamp_targets(CLAMP_Q_ONLY) == (False, True)
 
 
+@pytest.mark.parametrize("value", ["q-only", "Q_ONLY", "none", "false"])
+def test_an_unrecognised_clamp_name_is_refused(value):
+    with pytest.raises(ValueError, match="Unknown mean clamp"):
+        clamp_targets(value)
+
+
 def test_q_only_is_truthy_which_is_why_the_resolver_exists():
     """The trap: a bare truth test clamps both means under ``"q_only"``."""
     assert bool(CLAMP_Q_ONLY) is True

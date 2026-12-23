@@ -27,6 +27,20 @@ from multiprocessing import freeze_support
 
 import dse_research_utils.environment.setup as setup
 
+from vocab_growth.models import definitions as D
+
+
+@dataclasses.dataclass(frozen=True)
+class ClampableUnivariate(D.UnivariateModelDefinition):
+    clamp_mean_above_hi_anchor: bool = False
+
+
+def arm_definition(arm: str) -> ClampableUnivariate:
+    fields = {f.name: getattr(D.VG01, f.name) for f in dataclasses.fields(D.VG01)}
+    fields["config_name"] = f"clamp-{arm}"
+    return ClampableUnivariate(**fields, clamp_mean_above_hi_anchor=arm == "clamped")
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("arm", choices=["baseline", "clamped"])
@@ -35,21 +49,10 @@ if __name__ == "__main__":
     a = p.parse_args()
 
     from vocab_growth import environment as env
-    from vocab_growth.models import definitions as D
 
-    @dataclasses.dataclass
-    class ClampableUnivariate(D.UnivariateModelDefinition):
-        clamp_mean_above_hi_anchor: bool = False
-
-    base_fields = {f.name: getattr(D.VG01, f.name) for f in dataclasses.fields(D.VG01)}
-    defn = ClampableUnivariate(
-        **base_fields,
-        clamp_mean_above_hi_anchor=(a.arm == "clamped"),
-    )
-    defn = dataclasses.replace(defn, config_name=f"clamp-{a.arm}")
-
+    defn = arm_definition(a.arm)
     D.VG01 = defn
-    D.MODEL_REGISTRY["VG01"] = defn
+    D.MODEL_REGISTRY["vg01"] = defn
 
     env.set_output_root(a.output_dir)
     setup.init_script()

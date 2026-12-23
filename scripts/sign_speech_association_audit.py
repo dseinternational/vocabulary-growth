@@ -14,9 +14,7 @@ Neither time order nor child adjustment establishes a causal effect. A result
 in both directions can be consistent with shared development without proving it.
 
 uk_02, uk_07 and es_01 partition understood words. nz_01 partitions produced
-words and supplies no comprehension total, so it is reported separately. Cell
-mapping follows ``scripts/psi_heterogeneity_audit.py``; uk_07's expressive
-columns are exclusive cells, while uk_02 and es_01 also supply marginal totals.
+words and supplies no comprehension total, so it is reported separately.
 
 Usage::
 
@@ -39,48 +37,6 @@ WITHIN_UNDERSTOOD = ("uk_02", "uk_07", "es_01")
 # ----------------------------------------------------------------------------
 # Data
 # ----------------------------------------------------------------------------
-def within_understood_cells() -> pd.DataFrame:
-    """Four-cell rows from the three sources that partition understood words."""
-    four_02, _ = cross_tab_sources.load_uk02_four_cell()
-    four_07, _ = cross_tab_sources.load_uk07_four_cell()
-    four_es, _ = cross_tab_sources.load_es01_four_cell()
-
-    def frame(study, src, age, neither, sign_only, speak_only, both, subject, **extra):
-        out = pd.DataFrame({
-            "study": study,
-            "subject_id": np.asarray(src[subject]),
-            "age": np.asarray(src[age], dtype=float),
-            "neither": np.asarray(src[neither], dtype=float),
-            "sign_only": np.asarray(src[sign_only], dtype=float),
-            "speak_only": np.asarray(src[speak_only], dtype=float),
-            "both": np.asarray(src[both], dtype=float),
-        })
-        for key, col in extra.items():
-            out[key] = np.asarray(src[col], dtype=float)
-        return out
-
-    frames = [
-        frame("uk_02", four_02, "age", "understood_only", "signed_only",
-              "spoken_only", "signed_spoken", "subject_id"),
-        # uk_07's expressive columns are the exclusive cells themselves.
-        frame("uk_07", four_07, "age", "understood_only", "signed",
-              "spoken", "spoken_signed", "subject_id"),
-        frame("es_01", four_es, "age", "understood_only", "signed_only",
-              "spoken_only", "signed_spoken", "subject_id",
-              mental_age="mental_age"),
-    ]
-    out = pd.concat(frames, ignore_index=True)
-
-    # Derive the totals from the cells rather than trusting a separate source
-    # column: four uk_02 rows carry a `comprehension` value 1-3 words above its
-    # own cells, and the partition is what every estimand here is defined on.
-    out["produced"] = out["sign_only"] + out["speak_only"] + out["both"]
-    out["understood"] = out["neither"] + out["produced"]
-    out["spoken"] = out["speak_only"] + out["both"]
-    out["signed"] = out["sign_only"] + out["both"]
-    return out
-
-
 def nz01_cells() -> pd.DataFrame:
     """nz_01's produced-only three-cell partition (no comprehension total)."""
     raw = cross_tab_sources.load_nz01_produced_cells()
@@ -558,19 +514,19 @@ def report_power(cells: pd.DataFrame) -> None:
     longitudinal = cells[cells["study"].isin(["uk_02", "uk_07"])]
     pairs = make_lag_pairs(longitudinal, "understood")
     n_children = pairs["subject_id"].nunique()
-    # Cluster-robust SE on a standardised slope is ~ 1/sqrt(n_clusters) before
-    # controls; the detectable effect at 80% power, alpha 0.05, is ~2.8 SE.
-    se_floor = 1.0 / np.sqrt(max(n_children, 1))
+    # The SE of a standardised slope is about 1/sqrt(n_children) without controls or
+    # repeated pairs; the detectable effect at 80% power, alpha 0.05, is ~2.8 SE.
+    rough_se = 1.0 / np.sqrt(max(n_children, 1))
     key_value_table("Cross-lag detectable effect (order of magnitude)", [
         ("children contributing pairs", int(n_children)),
-        ("approx SE floor on standardised beta", round(float(se_floor), 3)),
-        ("smallest reliably detectable beta (~2.8 SE)", round(float(2.8 * se_floor), 2)),
-        ("interpretation", "only a large effect could clear this"),
+        ("rough SE of a standardised beta", round(float(rough_se), 3)),
+        ("beta detectable at that SE (~2.8 SE)", round(float(2.8 * rough_se), 2)),
+        ("interpretation", "a guide, not a limit: controls that explain the outcome lower the SE"),
     ])
 
 
 def main() -> None:
-    cells = within_understood_cells()
+    cells = cross_tab_sources.load_within_understood_cells()
     nz = nz01_cells()
 
     heading("Sign-speech association: between-child and cross-lag")

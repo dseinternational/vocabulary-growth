@@ -39,13 +39,10 @@ import json
 import os
 import time
 from multiprocessing import freeze_support
-from typing import Any
 
 import numpy as np
 import pandas as pd
-from dse_research_utils.statistics.diagnostics import (
-    bfmi_per_chain as _shared_bfmi_per_chain,
-)
+from _bfmi import bfmi_per_chain
 
 ARMS = ("baseline", "repeaters", "pinned", "pinned-baseline")
 MODEL_KEY = "vg13"
@@ -232,16 +229,6 @@ def _scalar_names(idata):
     return [n for n, v in idata.posterior.data_vars.items() if v.values.ndim == 2]
 
 
-def bfmi_per_chain(idata: Any) -> np.ndarray:
-    """Return per-chain values; stop if energy diagnostics are unavailable."""
-    if "energy" not in idata.sample_stats:
-        raise KeyError("energy")
-    values = _shared_bfmi_per_chain(idata)
-    if values is None:
-        raise ValueError("Energy diagnostics cannot be read in chain and draw order")
-    return np.asarray(values, dtype=float)
-
-
 def _summarise(x: np.ndarray) -> dict:
     q = np.quantile(x, [0.055, 0.5, 0.945])
     return {
@@ -312,7 +299,7 @@ def score_arm(idata, gate: dict) -> dict:
 
 
 def arm_record_name(arm: str, seed: int) -> str:
-    """File stem for one arm's record.
+    """File stem for one arm's record, or for the summary.
 
     A run at the default seed keeps the plain name, so it reproduces a run
     made before ``--seed`` existed; any other seed gets its own stem, because
@@ -363,7 +350,7 @@ def write_summary(output_root: str, seed: int = DEFAULT_SEED) -> None:
         print("No arm results found; nothing to summarise.")
         return
     frame = pd.DataFrame(rows)
-    path = os.path.join(output_root, "summary.csv")
+    path = os.path.join(output_root, f"{arm_record_name('summary', seed)}.csv")
     frame.to_csv(path, index=False)
     pd.set_option("display.width", 250)
     pd.set_option("display.max_columns", 60)
@@ -393,7 +380,7 @@ def main() -> None:
     parser.add_argument(
         "--summary-only",
         action="store_true",
-        help="rewrite summary.csv from the arm JSON already present",
+        help="rewrite the seed's summary from the arm JSON already present",
     )
     args = parser.parse_args()
 

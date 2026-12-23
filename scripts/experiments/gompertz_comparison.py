@@ -221,8 +221,12 @@ def fit_gompertz(t, y, amax, *, free_amax=False, init=None):
     k_g, t_i = float(best.x[0]), float(best.x[1])
     fitted = amax / (1.0 + np.exp(-float(best.x[2]))) if free_amax else float(amax)
     ok = (
-        k_g > K_BOUNDS[0] * 1.01
+        K_BOUNDS[0] * 1.01 < k_g < K_BOUNDS[1] * 0.99
         and TI_BOUNDS[0] + 0.01 < t_i < TI_BOUNDS[1] - 1.0
+        and (
+            not free_amax
+            or SHARE_BOUNDS[0] + 0.01 < best.x[2] < SHARE_BOUNDS[1] - 0.01
+        )
     )
     return k_g, t_i, fitted, _rmse(best), ok
 
@@ -543,10 +547,10 @@ def main() -> int:
         shape_rows.append(shape_diagnostics(spec, curve))
         fit_rows.extend(curve_fits(spec, curve))
         # The Gompertz fitted to the rows is a property of the pool, not of the
-        # model: VG01/VG02 consume exactly the rows VG20 does (1,225 understood
-        # and 1,394 spoken under the same masking rules), so it is fitted once
-        # per population and outcome, on the first spec that claims the pair --
-        # which CURVES orders to be the TD reference or the model of record.
+        # model: VG01/VG02 consume exactly the rows VG20 does, under the same
+        # masking rules, so it is fitted once per population and outcome, on the
+        # first spec that claims the pair -- which CURVES orders to be the TD
+        # reference or the model of record.
         pair = (spec.population, spec.outcome)
         if pair not in seen_pairs:
             seen_pairs.add(pair)

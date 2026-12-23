@@ -212,9 +212,9 @@ def band_table(source: pd.DataFrame) -> pd.DataFrame:
 def _count_scale_dispersion(fitted, trials: np.ndarray, successes: np.ndarray, n_params: int) -> float:
     """Pearson dispersion on the count scale, which is what overdispersion means here.
 
-    Computed rather than read off the fit because ``GLM.fit(scale="X2")``
-    returns a different statistic for a two-column endog -- see this module's
-    docstring.
+    Computed rather than read off the fit because, for a two-column endog,
+    ``GLM.fit(scale="X2")`` uses the residuals of the proportions and ignores the
+    number of trials.
     """
     p = np.clip(np.asarray(fitted.fittedvalues, dtype=float), 1e-12, 1 - 1e-12)
     residual = (successes - trials * p) ** 2 / (trials * p * (1 - p))

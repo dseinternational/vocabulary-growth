@@ -133,8 +133,6 @@ _BIVARIATE_NAMES = (
 
 def test_the_td_models_are_the_five_reference_models():
     assert set(KL.TD_AVAILABLE) == set(TD_KEYS)
-    assert all(KL.is_td_model(d) for d in KL.TD_AVAILABLE.values())
-    assert not any(KL.is_td_model(d) for d in KL.DS_AVAILABLE.values())
     for key in TD_KEYS:
         assert KL.td_scoring_refusal(KL.AVAILABLE[key], "subject") is None
         assert KL.td_scoring_refusal(KL.AVAILABLE[key], "study") is None

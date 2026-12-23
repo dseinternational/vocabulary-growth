@@ -187,6 +187,18 @@ def test_a_missing_factor_or_mask_yields_nothing_rather_than_a_partial_score(mis
     assert administration_log_likelihood(_trace(masks, factors), _BIVARIATE) is None
 
 
+def test_a_term_the_model_does_not_have_is_skipped():
+    """The joint engine adds the produced-cell term only when nz_01 has rows."""
+    combined = administration_log_likelihood(
+        _trace(
+            {"obs_u_mask": np.array([True, True]), "obs_s_mask": np.array([False, False])},
+            {"y_u_obs": _factor([[[-1.0, -2.0]]], "obs_u_id")},
+        ),
+        _BIVARIATE,
+    )
+    np.testing.assert_allclose(combined.values[0, 0], [-1.0, -2.0])
+
+
 def test_a_trace_without_the_groups_yields_nothing():
     assert administration_log_likelihood(_Trace(), _BIVARIATE) is None
 

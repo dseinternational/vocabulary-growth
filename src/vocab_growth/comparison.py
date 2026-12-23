@@ -4,7 +4,9 @@
 """Shared utilities for comparing fitted vocabulary-growth models.
 
 Registry definitions supply output paths, checklist sizes and populations.
-Each loader supports specific trace structures and applies reporting age limits.
+Each trajectory loader supports specific trace structures and applies reporting
+age limits. ``plot_ages``, ``subject_heterogeneity`` and ``total_spread`` do not:
+their callers supply ages already limited by ``restrict_reporting_trajectory``.
 Callers must also restrict age-aligned comparisons to the common age range.
 
 Comprehension-matched comparisons re-index expected spoken counts by expected
@@ -148,31 +150,43 @@ def load_population_trajectory_weighted(
     Unlike :func:`load_population_trajectory`, this curve reflects which studies
     contribute administrations near each age. It is not a sample median or a
     curve averaged over child effects. The frame must be the fit's verified frame.
+
+    The two curves are compared with each other, so both use the administrations
+    that recorded both counts. Use :func:`load_weighted_outcome_trajectory` for
+    one outcome alone.
     """
-    ages, u, s = _weighted_population_trajectory(path, n_trials_, frame, bandwidth=bandwidth, definition=definition)
+    ages, u, s = _weighted_population_trajectory(
+        path, n_trials_, frame, recorded=("understood", "spoken"), bandwidth=bandwidth, definition=definition,
+    )
     return _cap_loaded_trajectory(path, definition, ("understood", "spoken"), ages, u, s)
 
 
 def load_weighted_outcome_trajectory(path, n_trials_, frame, outcome, *, bandwidth=3.0, definition=None):
-    """One weighted outcome, limited by its own cap rather than a joint cap."""
+    """One weighted outcome, limited by its own cap rather than a joint cap.
+
+    The weights use every administration that recorded this outcome.
+    """
     if outcome not in {"understood", "spoken"}:
         raise ValueError(f"Unsupported weighted outcome {outcome!r}")
-    ages, u, s = _weighted_population_trajectory(path, n_trials_, frame, bandwidth=bandwidth, definition=definition)
+    ages, u, s = _weighted_population_trajectory(
+        path, n_trials_, frame, recorded=(outcome,), bandwidth=bandwidth, definition=definition,
+    )
     return _cap_loaded_trajectory(path, definition, (outcome,), ages, u if outcome == "understood" else s)
 
 
-def _weighted_population_trajectory(path, n_trials_, frame, *, bandwidth, definition):
+def _weighted_population_trajectory(path, n_trials_, frame, *, recorded, bandwidth, definition):
     """Compute study-weighted curves on the fitted grid before applying age limits."""
     trace = az.from_netcdf(path)
     ages = np.asarray(_dataset(trace, "constant_data")["X_plot"].values, dtype=float)
     order = np.argsort(ages)
-    weights = administration_weights(frame, ages, bandwidth=bandwidth)
+    weights = administration_weights(frame, ages, recorded=recorded, bandwidth=bandwidth)
     slopes = study_age_slopes(trace, _trajectory_definition(path, definition), ages)
     understood, spoken = weighted_population_curves(
         extract_posterior(trace, "f_u_plot"),
         extract_posterior(trace, "h_plot"),
         extract_posterior(trace, "delta_u"),
         extract_posterior(trace, "delta_q"),
+        weights,
         weights,
         slopes=slopes,
     )
@@ -298,37 +312,12 @@ def population_trajectory(key: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]
 # ----------------------------------------------------------------------------
 # Crossing / interpolation / HDI helpers
 # ----------------------------------------------------------------------------
-def first_crossing(x: np.ndarray, y: np.ndarray, threshold: float) -> float | None:
-    """First interpolated crossing of ``threshold`` on a one-dimensional grid.
-
-    Linear interpolation between grid points. Returns ``None`` if the threshold
-    is never reached, *or* if it is already exceeded at the first grid point —
-    then the true crossing lies below the observed range and the milestone is
-    unidentified, not ``x[0]`` (e.g. a curve already past 25 words at the
-    youngest modelled age). Used for summarising a single pre-computed median/HDI
-    curve (CSV-based scripts, e.g. compare_models.py). For posterior milestone
-    ages prefer the per-draw :func:`attainment_ages` / :func:`milestone_table`,
-    which give the correct median-of-crossings rather than crossing-of-median.
-    """
-    above = y >= threshold
-    if not above.any():
-        return None
-    i = int(np.argmax(above))
-    if i == 0:
-        # Already at/above the threshold at the youngest grid point: a genuine
-        # crossing only if it equals the threshold there, else below the range.
-        return float(x[0]) if float(y[0]) == float(threshold) else None
-    x0, x1 = float(x[i - 1]), float(x[i])
-    y0, y1 = float(y[i - 1]), float(y[i])
-    if y1 == y0:
-        return x1
-    return x0 + (threshold - y0) * (x1 - x0) / (y1 - y0)
-
-
-def first_crossing_age(Y: np.ndarray, ages: np.ndarray, N: float) -> np.ndarray:
+def first_crossing_age(Y: np.ndarray, ages: np.ndarray, N: float | np.ndarray) -> np.ndarray:
     """Per-draw first age where each row of Y (n_draw, n_age) reaches N.
 
-    Linear interpolation between adjacent grid points. Returns NaN where the
+    ``N`` is one level for every draw, or one per draw. The curves need not be
+    monotone, so this finds the first crossing by linear interpolation between
+    adjacent grid points rather than inverting the curve. Returns NaN where the
     level is never reached, *and* where it is already exceeded at the youngest
     supported age: a "crossing" flagged at the first grid point is only real if
     the series equals N there, otherwise the true crossing lies below the grid
@@ -337,10 +326,10 @@ def first_crossing_age(Y: np.ndarray, ages: np.ndarray, N: float) -> np.ndarray:
     evaluation to ``ages[0]`` and fabricates a spurious ``S(ages[0]) / N``
     hyperbola — e.g. the TD comprehension-matched q below ~40 understood words.)
     """
-    mask = Y >= N
+    targets = np.broadcast_to(np.asarray(N, dtype=float), Y.shape[:1])
+    mask = Y >= targets[:, None]
     any_above = mask.any(axis=1)
-    first_idx = mask.argmax(axis=1)
-    j = first_idx
+    j = mask.argmax(axis=1)
     j_prev = np.maximum(j - 1, 0)
     y0 = np.take_along_axis(Y, j_prev[:, None], axis=1).squeeze(1)
     y1 = np.take_along_axis(Y, j[:, None], axis=1).squeeze(1)
@@ -348,9 +337,9 @@ def first_crossing_age(Y: np.ndarray, ages: np.ndarray, N: float) -> np.ndarray:
     a1 = ages[j]
     with np.errstate(invalid="ignore", divide="ignore"):
         denom = y1 - y0
-        interp = np.where(denom == 0, a1, a0 + (N - y0) * (a1 - a0) / denom)
+        interp = np.where(denom == 0, a1, a0 + (targets - y0) * (a1 - a0) / denom)
     crossing = np.where(j == 0, ages[0], interp)
-    below_support = (j == 0) & (Y[:, 0] > N)
+    below_support = (j == 0) & (Y[:, 0] > targets)
     crossing = np.where(below_support, np.nan, crossing)
     return np.where(any_above, crossing, np.nan)
 
@@ -1652,51 +1641,6 @@ def expressive_specific_delay(
     }
 
 
-def _first_crossing_age_targets(
-    W: np.ndarray,
-    ages: np.ndarray,
-    targets: np.ndarray,
-) -> np.ndarray:
-    """Per-draw first crossing age for one target per draw.
-
-    ``np.interp(target, W, ages)`` only works when each trajectory is monotone.
-    The fitted GP trajectories are not constrained that way, so this mirrors
-    :func:`first_crossing_age` but lets the target vary by draw.
-    """
-    targets = np.asarray(targets, dtype=float)
-    if targets.shape != (W.shape[0],):
-        raise ValueError("targets must have shape (n_draw,).")
-
-    out = np.full(W.shape[0], np.nan)
-    valid = np.isfinite(targets)
-    if not valid.any():
-        return out
-
-    W_valid = W[valid]
-    targets_valid = targets[valid]
-    mask = W_valid >= targets_valid[:, None]
-    any_above = mask.any(axis=1)
-    first_idx = mask.argmax(axis=1)
-    j_prev = np.maximum(first_idx - 1, 0)
-
-    y0 = np.take_along_axis(W_valid, j_prev[:, None], axis=1).squeeze(1)
-    y1 = np.take_along_axis(W_valid, first_idx[:, None], axis=1).squeeze(1)
-    a0 = ages[j_prev]
-    a1 = ages[first_idx]
-    with np.errstate(invalid="ignore", divide="ignore"):
-        denom = y1 - y0
-        interp = np.where(
-            denom == 0,
-            a1,
-            a0 + (targets_valid - y0) * (a1 - a0) / denom,
-        )
-    crossing = np.where(first_idx == 0, ages[0], interp)
-    below_support = (first_idx == 0) & (W_valid[:, 0] > targets_valid)
-    crossing = np.where(below_support, np.nan, crossing)
-    out[valid] = np.where(any_above, crossing, np.nan)
-    return out
-
-
 def _invert_trajectory(
     ages: np.ndarray, W: np.ndarray, targets: np.ndarray
 ) -> np.ndarray:
@@ -1709,7 +1653,7 @@ def _invert_trajectory(
     n_draw, n_target = targets.shape
     out = np.full((n_draw, n_target), np.nan)
     for j in range(n_target):
-        out[:, j] = _first_crossing_age_targets(W, ages, targets[:, j])
+        out[:, j] = first_crossing_age(W, ages, targets[:, j])
     return out
 
 
@@ -1746,28 +1690,6 @@ def comprehension_equivalent_age(
         "delay_S": a - cea_S,
         "delta_exp_age": cea_U - cea_S,
     }
-
-
-def fraction_below_reference_percentile(
-    p_ds: np.ndarray, k_ds: np.ndarray,
-    p_td: np.ndarray, k_td: np.ndarray,
-    n_trials_: int, pct: float = 10.0,
-) -> np.ndarray:
-    """Per-draw fraction of a simple Beta-Binomial distribution at/below the
-    TD ``pct``-th percentile word count, on a common grid.
-
-    This helper excludes child random effects and is not the nested speech
-    distribution. Use ``new_child_percentile_fraction`` for those models.
-    ``p_*``/``k_*`` are
-    ``(n_draw, n_grid)`` population mean proportions and Beta-Binomial
-    concentrations. Returns ``(n_draw, n_grid)``.
-    """
-    from scipy.stats import betabinom
-
-    a_td, b_td = p_td * k_td, (1.0 - p_td) * k_td
-    a_ds, b_ds = p_ds * k_ds, (1.0 - p_ds) * k_ds
-    thresh = betabinom.ppf(pct / 100.0, n_trials_, a_td, b_td)
-    return betabinom.cdf(thresh, n_trials_, a_ds, b_ds)
 
 
 def predictive_count_inputs(key, outcome, grid, draws):
@@ -1838,20 +1760,6 @@ def peak_growth_age(ages: np.ndarray, W: np.ndarray) -> np.ndarray:
     return ages[np.argmax(rate, axis=1)]
 
 
-def load_p_any_trajectory(
-    path: str, n_trials_: int, *, definition=None,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Return ``(ages, p_any_words)`` for a trivariate/joint model's total
-    expressive trajectory ``p_any = P(word produced in any modality)``.
-
-    ``p_any_words`` is ``(n_draw, n_age)`` expected word counts over the plot
-    grid (signing included), for the DS sign-inclusive expressive contrast.
-    """
-    ages, (p_any,), _ = _load_reshaped_draws(path, ("p_any_plot",))
-    ages, p_any = _cap_loaded_trajectory(path, definition, ("sign_ratio", "spoken"), ages, p_any)
-    return ages, p_any * n_trials_
-
-
 # ==========================================================================
 # Reporting helpers for the matched-comprehension contrast
 # ==========================================================================
@@ -1917,24 +1825,6 @@ def dq_contrast_facts(
         "rises": rises,
         "min_coverage": float(min_coverage),
     }
-
-
-def shade_unsupported(
-    ax, support_lo: float, support_hi: float, *, colour: str = "0.85",
-    label: str | None = "outside reference support",
-) -> None:
-    """Shade x-regions outside ``[support_lo, support_hi]`` (e.g. the TD age
-    support) so extrapolated/unsupported regions are visually flagged."""
-    x_lo, x_hi = ax.get_xlim()
-    first = True
-    if x_lo < support_lo:
-        ax.axvspan(x_lo, support_lo, color=colour, alpha=0.5, lw=0,
-                   label=label if first else None, zorder=0)
-        first = False
-    if x_hi > support_hi:
-        ax.axvspan(support_hi, x_hi, color=colour, alpha=0.5, lw=0,
-                   label=label if first else None, zorder=0)
-    ax.set_xlim(x_lo, x_hi)
 
 
 def nearest_supported_row(frame: pd.DataFrame | None, key: str, at: float) -> pd.Series | None:

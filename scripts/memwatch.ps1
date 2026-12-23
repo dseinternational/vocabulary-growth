@@ -12,7 +12,7 @@
 
 .EXAMPLE
     # Alongside a fitting driver, stopped when the driver exits.
-    $mem = Start-Process pwsh -ArgumentList '-NoProfile','-File','scripts/memwatch.ps1','memory.log' -PassThru -WindowStyle Hidden
+    $mem = Start-Process pwsh -ArgumentList '-NoProfile','-File','scripts/memwatch.ps1','memory.log' -PassThru -NoNewWindow
     try { ./scripts/run_replication.ps1 -Config rep } finally { Stop-Process -Id $mem.Id -Force }
 #>
 [CmdletBinding()]
@@ -23,7 +23,7 @@ param(
     # Seconds between samples.
     [int]    $IntervalSeconds = 20,
     # Regular expression selecting fitting-process command lines.
-    [string] $Pattern = '(fit_model|fit_sensitivity|refit_hightune|fit_recovery|kfold_loso)\.py'
+    [string] $Pattern = '(fit_model|fit_sensitivity|refit_hightune|fit_recovery|kfold_loso|wave_forward_score|gompertz_mean_arm|resume_from_trace)\.py'
 )
 
 Set-StrictMode -Version Latest
@@ -53,9 +53,8 @@ function Get-MemorySummary {
     return @{ Used = [int]($used / 1MB); Swap = 0 }
 }
 
-# Every matching fit process, largest first, as "<rss_gb>:<model>". The model id
-# is recovered from the argv token matching vgNN, which covers fit_model.py,
-# fit_sensitivity.py and refit_hightune.py alike.
+# Every matching fit process, largest first. The tag is the argument of the form
+# vgNN, or "?" where none is.
 function Get-FitProcesses {
     $rows = @()
     if ($IsWindows) {

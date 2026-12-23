@@ -31,7 +31,7 @@ Render Markdown pages to `output/summary/` with the following command. Use the i
 uv run quarto render docs/summary --to gfm
 ```
 
-Render the combined review document as DOCX or PDF. PDF needs the report fonts and XeLaTeX.
+Render the combined review document as DOCX or PDF. PDF needs the report fonts and LuaLaTeX.
 
 ```bash
 uv run quarto render docs/summary/all.qmd --to docx
