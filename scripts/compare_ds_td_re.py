@@ -107,10 +107,9 @@ N_GRID = np.array(
 MIN_COVERAGE = 0.80
 KEY_AGES = [12, 18, 24, 30]
 # Grid step (months) on which the total spread is computed over each model's own
-# age range before being read at the age a level is reached. Coarser than
-# GRID_STEP because the Down syndrome range runs to 115 months and the spoken
-# quadrature is two-dimensional; the SD is smooth in age, and the crossing age
-# itself is interpolated, not snapped to the grid.
+# reported ages before being read at the age a level is reached. Coarser than
+# GRID_STEP because the spoken quadrature is two-dimensional; the SD is smooth in
+# age, and the crossing age itself is interpolated, not snapped to the grid.
 LEVEL_GRID_STEP = 1.0
 KEY_LEVELS = [25, 50, 100, 200, 400]
 
@@ -428,7 +427,7 @@ def _plot_outcome(outcome, td_key, grid, W_td, W_ds, R_td, R_ds, ad,
     _save_single(
         pre + "spread",
         dict(xlabel="Age (months)", ylabel=r"Implied $\sigma_Y$ (words)",
-             title=f"Between-child spread — words {outcome}"),
+             title=f"Residual count SD — words {outcome}"),
         spread,
     )
 
@@ -439,7 +438,7 @@ def _plot_outcome(outcome, td_key, grid, W_td, W_ds, R_td, R_ds, ad,
     _save_single(
         pre + "spread_contrast",
         dict(xlabel="Age (months)", ylabel=r"$\Delta\sigma_Y$ (words)",
-             title=f"Spread contrast (TD - DS) — words {outcome}"),
+             title=f"Residual count SD contrast (TD - DS) — words {outcome}"),
         spread_contrast,
     )
 
@@ -629,14 +628,16 @@ def _print_total_spread(outcome, total, at_level) -> None:
 def _total_spread_at_level(key: str, outcome: str, draws: np.ndarray) -> np.ndarray:
     """``(n_draw, n_level)``: ``key``'s total spread at the age its curve reaches each level.
 
-    Computed over the model's whole plot range on ``LEVEL_GRID_STEP``, then read
-    at each draw's crossing age of its population curve -- the reference child
-    the attainment delay D(v) also crosses, so both contrasts put the two
-    populations at the same level. NaN where a draw never reaches the level.
+    Computed on ``LEVEL_GRID_STEP`` up to the outcome's reporting age limit, then
+    read at each draw's crossing age of its population curve. The attainment
+    delay D(v) crosses the same curve under the same limit, so both contrasts put
+    the two populations at the same level. NaN where a draw does not reach the
+    level within that range.
     """
     native = C.plot_ages(key)
     ages = np.arange(np.ceil(native[0] / LEVEL_GRID_STEP) * LEVEL_GRID_STEP,
                      native[-1] + 1e-9, LEVEL_GRID_STEP)
+    (ages,) = C.restrict_reporting_trajectory(key, outcome, ages)
     spread = C.total_spread(key, outcome, ages=ages, draws=draws)
     return C.value_at_level(spread.reference_words, spread.sd_words, spread.ages, N_GRID)
 

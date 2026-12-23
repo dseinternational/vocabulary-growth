@@ -4,7 +4,9 @@
 """Shared utilities for comparing fitted vocabulary-growth models.
 
 Registry definitions supply output paths, checklist sizes and populations.
-Each loader supports specific trace structures and applies reporting age limits.
+Each trajectory loader supports specific trace structures and applies reporting
+age limits. ``plot_ages``, ``subject_heterogeneity`` and ``total_spread`` do not:
+their callers supply ages already limited by ``restrict_reporting_trajectory``.
 Callers must also restrict age-aligned comparisons to the common age range.
 
 Comprehension-matched comparisons re-index expected spoken counts by expected
