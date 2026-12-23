@@ -222,10 +222,11 @@ def fit(args) -> int:
         target,
         model_label=f"VG20 sex arm '{args.arm}'",
         note=(
-            "Exploratory VG20 variant (issue #295): an unregistered definition "
-            "subclass fitted through the engine pipeline into a separate output "
-            "root. Not a model of record and not validatable for publication."
+            "Exploratory VG20 variant (issue #295): VG20 with overridden fields, "
+            "fitted into a separate output root. Not a model of record and not "
+            "validatable for publication."
         ),
+        ran_fit_pipeline=True,
     )
     return 0
 
