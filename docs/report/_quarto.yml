@@ -21,11 +21,9 @@ execute:
   #
   # `auto` is not sufficient on its own. It hashes a chapter's OWN source and not
   # the files it transcludes, and the frozen result stores the document with
-  # includes already resolved — so editing `_caveats-signing.qmd` or
-  # `_report_data.qmd` and re-rendering leaves the old text in the output with no
-  # warning (hit 2026-08-16, a caveat edit that rendered as its pre-edit self).
-  # After editing any `_*.qmd`, delete `_freeze/<chapter>/` for every chapter that
-  # includes it. `_report_data.qmd` is included by nearly all of them.
+  # includes already resolved, so a chapter keeps the old text of an edited
+  # include with no warning. No chapter includes a file at present. If one does,
+  # delete its `_freeze/<chapter>/` after editing the included file.
   freeze: auto
 
 date: now

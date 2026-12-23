@@ -11,8 +11,14 @@ under the model, not a decision threshold.
 The shared ``dse_research_utils.statistics.intervals`` module computes intervals.
 This module supplies the named-quantity policy and ``age_months`` grid label.
 Reporting configurations explicitly select ``"eti"`` because the shared default
-is ``"hdi"``. Crossing-age outputs have separate censoring rules documented in
-``docs/models/README.md``.
+is ``"hdi"``.
+
+In practice only parameter recovery takes its interval kind from this policy.
+Report tables and figures choose their own, and the names they give
+:func:`summarise` are not in ``HDI_ESTIMANDS``. They differ for ``peak_age``: the
+learning-rate peak table uses an ETI over all draws, and
+``compare_ds_td_expressive.py`` uses an HDI. Crossing-age outputs have separate
+censoring rules documented in ``docs/models/README.md``.
 """
 
 import numpy as np
