@@ -1,19 +1,19 @@
 # Reporting-quality refits
 
 > [!NOTE]
-> Drafted with assistance from Claude Code and OpenAI Codex. Revised by OpenAI Codex/GPT-6 and Claude Code/Claude Opus 5.5.
+> Drafted with assistance from Claude Code and OpenAI Codex. Revised with assistance from OpenAI Codex/GPT-6, Claude Code/Opus 5.5 and Claude Code/Opus 5.6.
 
 Run full refits on a dedicated Linux VM from a clone pinned at the cycle's tag. The [VM runbook](vm-refit.md) covers provisioning, launch and resumption. For runs on the workstation, use a [pinned worktree](#5-running-a-cycle-from-a-pinned-worktree). Keep the pinned checkout available for validation and republication.
 
 `scripts/run_replication.ps1` runs on Linux, macOS and Windows. It fits or resumes models, validates fits, runs comparisons and renders reports. See [which models a run covers](#which-models-a-run-covers) for the default scope.
 
-For the paper follow the [reporting plan](../models/reporting-plan.md) and [revised campaign scope](vm-refit.md#what-a-campaign-runs). The driver's `-Scope` selects fits. Its comparison phase still includes historical scripts regardless of fit selection. For a fit-only run omit downstream phases as below.
+For the paper follow the [reporting plan](../models/reporting-plan.md) and [revised campaign scope](vm-refit.md#what-a-campaign-runs). The driver's `-Scope` selects fits. Its comparison phase runs the comparisons that the comparison book reads: `compare_ds_td_trajectories.py`, `compare_ds_td_expressive.py` and `compare_ds_td_re.py`. `-HistoricalCompare` adds `loo_compare.py`, `loso_compare.py` and `compare_models.py`, which need fits of VG05 and VG07–VG10. For a fit-only run omit downstream phases as below.
 
 ## 0. Prerequisites
 
 - Install the [locked environment](environment-locks.md) with `uv sync --locked`. On Windows PowerShell, set `$env:PYTHONUTF8 = '1'`.
 - In each fresh worktree, generate the database and merged CSV with `uv run python scripts/prepare_data.py`.
-- Install PowerShell 7, Quarto, Graphviz and the report fonts. Run `quarto check`. PDF output needs a XeLaTeX distribution such as TinyTeX, and the model diagram needs Graphviz's `dot`.
+- Install PowerShell 7, Quarto, Graphviz and the report fonts. Run `quarto check`. PDF output needs LuaLaTeX, which TinyTeX provides, and the model diagram needs Graphviz's `dot`.
 - Commit changes before fitting and keep the checkout clean throughout the run. Use `-AllowDirty` only for development.
 - Confirm free space on the output volume and archive the outgoing run. Budget for models, sensitivity variants, recovery replicates and temporary copies during promotion.
 - Keep traces at `full` if recovery scoring, plot regeneration or leave-one-subject-out comparison will be needed. Check `DSE_VOCAB_GROWTH_TRACE_PERSISTENCE` as well as command-line settings.
@@ -199,7 +199,7 @@ VG15's `tau-psi-narrow` and `tau-psi-wide` variants vary association pooling. `p
 
 ### `vg15 fallback-dispersion` and nutpie's numba backend
 
-This variant failed compilation on Linux aarch64 in the September run but completed under numba on Windows. If that compilation failure recurs, use:
+This variant failed compilation on Linux aarch64 in the September run. It compiled there under numba in the [December campaign](../../notes/202612131500-refit-campaign-fits-2026-12-12.md#escalations-415-item-33). If the failure recurs, use:
 
 ```bash
 uv run python scripts/fit_sensitivity.py vg15 fallback-dispersion --config rep --nutpie-backend jax
@@ -221,7 +221,7 @@ VG11 also has a recorded amplitude/length-scale exception and a subsequent ampli
 
 ## 3. Render and compare
 
-Use the [campaign plan](vm-refit.md#what-a-campaign-runs) to select comparisons. Until the driver separates historical comparisons, use `-NoCompare` on a reduced run and generate the selected comparisons separately. Validate them before syncing them into the report cache. Do not delete a comparison manifest to bypass a failed check. Regenerate the affected comparison or use a separate provisional output root.
+Use the [campaign plan](vm-refit.md#what-a-campaign-runs) to select comparisons. The driver runs the substantive ones by default. Generate any others that the plan selects with their own scripts. Validate them before syncing them into the report cache. Do not delete a comparison manifest to bypass a failed check. Regenerate the affected comparison or use a separate provisional output root.
 
 Some model reports use extra files after fitting. The second command below applies only when revisiting VG22.
 
@@ -276,7 +276,7 @@ Read render warnings and confirm that every expected chapter and asset exists. E
 
 ### `freeze: auto` does not track `{{< include >}}`
 
-The technical report uses `freeze: auto`. A chapter's cache may survive changes to an included file such as `_report_data.qmd` or `_caveats-signing.qmd`. Find the dependent chapters, remove only their generated frozen results and render again. Changes to fitted inputs also require a fresh execution; a source-only cache cannot establish that the numbers are current.
+The technical report uses `freeze: auto`. A chapter's cache may survive changes to a file it includes. Find the dependent chapters, remove only their generated frozen results and render again. Changes to fitted inputs also require a fresh execution; a source-only cache cannot establish that the numbers are current.
 
 ## 4. Completion checklist
 

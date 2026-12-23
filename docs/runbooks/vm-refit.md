@@ -1,7 +1,7 @@
 # Refit campaigns on a dedicated VM
 
 > [!NOTE]
-> Drafted with assistance from Claude Code/Opus 5.5; revised with OpenAI Codex/GPT-6 and Claude Code/Opus 5.5. It carries forward the lessons of the 2026-07 and 2026-08 VM runs, recorded in the full-refit runbook before 2026-09-15.
+> Drafted with assistance from Claude Code/Opus 5.5; revised with assistance from OpenAI Codex/GPT-6, Claude Code/Opus 5.5 and Claude Code/Opus 5.6. It carries forward the lessons of the 2026-07 and 2026-08 VM runs, recorded in the full-refit runbook before 2026-09-15.
 
 <!-- cspell:words Noto -->
 
@@ -9,7 +9,7 @@ The study owner decided on 2026-10-01 that full refits are scheduled on a separa
 
 ## What a campaign runs
 
-The [reporting plan](../models/reporting-plan.md) adopted on 12 December 2026 replaces the earlier plan to regenerate every model report. The [publication checklist](https://github.com/dseinternational/vocabulary-growth/issues/415) tracks the work before launch. Use the following scope when preparing the next campaign.
+The [reporting plan](../models/reporting-plan.md) adopted on 12 December 2026 replaces the earlier plan to regenerate every model report. The campaign tagged `fits/2026-12-12` was the first to follow it, from 12 to 17 December. Read its [run record](../../notes/202612131500-refit-campaign-fits-2026-12-12.md) and the study owner's [later decisions](../models/reporting-plan.md#decisions-of-22-december-2026) before planning another. Use the following scope as the starting point.
 
 | Stage | Planned work                                                                                                                                                                           | What to check                                                                                                                                                   |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -21,13 +21,13 @@ The [reporting plan](../models/reporting-plan.md) adopted on 12 December 2026 re
 
 ### The reduced plan in `campaign.sh`
 
-`scripts/vm/campaign.sh` schedules the table above. The [7 December tag](https://github.com/dseinternational/vocabulary-growth/issues/415#issuecomment-7486763181) predates this decision and the [comparison corrections](../../notes/202612081100-repository-review.md). Preserve it as a historical record and use a fresh tag and output root for the revised campaign.
+`scripts/vm/campaign.sh` schedules the table above. Use a fresh tag and output root for each campaign, and keep earlier tags as historical records. The [7 December tag](https://github.com/dseinternational/vocabulary-growth/issues/415#issuecomment-7486763181) predates the plan and the [comparison corrections](../../notes/202612081100-repository-review.md).
 
 - **Fits.** Stage A fits the nine publication models. Stage B fits only VG10.
-- **Arms.** 88 of the 123 registered arms run: every arm of the nine, and VG10's `us01-masked-production-reinstated`, `dse-native-only` and `u-anchor-broad`.
+- **Arms.** 85 of the 123 registered arms run: every arm of the nine except three, and VG10's `us01-masked-production-reinstated`, `dse-native-only` and `u-anchor-broad`. The three are the `a1-tau-age-varying` arms of VG11, VG12 and VG21, which [cannot pass the convergence gate](#5-escalations).
 - **Recovery.** Every publication model is recovered. The designed cells are VG24's independent cell, VG25's `beta_sign_lag=0` and independent cells, and `vg12 free-scales`.
-- **Comparisons.** Stage P runs the substantive comparisons. `compare_ds_td_re.py comprehension` replaces the deprecated `compare_ds_td`, `compare_ds_td_latency` and `compare_ds_td_q_overlap` shims. The `us_03` profile scores VG20 only. VG10's robustness matrix lists only its three scheduled arms.
-- **Deferred work.** The `DEFERRED_*` lists record what the plan leaves out, and `campaign.sh plan` prints them. Deferred models are the historical models, the VG13, VG19 and VG22 comparators and VG16. VG10's other sixteen arms are deferred too. `tests/test_vm_campaign.py` requires every registered model and arm to be scheduled or deferred. It also requires every model a step names to be refitted.
+- **Comparisons.** Stage P runs the substantive comparisons. `compare_ds_td_re.py comprehension` replaces the deprecated `compare_ds_td`, `compare_ds_td_latency` and `compare_ds_td_q_overlap` shims. The `us_03` profile covers VG20 only. VG20 was fitted to `us_03`, so the step uses `--in-sample` and labels its output as an in-sample check, not a held-out score. VG10's robustness matrix lists only its three scheduled arms.
+- **Deferred work.** The `DEFERRED_*` lists record what the plan leaves out, and `campaign.sh plan` prints them. Deferred models are the historical models, the VG13, VG19 and VG22 comparators and VG16. VG10's other sixteen arms and the three `a1-tau-age-varying` arms are deferred too. `tests/test_vm_campaign.py` requires every registered model and arm to be scheduled or deferred. It also requires every model a step names to be refitted.
 
 `loo_compare.py` (VG05 and VG07), `loso_compare.py` (VG07–VG09) and `compare_models.py` (also VG09 and VG10) remain for deliberate historical comparisons. Run them with `run_replication.ps1 -HistoricalCompare` once those fits exist. To reproduce the full programme, run the 7 December tag's `campaign.sh`. Its stage B fits the other fourteen models, and its stages C, D and P include the development arms, lag investigations, historical recovery and historical comparisons.
 
@@ -37,8 +37,8 @@ After reviewing stage P, the study owner decides whether to publish the selected
 
 ## 1. Provision the VM
 
-- **Size.** The default five-fit DS pool needs at least 32 vCPUs. Use at least 128 GB of RAM and measure free memory throughout the run; more RAM gives room for staged outputs and peak allocation. TD fits run alone. The September workstation runs measured peaks of 27–28 GB for several TD models; those measurements are not upper bounds. aarch64 (the data-science fleet's `Standard_E32pds_v6` tier) is supported, because fit signatures record code and library versions, not the platform. On aarch64 the `vg15 fallback-dispersion` arm has failed numba compilation; rerun it with `--nutpie-backend jax` if it does.
-- **Disk.** Put the output root on an attached managed disk, mounted at `/data` on the fleet image, never on `/scratch` (wiped on deallocation) or a network filesystem (traces are HDF5). Estimate storage from `campaign.sh plan A B C D P` and recent outputs for the same models and sampling effort. Include sensitivity fits, recovery inputs and fits, held-out folds, the previous cycle and promotion copies. The September average trace sizes in the [full-refit runbook](full-refit.md#surviving-a-full-disk) are starting estimates, not a complete campaign budget. Staging and promotion rename within the output root, so it must be one filesystem.
+- **Size.** The default five-fit DS pool needs at least 32 vCPUs. Use at least 128 GB of RAM and measure free memory throughout the run; more RAM gives room for staged outputs and peak allocation. TD fits run alone. The September workstation runs measured peaks of 27–28 GB for several TD models; those measurements are not upper bounds. aarch64 (the data-science fleet's `Standard_E32pds_v6` tier) is supported, because fit signatures record code and library versions, not the platform. On aarch64 the `vg15 fallback-dispersion` arm failed numba compilation in September but compiled in December; rerun it with `--nutpie-backend jax` if it fails.
+- **Disk.** Put the output root on an attached managed disk, mounted at `/data` on the fleet image, never on `/scratch` (wiped on deallocation) or a network filesystem (traces are HDF5). Estimate storage from `campaign.sh plan A B C D P` and recent outputs for the same models and sampling effort. Include sensitivity fits, recovery inputs and fits, held-out folds, the previous cycle and promotion copies. At the end of the December campaign the output root held 1.1 TB, of which `models/` was 1,001 GB. That campaign did not run the held-out folds. The September averages in the [full-refit runbook](full-refit.md#surviving-a-full-disk) help to size single fits. Staging and promotion rename within the output root, so it must be one filesystem. Its path may not contain spaces.
 - **Swap.** The fleet image ships with none, and the 2026-08-13 run lost four fits to one overrun because of it. Add a backstop on the local NVMe before the first fit:
 
   ```bash
@@ -50,6 +50,8 @@ After reviewing stage P, the study owner decides whether to publish the selected
 - **Lingering.** `sudo loginctl enable-linger $USER`, so the campaign's systemd scope survives the SSH session.
 - **Tools.** The fleet image provides `uv`, Python, Node.js, Quarto with TinyTeX, Pandoc, Graphviz and PowerShell 7 as `pwsh`. Install pnpm as described in the [environment guide](environment-locks.md#install-the-documentation-tools). Check rather than assume the report fonts: Noto Sans, Noto Sans Mono and Noto Sans Math. Install the Azure CLI if absent.
 - **Credentials.** `az login --use-device-code` as the person publishing. On the fleet VM, the managed identity has no write role on the container. `vm.env` sets `AZURE_TOKEN_CREDENTIALS=dev` to restrict discovery to developer credentials, including the Azure CLI session. This does not guarantee which developer credential is selected; confirm the active identity has the required container permissions before uploading.
+
+- **Expiry and replacement.** Check the VM's `expiry` tag before launch. In December the fleet set three days for a plan estimated at about nine, and the owner had to extend it. The VM was also replaced once during that run. The output disk survived with its completed steps, but the clone and `~/.config/vocabulary-growth/vm.env` were lost with the old OS disk. After a replacement, attach the disk, run `bootstrap.sh` again with the same tag and output root, and launch the same stages.
 
 ## 2. Tag the cycle
 
@@ -100,15 +102,16 @@ Pooled launches wait while available memory is below `VG_MIN_FREE_GB` (24 by def
 A step that fails the convergence gate needs a decision, not a blind retry. The known cases:
 
 - **VG09** (historical replication only) has needed `refit_hightune.py vg09 --tune 12000 --draws 8000 --target-accept 0.97 --chains 6`. Run it from the clone. The rerun of stage B then skips VG09 as complete and compatible.
-- **`vg15 dse-native-only`** missed the gate in September; it needs `refit_hightune.py vg15 --variant dse-native-only` with a setting justified by its diagnostics. A rerun of its step would refit it at `rep` over the escalated fit, so after a successful escalation mark the step done: `touch campaign/<tag>/C-arm-vg15-dse-native-only.ok`.
-- **`vg15 fallback-dispersion`** on aarch64: `fit_sensitivity.py vg15 fallback-dispersion --config rep --nutpie-backend jax`, then mark the step done the same way.
+- **`vg15 dse-native-only`** missed the gate in September but passed at `rep` in December (maximum R-hat 1.0025). If it fails again, use `refit_hightune.py vg15 --variant dse-native-only` with a setting justified by its diagnostics. A rerun of its step would refit it at `rep` over the escalated fit, so after a successful escalation mark the step done: `touch campaign/<tag>/C-arm-vg15-dse-native-only.ok`.
+- **`vg15 fallback-dispersion`** on aarch64 compiled under numba and passed in December (maximum R-hat 1.0028). If compilation fails again, as it did in September, run `fit_sensitivity.py vg15 fallback-dispersion --config rep --nutpie-backend jax`, then mark the step done the same way.
 - **VG11** carries a recorded R-hat exception; read its record before interpreting a gate failure.
+- **The `a1-tau-age-varying` arms of VG11, VG12 and VG21** are deferred until [#434](https://github.com/dseinternational/vocabulary-growth/issues/434) is fixed. They hold a dispersion slope at zero, and the gate cannot assess a parameter that never varies, so all three failed in December. VG11's arm also missed the R-hat limit (1.0145), so that fix alone would not make it pass.
 
 Record every escalation and every manually marked step in the cycle's run record.
 
 ## 6. Prepare, then ask
 
-Review the comparison inputs, robustness matrices and recovery results. The `us_03` profile is an in-sample check by month, age band and visit. Its expressive count combines spoken and signed words, so use only comprehension. Stage A renders model reports before these tables exist. Check that the affected pages were rendered again and that the synced cache and technical supplement show the reviewed caveats.
+Review the comparison inputs, robustness matrices and recovery results. The `us_03` profile is an in-sample check by month, age band and visit. Do not report it as evidence of performance on new data. Its expressive count combines spoken and signed words, so use only comprehension. Stage A renders model reports before these tables exist. Check that the affected pages were rendered again and that the synced cache and technical supplement show the reviewed caveats.
 
 Obtain the study owner's publication decision. Upload only the approved pages by name (`upload.py <model> --config rep`) and publish the comparison book (`publish_comparison.py`). Use `--allow-caveats` only for reviewed and recorded caveats. Keep the technical book local and submit its PDF to the journal. Publishing can run on the VM or from a clean workstation checkout at the same tag with matching numerical libraries, definitions and data.
 
