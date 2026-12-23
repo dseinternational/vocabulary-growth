@@ -84,9 +84,11 @@ def administration_log_likelihood(
 ) -> xr.DataArray | None:
     """Sum ``factors`` onto administration rows, or ``None`` if not derivable.
 
-    Missing factors or masks return ``None``, including for older traces. A mask
-    whose marked-row count differs from its factor raises, because that factor
-    cannot be mapped to administrations safely.
+    A missing mask, or a missing factor whose mask marks rows, returns ``None``,
+    including for older traces. A missing factor whose mask marks no rows is
+    skipped: the model has no such term. A mask whose marked-row count differs
+    from its factor raises, because that factor cannot be mapped to
+    administrations safely.
 
     Repeated variable names, ``NaN`` and ``+inf`` raise. The shared aggregator
     retains ``-inf`` for impossible observations and sums values in float64.
@@ -108,12 +110,14 @@ def administration_log_likelihood(
 
     usable: list[tuple[xr.DataArray, np.ndarray]] = []
     for factor in factors:
-        if factor.variable not in log_likelihood.data_vars:
-            return None
         if factor.mask not in constant_data.data_vars:
             return None
-        array = log_likelihood[factor.variable]
         mask = np.asarray(constant_data[factor.mask].values, dtype=bool)
+        if factor.variable not in log_likelihood.data_vars:
+            if mask.any():
+                return None
+            continue
+        array = log_likelihood[factor.variable]
         dim = _factor_dim(array)
         if int(mask.sum()) != array.sizes[dim]:
             raise ValueError(
