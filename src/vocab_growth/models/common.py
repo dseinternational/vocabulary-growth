@@ -403,10 +403,8 @@ def build_kappa_for_config(
 class ModelSamples:
     """Posterior, predictive and constant quantities the reporting stages read.
 
-    Carries the plot- and query-grid quantities only. The observation-level
-    posterior (``f_obs``, ``p_obs``, ``z_obs``) used to be extracted here as
-    well, at ``n_obs x n_samples`` each, and nothing read it; since 2026-08-23
-    those variables are not stored by the sampler at all (see
+    Carries the plot- and query-grid quantities only. The sampler does not store
+    the observation-level posterior (see
     :func:`vocab_growth.fit_artifacts.sampled_variable_names`).
     """
 
@@ -665,14 +663,11 @@ def render_model_graph(model: pm.Model, output_dir: str) -> None:
     model-diagram figure is a non-essential reporting artefact (a missing SVG
     only shows as a broken figure in the optional Quarto report).
 
-    A ``dot`` that runs and *fails* is a different thing and is reported as
-    one. Until 2026-09-06 both went through the same silent skip, which is how
-    a missing SVG went unnoticed for a sensitivity variant: on Windows the
-    usual cause is the target exceeding the 260-character ``MAX_PATH``, since
-    ``dot`` is not long-path-aware even where ``LongPathsEnabled`` is set, and
-    the message it gives ("No such file or directory") points at the directory
-    rather than at the length. The path and its length are printed for that
-    reason. Still non-fatal -- the figure is not worth losing a fit over.
+    A ``dot`` that runs and *fails* is reported, but does not stop the fit. On
+    Windows the usual cause is a target longer than the 260-character
+    ``MAX_PATH``: ``dot`` is not long-path-aware even where ``LongPathsEnabled``
+    is set, and its message ("No such file or directory") points at the
+    directory. The path and its length are printed for that reason.
     """
     try:
         import graphviz
@@ -739,10 +734,7 @@ def extract_model_samples(trace: xr.DataTree) -> ModelSamples:
     """Everything the univariate plots and summaries read, out of one trace.
 
     Field by field: :class:`ModelSamples` documents what each one is, and this
-    reads them in its declaration order rather than restating those docstrings --
-    which is what the seven inlined ``stack(sample=("chain", "draw"))`` blocks
-    replaced here used to do, in the one engine that missed
-    :func:`posterior_analysis.extract_posterior`'s own extraction.
+    reads them in its declaration order rather than restating those docstrings.
 
     The four reads that stay open-coded are the ones the helpers do not cover:
     ``observed_data`` and the three ``constant_data`` arrays are stored once, not
@@ -981,12 +973,8 @@ def prior_predictive_checks(
     with context.model:
         # Deliberately no ``mode="FAST_COMPILE"``. It compiles quickly and then
         # executes slowly, across the whole graph, and this stage is a *fixed*
-        # cost that does not scale with the sampling tier -- 16m33s of VG12's
-        # 3h26m hightune, and a third of a short fit. Measured on VG01 at
-        # 20-40x slower than the default optimising mode for the same draws:
-        # free variables agree to 7e-16 and deterministics to 3e-15 at one
-        # seed, which is float association under the graph rewrites rather
-        # than a different distribution. All four engines match; see
+        # cost that does not scale with the sampling tier. On VG01 it was 20-40x
+        # slower than the default mode for the same draws. See
         # notes/202608251100-prior-predictive-compile-mode.md.
         prior_samples = pm.sample_prior_predictive(
             draws=1000,
@@ -1576,15 +1564,10 @@ def posterior_summary(context: ModelFitContext):
     )
 
     # No `max_age_months`: the monthly companion is deliberately NOT trimmed at
-    # the comprehension reporting cap, unlike the query-age summary above and unlike
-    # the three sibling engines' monthly calls. It covers the whole observed age
-    # span so the rows above the cap show directly how little data sits behind
-    # them -- the reader is told to read those as interpolation. That decision was
-    # recorded only in prose, at docs/models/vg02/index.qmd's "Expected vocabulary
-    # by month" section, which is why the omission reads here as the oversight #238
-    # found five times elsewhere. Passing the cap explicitly to say so, rather than
-    # relying on the default, would trim it; there is no "uncapped" sentinel
-    # distinct from `None`.
+    # the comprehension reporting cap, unlike the query-age summary above and the
+    # three sibling engines' monthly calls. It covers the whole observed age span,
+    # so the rows above the cap show how little data support them. VG02's report
+    # tells the reader to treat those rows as interpolation.
     emit_monthly_summary(
         output_dir=context.reporting.output_dir,
         X_plot=context.model_samples.X_plot,
@@ -2158,11 +2141,8 @@ def kappa_config_fields(kp, suffix: str = "") -> dict:
     outcome for the multi-outcome engines (``"_u"``, ``"_s"``, ``"_sign"``) and
     names the fields.
 
-    Split out for ``exploratory/vg17.py``, which needs these fields at module level
-    where no ``ModelFitContext`` exists yet and had a hand-written copy of the
-    translation for that reason -- the copy its own docstring described as "a
-    genuine reuse rather than a copy that silently diverges". The cause was never
-    the leading underscore on the old name; it was the context argument.
+    Separate from that function because ``exploratory/vg17.py`` needs the fields at
+    module level, where no ``ModelFitContext`` exists.
     """
     if isinstance(kp, KappaAnchorPriorParams):
         return {
@@ -2308,19 +2288,11 @@ def write_fit_manifest(context: AnyModelFitContext, definition) -> None:
     write_json_atomic(manifest_path, manifest)
 
 
-#: The engine stage names ``run_fit_pipeline`` and its consumers agree on.
+#: The names every engine gives its first three stages, in this order.
 #:
-#: These are contract, not labels. ``run_fit_pipeline`` writes the fit manifest
-#: after stage 0 because ``write_fit_manifest`` reads ``context.analysis_df`` and
-#: ``context.model_data``, which only the data-preparation stage sets -- so a stage
-#: list that opens with anything else fails inside a manifest writer the engine
-#: author never invoked, reporting "Analysis DataFrame has not been set in the
-#: context". Every engine happens to name it correctly; nothing checked that it had
-#: to until :func:`run_fit_pipeline` began asserting it.
-#:
-#: They live here rather than in ``recovery.simulate``, which is where they were
-#: first written: that module is a consumer of the contract, and ``common`` cannot
-#: import it (the dependency runs the other way).
+#: Recovery and some experiments find a stage by name to replace or re-enter it.
+#: :func:`run_fit_pipeline` checks instead that stage 0 loaded the data, because
+#: it writes the fit manifest from that data immediately afterwards.
 PREPARE_STAGE_NAME = "Prepare data"
 PRIORS_STAGE_NAME = "Priors and hyperparameters"
 BUILD_STAGE_NAME = "Model definition and initialisation"
@@ -2348,16 +2320,10 @@ def run_fit_pipeline(
     *,
     stages: list[tuple[str, Callable[[AnyModelFitContext], None]]],
 ) -> AnyModelFitContext:
-    """Shared fit-pipeline scaffold used by every engine's ``fit_*_model``.
+    """Run one engine's ``stages`` in order, then promote the finished fit.
 
-    Every engine's orchestration function differed only in *which* stage
-    functions it ran (data prep / prior config / model build / predictive
-    sampling / plots are all engine-specific); the banner, environment and
-    package reporting, ``ModelFitContext`` construction, output-directory
-    clearing, timed-section bookkeeping and final summary were six identical
-    copies. ``stages`` is the ordered ``(section_name, fn)`` list, where each
-    ``fn`` takes the freshly-created ``context`` (typically a closure binding
-    the engine's ``definition``).
+    ``stages`` is the ordered ``(section_name, fn)`` list. Each ``fn`` takes the
+    new ``context`` and is usually a closure over the engine's ``definition``.
     """
     require_classified_sampling_config(config)
     run_banner(definition.banner, subtitle=f"sampling config: {config}")
@@ -2409,22 +2375,10 @@ def run_fit_pipeline(
             with section(name, timings=timings):
                 fn(context)
                 if stage_index == 0:
-                    # The manifest is written after stage 0 because
                     # `write_fit_manifest` reads the prepared frame and the model
-                    # data, which only a data-preparation stage sets. Assert the
-                    # ordering rather than assume it: without this, an engine whose
-                    # stage list opened with the priors -- plausible, since priors
-                    # depend on no data -- would fail inside a manifest writer it
-                    # never invoked.
-                    #
-                    # The check is on the stage's EFFECT, not its name. Two callers
-                    # legitimately substitute stage 0 with a loader for a synthetic
-                    # frame -- `recovery/refit.py` ("Load simulated data") and
-                    # `scripts/experiments/vg10_under_vg20_truth.py` ("Load
-                    # VG20-simulated data") -- and both call `set_model_data`, so
-                    # they satisfy the precondition while failing a name comparison.
-                    # Those two check the name they are replacing themselves, one
-                    # layer out, against `PREPARE_STAGE_NAME`.
+                    # data. Check the stage's effect rather than its name, because
+                    # `recovery/refit.py` and an experiment replace stage 0 with a
+                    # loader for simulated data.
                     if not context.has_prepared_data:
                         raise RuntimeError(
                             f"Stage 0 of this engine's pipeline, {name!r}, left the "

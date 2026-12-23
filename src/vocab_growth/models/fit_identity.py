@@ -158,72 +158,23 @@ FIELD_ROLES: dict[str, FieldRole] = {
 #: justified where it is added -- the value alone does not show that the
 #: pre-field behaviour matched it.
 #:
-#: The first two entries here are the mechanism's first use, and they are what
-#: it was built for. Issue #266 finding 8 needed ``spoken_fallback`` on the
-#: trivariate and joint definitions so VG14 and VG15 could run the sensitivity
-#: the bivariate models have had since #240 -- and under raw dictionary equality
-#: adding it would have invalidated every VG14 and VG15 fit ever made, for a
-#: field whose default is what those fits already did.
+#: A test must check each claim, preferably by reading the ``getattr`` default at
+#: the call site rather than restating it. ``tests/test_spoken_fallback.py``
+#: checks the first entry and ``tests/test_fit_identity.py`` the others:
 #:
-#: The claim each entry makes is checkable, not asserted:
-#: ``likelihood_utils.resolve_fallback_treatment`` reads the field through
-#: ``getattr`` with exactly this default, so an engine and a definition that
-#: predate the field resolved to ``product_marginal``; and
-#: ``spoken_fallback_kappa_sigma`` is read **only** under
-#: ``separate_dispersion``, which no fit without the field could have selected,
-#: so its value could not have affected one.
+#: - ``spoken_fallback``: ``likelihood_utils.resolve_fallback_treatment`` defaults
+#:   to ``product_marginal``. ``spoken_fallback_kappa_sigma`` is read only under
+#:   ``separate_dispersion``, which no fit without the field could select.
+#: - ``include_same_day_disagreements``: a loader switch, so its value must equal
+#:   the default in ``data_utils.load_data``'s signature.
+#: - ``lag_same_form_only``: ``cross_lag`` defaults to ``False``.
+#: - ``exclude_studies``: the joint frame builder defaults to ``()`` and then
+#:   filters nothing. This registry is keyed by bare field name, so the entry also
+#:   covers the bivariate field, whose filter was added in the same commit.
+#: - ``sex_effect_sigma`` and ``sex_known_only``: every engine and frame builder
+#:   reads them through :mod:`vocab_growth.models.sex_covariate`.
 #:
-#: The third, ``include_same_day_disagreements`` (#289 task 4.3, 2026-09-05),
-#: makes a different kind of claim, checked a different way. The field is a
-#: loader switch, not a graph choice: an engine forwards it to
-#: ``data_utils.load_data`` as a keyword argument, and before the field existed
-#: no engine passed that argument at all, so every one of those fits ran the
-#: loader at its declared default. The entry's value must therefore equal the
-#: loader's own default -- ``tests/test_fit_identity.py`` reads it off
-#: ``load_data``'s signature and compares -- and the engines that forward the
-#: field are the same three that forward ``include_implausible_production``,
-#: which is the only path by which a definition field reaches the loader.
-#:
-#: The fourth, ``lag_same_form_only`` (#242, 2026-09-07), makes the first
-#: entries' kind of claim and is checked their way: ``cross_lag`` reads it
-#: through ``getattr(definition, "lag_same_form_only", False)``, so a definition
-#: that predates the field resolves to exactly this value and the pre-field lag
-#: is the one the primitive computes with ``same_form_only=False``.
-#: ``tests/test_fit_identity.py`` reads that default off the call site rather
-#: than restating it, and ``tests/test_cross_lag.py`` pins that the unrestricted
-#: path reproduces the historical arrays exactly.
-#:
-#: The fifth, ``exclude_studies`` (#297 check 5, 2026-09-13), is the same kind
-#: again and checked the same way, on the joint definitions: the joint frame
-#: builder reads it through ``getattr(definition, "exclude_studies", ())`` and
-#: skips its filter entirely when that is empty, so a definition that predates
-#: the field builds exactly the frame every joint fit before it was built from.
-#: Checked on the fits themselves as well as the call site: the VG15 and VG24
-#: fits of record validate with and without the field, and the frame hash the
-#: three joint models share did not move when it was added.
-#:
-#: One thing it carries rather than inherits. The registry is keyed by bare field
-#: name, so this entry also covers ``BivariateModelDefinition``'s own
-#: ``exclude_studies``, added 2026-08-25 without one. The claim holds there too
-#: -- ``2697dc8`` added the bivariate filter in the same commit as the field, so
-#: no earlier bivariate fit could have dropped a study -- but the bivariate
-#: engine reads the field as a plain attribute, so that half rests on the
-#: commit history rather than on a call site. It excuses nothing live: every
-#: bivariate fit of record postdates the field and records it.
-#:
-#: ``sex_effect_sigma`` and ``sex_known_only`` (#324, 2026-09-13) make the first
-#: entries' kind of claim and are checked their way; ``study_age_slope_sigma``,
-#: after them, carries its own comment. Both lived until that date on an unregistered sibling class that only
-#: the VG20 sex experiment instantiated, so no registered fit ever carried a
-#: sex term or a sex restriction; both moved onto the classes the registered
-#: models instantiate, and every engine and frame builder reads them through
-#: :func:`vocab_growth.models.sex_covariate.sex_effect_sigma` and
-#: :func:`~vocab_growth.models.sex_covariate.sex_known_only`, whose defaults are
-#: these values. ``tests/test_fit_identity.py`` reads those defaults off the
-#: readers rather than restating them. They matter for the development steps
-#: that keep the defaults -- VG05, VG07-VG10, VG13, VG16, VG19, VG22 -- whose
-#: existing fits would otherwise fail on a field that changes nothing about
-#: them.
+#: The remaining entries carry their own comments.
 BACKFILL_DEFAULTS: dict[str, Any] = {
     "spoken_fallback": SPOKEN_FALLBACK_PRODUCT,
     "spoken_fallback_kappa_sigma": 0.5,
@@ -240,11 +191,8 @@ BACKFILL_DEFAULTS: dict[str, Any] = {
     # `getattr(definition, "study_age_slope_sigma", None)`, which
     # `tests/test_fit_identity.py` reads off their source.
     "study_age_slope_sigma": None,
-    # The ie_02 short-form comprehension sensitivity (2026-09-15). The third
-    # entry's kind of claim, checked its way: a loader switch the same three
-    # engines forward, which no fit before the field passed, so the entry must
-    # equal `load_data`'s own default -- read off the signature in
-    # `tests/test_fit_identity.py`.
+    # The ie_02 short-form comprehension sensitivity: a loader switch, checked as
+    # `include_same_day_disagreements` is.
     "mask_dse_short_form_comprehension": False,
 }
 

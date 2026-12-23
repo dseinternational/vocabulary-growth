@@ -73,8 +73,8 @@ def predictive_calibration_table(
     the nominal level (#234).
 
     The per-observation quantities come from
-    :func:`dse_research_utils.statistics.predictive.predictive_observation_checks`
-    (shared library 0.14.0), which computes exactly this set: linear quantiles
+    :func:`dse_research_utils.statistics.predictive.predictive_observation_checks`,
+    which computes exactly this set: linear quantiles
     at ``(1 - p) / 2`` and its complement, closed-interval inclusion, the
     predictive mass inside those bounds, and the midpoint PIT with the same
     ``(1 - sum p_k^3) / 12`` reference. What stays here is this project's
@@ -96,11 +96,9 @@ def predictive_calibration_table(
         raise ValueError("observation_chunk_size must be positive.")
     if observed.size == 0 or predictive.shape[1] == 0:
         raise ValueError("calibration requires observations and predictive samples.")
-    # The shared helper refuses non-finite observations rather than choosing a
-    # population for the caller, which is the right division: an outcome column
-    # carrying NaN here means the engine masked the wrong rows, and every row
-    # reaching this point is one the likelihood scored. Checked here so the
-    # failure names the table being written.
+    # NaN here means the engine masked the wrong rows, because every row reaching
+    # this point is one the likelihood scored. Checked here, before the shared
+    # helper refuses it, so the failure names the table being written.
     if not np.isfinite(observed).all():
         raise ValueError(
             "calibration requires finite observations; "
@@ -241,10 +239,8 @@ def write_trace_calibration(
         # `sample_matrix` reshapes to (observation, sample) with every
         # dimension declared, and `observed_values` then checks the observed
         # array's coordinate index against the replications' own before
-        # flattening it. Every engine declares this dimension in the model's
-        # `coords`, so the labels are there; what changes is that a
-        # disagreement between the two groups is now a failure rather than a
-        # silently mismatched row. Equal lengths never established alignment.
+        # flattening it, because equal lengths do not establish alignment. Every
+        # engine declares this dimension in the model's `coords`.
         try:
             matrix = sample_matrix(
                 replicated,

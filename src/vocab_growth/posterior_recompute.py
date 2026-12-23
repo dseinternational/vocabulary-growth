@@ -67,10 +67,9 @@ def with_deterministics(
     # `compute_deterministics` relabels the sample dimensions 0..n-1, so on a
     # thinned posterior (draw labels 0, 36, 72, ...) the output would not align
     # with the input. It computes one value per input draw, so carry the input's
-    # own labels over before
-    # merging, and merge with join="exact" so that if the sizes ever differ the
-    # merge fails rather than fabricating all-missing draws (the same guard
-    # recovery/simulate.py uses).
+    # own labels over before merging, and merge with join="exact" so that if the
+    # sizes ever differ the merge fails rather than fabricating all-missing draws
+    # (the same guard recovery/simulate.py uses).
     for dim in ("chain", "draw"):
         if dim in posterior.dims and dim in computed.dims:
             if computed.sizes[dim] != posterior.sizes[dim]:

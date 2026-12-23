@@ -108,16 +108,8 @@ def unseen_child_deltas(prior, definition, ages_months, rng):
     if structure == "factor":
         # VG22: b = z @ L.T over (b0u, b1u, b0q, b1q).
         #
-        # The reference age comes from the FACTOR's own spec, not from
-        # `subject_slope_ref_age_months`: that field is declared on
-        # `BivariateChildSlopeModelDefinition` and VG22's
-        # `BivariateFactorSubjectREModelDefinition` does not carry it, so a probe
-        # for it falls through to the default. The graph and the predictive path
-        # both read `subject_factor.ref_age_months` (`gp_utils.build_child_factor`,
-        # `common_bivariate._unseen_child_factor_deltas`), and the two agreed only
-        # because both defaults happen to be 36.0 -- so a variant that moved the
-        # factor's reference age would have silently mis-centred these prior
-        # figures, which exist for a reader to judge the factor prior (#233).
+        # Use the factor's own reference age, as the graph and the predictive path
+        # do. VG22's definition has no `subject_slope_ref_age_months`.
         factor = subject_factor_spec(getattr(definition, "subject_factor", None))
         years = years_from(
             factor.ref_age_months

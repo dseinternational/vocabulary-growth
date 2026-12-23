@@ -164,11 +164,9 @@ class BivariateModelConfiguration(BaseModelConfiguration):
 class BivariateModelSamples:
     """Posterior and predictive samples from the bivariate model.
 
-    Plot- and query-grid quantities only: the observation-level posterior
-    (``f_u_obs``, ``p_u_obs``, ``h_obs``, ``q_obs``, ``f_s_obs``, ``p_s_obs``,
-    ``z_obs``) used to be extracted as well, at ``n_obs x n_samples`` each, and
-    nothing read it; since 2026-08-23 the sampler does not store those
-    variables at all (:func:`vocab_growth.fit_artifacts.sampled_variable_names`).
+    Plot- and query-grid quantities only. The sampler does not store the
+    observation-level posterior
+    (:func:`vocab_growth.fit_artifacts.sampled_variable_names`).
     """
 
     # Shared age grids
@@ -436,9 +434,7 @@ def configure_bivariate_priors(
     # --- Cross-lag coefficient prior (VG16) ---
     # Emitted as its own artefact so the report can put a prior figure beside
     # the beta_lag posterior — the shared trajectory prior predictives cannot
-    # isolate this term (issue #242). A full effect-scale prior predictive
-    # (the prior translated into q shifts over the empirical x_lag range)
-    # remains registered follow-up work in #242.
+    # isolate this term (issue #242).
     if getattr(definition, "use_cross_lag", False):
         if context.report_build:
             heading("Cross-lag coefficient prior", style="bold cyan")
@@ -917,10 +913,8 @@ def extract_model_samples(trace: xr.DataTree) -> BivariateModelSamples:
     p_s_plot_subject_marginal = _optional_posterior_predictive(
         trace, "p_s_plot_subject_marginal", "plot_id"
     )
-    # Optional for the same reason and one more: no fit made before 2026-09-07
-    # stores them at all (issue #233), so requiring them would make every
-    # existing fit unreadable by this extractor rather than merely unable to
-    # report one estimand.
+    # Optional for the same reason: fits made before 2026-09-07 do not store
+    # them, and can still report every other estimand.
     q_query_subject_marginal = _optional_posterior_predictive(
         trace, "q_query_subject_marginal", "query_id"
     )
@@ -978,21 +972,13 @@ def prior_predictive_checks(
     """Run prior predictive checks.
 
     The three figures below are **population mean functions**: they set every
-    random effect to zero and carry no count noise, so they test the mean and
-    not the counts. That is the right check for the trend and the GP, and until
-    2026-08-24 it was the only check any of these reports had -- which left the
-    gap #233 named, that a child-effect model's prior figures contain no child
-    and so cannot test the prior the model was added for.
+    random effect to zero and carry no count noise, so they test the trend and
+    the GP but not a child-effect prior.
 
-    When ``definition`` is supplied and the model carries child effects,
-    :mod:`vocab_growth.models.prior_child_checks` adds the complementary
-    figures: unseen-child trajectories, nested Beta-Binomial counts, and (for a
-    model that couples the two outcomes) the induced joint association. Those
-    are computed in NumPy from these same draws, so they add no node to the
-    graph. A definition carrying no child effects simply adds no figures --
-    ``prior_child_checks`` returns nothing for it -- so ``definition`` is required
-    rather than optional: VG05 was the only caller that omitted it, and passing its
-    own definition produces byte-identical output.
+    For a model with child effects, :mod:`vocab_growth.models.prior_child_checks`
+    adds unseen-child trajectories, nested Beta-Binomial counts, and (for a model
+    that couples the two outcomes) the induced joint association. Those are
+    computed in NumPy from these same draws, so they add no node to the graph.
     """
     with context.model:
         # No ``mode="FAST_COMPILE"`` -- it makes this fixed-cost stage 20-40x
@@ -1080,10 +1066,7 @@ def diagnostics(context: BivariateContext, definition: BivariateModelDefinition)
     """Run diagnostics on the posterior samples.
 
     Thin wrapper over the shared engine (common.py): bivariate reports
-    per-outcome LOO-CV for the spoken/understood likelihoods. (It used to name
-    ``kappa_u_obs``/``kappa_s_obs`` for the trace plot as well; an
-    observation-sized variable never fitted under ArviZ's subplot cap, so they
-    never rendered, and since 2026-08-23 the sampler does not store them.)
+    per-outcome LOO-CV for the spoken/understood likelihoods.
 
     Both per-outcome scores are leave-one-likelihood-term-out rather than
     leave-one-administration-out: the spoken likelihood's trial count is the
@@ -1097,11 +1080,8 @@ def diagnostics(context: BivariateContext, definition: BivariateModelDefinition)
     grid instead of falling off the end of model order (issue #233). The
     ordering comes from
     :func:`~vocab_growth.models.diagnostics_utils.pair_plot_priority`, which
-    returns an empty tuple for a model without one -- and then the reordering is
-    not installed at all, so those pair plots are unchanged. That is why ``definition`` is required
-    rather than defaulted: a model without a distinguishing structure passes its
-    definition and gets the same plots it got from ``None``. This began as VG16's own reordering for
-    ``beta_lag`` (#242) and is now general.
+    returns an empty tuple for a model without one, and those pair plots then keep
+    model order.
 
     A cross-lag definition (VG16, issue #242) additionally **suppresses
     understood LOO**. The lag predictor embeds earlier observed understood
@@ -1185,17 +1165,8 @@ def _child_slope_offsets(context: BivariateContext, definition):
 def unseen_child_correlated_delta_q(delta_u_query, *, tau_subj_u, tau_subj_q, rho):
     """VG20's unseen child: the q deviate that goes with an already-drawn u one.
 
-    Extracted from :func:`sample_posterior_predictive` so the correlated branch
-    can be executed by a test rather than only reached (#233). The two branches
-    beside it -- VG19's slope and VG22's factor -- were already functions; this
-    one was inline, and the only automated check on it was that ``rho_uq`` is
-    visible from the predictive path, which is a precondition rather than the
-    behaviour.
-
-    The construction is unchanged, ops and names included, so the graph is
-    identical: ``z_u`` is recovered by dividing the existing logit-scale deviate
-    by its own scale rather than introducing a standardised RV, and the single
-    new variable keeps the name ``_z_subj_q_marg``.
+    ``z_u`` is recovered by dividing the existing logit-scale deviate by its own
+    scale, so the only new variable is ``_z_subj_q_marg``.
 
     Each deviate keeps its own marginal SD; only their joint behaviour changes.
     """
@@ -1380,26 +1351,16 @@ def sample_posterior_predictive(
         # Stored rather than recomputed by the plotting code because the unseen
         # child differs by model -- a correlated pair under `rho_uq`, a (b0, b1)
         # pair for VG19, a factor block for VG22, one deviate scaled by tau(age)
-        # under the age-varying scale -- and reproducing that outside this
-        # function is how the correlation came to be silently dropped once
-        # before (#224).
+        # under the age-varying scale -- and code outside this function could
+        # silently drop that structure (#224).
         pm.Deterministic("p_u_plot_subject_marginal", p_u_plot, dims=("plot_id",))
         pm.Deterministic(
             "p_s_plot_subject_marginal", p_u_plot * q_plot, dims=("plot_id",)
         )
-        # The conversion rate for the same unseen child (issue #233). It was
-        # computed here and discarded, so the reports had a population `q` and a
-        # subject-marginal `p_s` built out of it, and no way to say what share of
-        # their own comprehension a freshly drawn child converts. It is not
-        # recoverable from the stored summaries: the ratio of the `p_s` and `p_u`
-        # medians is not the median of the ratio, and the two are correlated
-        # within a draw by construction.
-        #
-        # Written for every model, as the `p_*` pair above is. Where a model puts
-        # no child effect on `q` -- VG08 -- these equal the population rate, and
-        # that is a true statement about the graph rather than a mislabelling:
-        # its subject-marginal `p_s` is already the marginal `p_u` times this
-        # same population `q`.
+        # The share of their understood words the same unseen child speaks (issue
+        # #233). The stored summaries cannot supply it: the ratio of the `p_s` and
+        # `p_u` medians is not the median of the ratio. Where a model puts no
+        # child effect on `q` -- VG08 -- these equal the population rate.
         pm.Deterministic("q_query_subject_marginal", q_query, dims=("query_id",))
         pm.Deterministic("q_plot_subject_marginal", q_plot, dims=("plot_id",))
 

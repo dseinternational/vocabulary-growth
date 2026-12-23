@@ -159,9 +159,6 @@ from vocab_growth.reporting import (
 EPSILON = math_constants.EPSILON
 
 
-
-
-
 # ============================================================
 # Dataclasses
 # ============================================================
@@ -574,13 +571,10 @@ def build_joint_analysis_frame(
             )
         )
 
-    # Fail closed on a missing nz_01 source: this block used to tolerate an
-    # absent CSV so the model "still builds", which silently fitted VG15
-    # without all 111 nz_01 composition observations while the build banner
-    # reported include_nz01_cells=True (issue #266). The file has been
-    # committed since `abfcc3b`, and tests that need a fixture pool write
-    # their own CSV, so absence now means a broken checkout, not a supported
-    # configuration.
+    # Fail closed on a missing nz_01 source (issue #266): building without it
+    # would drop every nz_01 composition row while the build banner reported
+    # include_nz01_cells=True. The file is committed, so its absence means a
+    # broken checkout.
     if use_nz01_cells:
         nz01_csv = os.path.join(local_env.DATA_DIR, "vocab_data_nz_01.csv")
         if not os.path.exists(nz01_csv):
@@ -1307,10 +1301,7 @@ def build_model_graph(
             z_low=sa_young_z,
             z_mid=sa_peak_z,
             z_hi=sa_old_z,
-            # Optional: estimate the peak age rather than assert it. Read from the
-            # definition so no configuration class changes -- adding a field to a
-            # definition class invalidates every existing fit of that class, and
-            # nothing here should do that until the change is chosen deliberately.
+            # Optional: estimate the peak age rather than assert it.
             cfg_peak=(
                 pz.Beta(
                     alpha=definition.sign_peak_prior[0],
@@ -1734,15 +1725,10 @@ def diagnostics(context: JointContext, definition: JointModelDefinition):
     engine, and the same remedy -- ``scripts/wave_forward_score.py`` is the
     forward-chaining score that replaces what is suppressed here.
 
-    ``definition`` is taken for the pair plot's ordering, which is issue #233's
-    problem on this engine: ArviZ caps the grid at ``floor(sqrt(max_subplots))``
-    -- six variables -- and this engine led with ``psi`` and ``conc`` and then
-    took build order, which puts the mean functions first. So VG25's
-    ``beta_sign_lag``, built eighteenth, never rendered, and neither did any of
-    VG24's three child correlations -- while both reports send the reader to the
-    pair plot to inspect exactly those. The ordering now comes from
-    :func:`~vocab_growth.models.diagnostics_utils.pair_plot_priority`, one
-    implementation shared with the bivariate engine.
+    ``definition`` sets the pair plot's ordering (issue #233). ArviZ caps the grid
+    at six variables and build order puts the mean functions first, so without
+    :func:`~vocab_growth.models.diagnostics_utils.pair_plot_priority` the
+    parameters that distinguish VG24 and VG25 would not be drawn.
     """
     _prioritise = pair_plot_var_names_fn(
         definition, set(context.trace.posterior.data_vars)
@@ -1759,10 +1745,8 @@ def diagnostics(context: JointContext, definition: JointModelDefinition):
                 ("y_sign_obs", "words signed"),
             ),
             # Every factor of an administration, the two composition terms
-            # included (issue #266 finding 4). Those terms are what identify
-            # `psi`, this model's headline association, and the per-outcome
-            # scores above omit them entirely -- so before this the LOO never
-            # scored the quantity the model exists to estimate.
+            # included (issue #266 finding 4). Those terms identify `psi`, this
+            # model's headline association, and the per-outcome scores omit them.
             administration_factors=JOINT_FACTORS,
         )
         return
@@ -2067,9 +2051,7 @@ def posterior_summary(context: JointContext):
     od = context.reporting.output_dir
     # Per-quantity reporting caps (vocab_growth.reporting_ages). r and p_any are
     # ratios of understood built from the signed ratio, so the tighter of the
-    # comprehension and signing caps binds; until #238 both tables carried the
-    # signing cap alone, so they ran to 84 months beside figures that (correctly)
-    # stopped at 72.
+    # comprehension and signing caps binds.
     config = context.model_config
     understood_cap = reporting_ages.max_age_for(
         config, reporting_ages.ReportedQuantity.UNDERSTOOD
@@ -2432,8 +2414,7 @@ def run_joint_plots(context: JointContext):
     # here can be refreshed by a replot, while the same table moved into
     # `posterior_summary` could only be refreshed by a reporting-quality refit. The
     # next time a reporting cap moves, that is the difference between minutes and
-    # multiple gigabytes. (Recorded until now only in a `KNOWN_STALE` comment inside
-    # tests/test_reporting_age_policy.py.)
+    # multiple gigabytes.
     _signing_milestones(X_sign, sign_only_w, both_w, speak_only_w, ci_prob).to_csv(
         os.path.join(od, "signing_milestones.csv"), index=False
     )
@@ -2509,8 +2490,7 @@ def run_joint_plots(context: JointContext):
     ).to_csv(os.path.join(od, "signed_ratio_peak.csv"), index=False)
 
     # 5) Four-cell PPC (observed vs predicted cell totals), one panel per
-    # source. This was a single figure named and titled uk_02 until #238, while
-    # its bars aggregated every within-understood four-cell source; the per-study
+    # source (#238): the per-study
     # associations differ severalfold, so an aggregate can hide offsetting
     # source-specific errors as well as mislabelling what is shown.
     lo, hi = 100 * (1 - ci_prob) / 2, 100 * (1 + ci_prob) / 2

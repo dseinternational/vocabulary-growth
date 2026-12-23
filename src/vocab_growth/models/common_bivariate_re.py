@@ -111,18 +111,13 @@ def build_bivariate_re_analysis_frame(
     )
     if use_subject_codes:
         columns = columns + ["subject_id"]
-    # `survey_vocab_max` is kept for the whole Down syndrome pool, not just the
-    # defect rules and the cross-lag audit that used to be its only callers: the
-    # observed-trajectory overlay on the median-trend plots cannot tell a real
-    # reversal from a change of recording form without it. Safe there because
-    # `load_data` returns `df[columns]` for this population -- a pure projection
-    # -- the column has no missing values, and the only row filter here is
-    # `dropna(subset=["age"])`, so asking for it changes no fit.
+    # `survey_vocab_max` is kept for the whole Down syndrome pool: the
+    # observed-trajectory overlay on the median-trend plots needs it to tell a
+    # real reversal from a change of recording form. It selects no rows, so asking
+    # for it changes no fit.
     #
-    # **Down syndrome only.** The typically-developing frame is built from a
-    # Wordbank query that never produces this column, so requesting it there
-    # raises `KeyError`. The other three flags are DS-only in practice; the
-    # population test is what actually makes this safe for VG11-VG13 and VG21.
+    # **Down syndrome only.** The Wordbank query behind the typically developing
+    # frame never produces this column, so requesting it there raises `KeyError`.
     if (
         definition.exclude_us01_spoken_ceiling
         or definition.dse_native_only

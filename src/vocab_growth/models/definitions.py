@@ -345,9 +345,7 @@ class AgeVaryingSubjectScale:
     VG21 among them. So an interval on the ratio that covers zero says the child
     spread need not widen *once dispersion is flat*, not that the model of
     record is adequate; the comparison the variant supports is where the age
-    variation belongs. (Stated as exact nesting until 2026-09-13, when #240's
-    typically developing arms were registered and the test pinning the held-flat
-    dispersion made the gap visible.) A multiplicative ratio also keeps the scale positive
+    variation belongs. A multiplicative ratio also keeps the scale positive
     without taking a logarithm of a ``HalfNormal`` that can approach zero.
 
     ``hold_kappa_constant`` is part of A1 rather than a separate switch: the
@@ -766,8 +764,9 @@ class BivariateModelDefinition:
     a :class:`SubjectSlopePriorParams` selects VG19's child intercept-and-rate
     block. The overload exists because a fit is validated by comparing the
     serialised definition field for field, so a *new* field on this class would
-    invalidate every existing fit of it -- six bivariate models of record. Which
-    shape a definition carries is resolved once, by
+    invalidate every existing bivariate fit without a justified
+    ``fit_identity.BACKFILL_DEFAULTS`` entry. Which shape a definition carries is
+    resolved once, by
     :func:`vocab_growth.models.subject_effects.resolve`, rather than tested
     inline wherever it is read.
     """
@@ -788,12 +787,12 @@ class BivariateModelDefinition:
     modelled.
 
     The paired model is ``U ~ BB(810, p_U, kappa_U)`` then
-    ``S | U ~ BB(U, q, kappa_S)``. 455 of the current frame's 1,428 spoken
-    observations cannot take the second line -- 444 have no understood count and
-    11 record ``spoken > understood`` -- and have always been given
-    ``S ~ BB(810, p_U*q, kappa_S)`` instead, which is mean-correct but is not the
-    paired model's marginal: it misses the variance, and by a signed amount that
-    depends on the fitted concentrations (see
+    ``S | U ~ BB(U, q, kappa_S)``. More than a quarter of the Down syndrome
+    frame's spoken rows cannot take the second line because they have no
+    understood count (407 of 1,420 in December 2026). The default gives them
+    ``S ~ BB(810, p_U*q, kappa_S)``, which is mean-correct but is not the paired
+    model's marginal: it misses the variance, by a signed amount that depends on
+    the fitted concentrations (see
     :data:`~vocab_growth.models.likelihood_utils.SPOKEN_FALLBACK_PRODUCT`). Those
     rows are older and concentrated by study, so the approximation is not
     ignorable.
@@ -807,7 +806,7 @@ class BivariateModelDefinition:
     Read only under ``spoken_fallback="separate_dispersion"``. 0.5 on the log
     scale puts an 89% prior interval of roughly [0.45, 2.2] on the multiplier,
     which spans the range a branch-specific dispersion could plausibly want
-    without letting 455 rows drive it to a boundary."""
+    without letting the fallback rows drive it to a boundary."""
 
     td_languages: tuple[str, ...] = ENGLISH_LANGUAGES
     """Wordbank ``language`` values the typically-developing pool draws on.
@@ -923,16 +922,11 @@ class BivariateModelDefinition:
     form composition and ability distributions are hard to separate. This flag
     checks sensitivity by retaining only native forms (issue #190).
 
-    It is the widest-scoped sensitivity in the registry, and deliberately so: on
-    2026-09-15 the loader keeps 166 of 1,799 Down syndrome rows, from 129
-    children across ie_01 (its 810 wave only), uk_02 (DSE form only) and uk_06,
-    and VG10's prepared frame 153 of 1,707. ie_02 left the native set that day,
-    when its Checklists 1 + 2 administrations were given their own 476-word
-    ceiling (``data_utils.DSE_SHORT_FORM_CEILINGS``). The figures below are from
-    before the ``us_03`` ingestion and before that change. Comprehension is the least affected outcome -- 252 of
-    977 understood observations survive, against 264 of 1,428 spoken -- because
-    the short forms are production-heavy, so expect the spoken trajectory to move
-    more than the understood one.
+    It is the widest-scoped sensitivity in the registry, and deliberately so. It
+    keeps about a tenth of the Down syndrome rows (153 of VG10's 1,707 in
+    September 2026): ie_01's 810 wave, uk_02's DSE form and uk_06. ie_02 is not
+    native, because its Checklists 1 + 2 have their own 476-word ceiling
+    (``data_utils.DSE_SHORT_FORM_CEILINGS``).
     """
     exclude_studies: tuple[str, ...] = ()
     """Study codes to drop before fitting, for leave-one-study-out sensitivity.
@@ -973,13 +967,7 @@ class BivariateModelDefinition:
     trajectories would have been had the implausible judgement been wrong.
     ``us01-masked-production-reinstated`` sets both flags and can (#289 task
     4.3). Read ``data_utils.SAME_DAY_DISAGREEMENT_FACTOR`` before reinstating
-    on its own.
-
-    Added 2026-09-05 with a ``fit_identity.BACKFILL_DEFAULTS`` entry: every fit
-    made before the field existed called the loader without the argument, whose
-    default is ``False``, so a manifest that lacks the field records a fit with
-    it set to ``False``. That claim is pinned in ``tests/test_fit_identity.py``
-    against the loader's own signature."""
+    on its own."""
     mask_dse_short_form_comprehension: bool = False
     """Mask the comprehension counts of the DSE short forms kept on the 810 scale.
 
@@ -1540,13 +1528,7 @@ class JointModelDefinition:
     trajectories would have been had the implausible judgement been wrong.
     ``us01-masked-production-reinstated`` sets both flags and can (#289 task
     4.3). Read ``data_utils.SAME_DAY_DISAGREEMENT_FACTOR`` before reinstating
-    on its own.
-
-    Added 2026-09-05 with a ``fit_identity.BACKFILL_DEFAULTS`` entry: every fit
-    made before the field existed called the loader without the argument, whose
-    default is ``False``, so a manifest that lacks the field records a fit with
-    it set to ``False``. That claim is pinned in ``tests/test_fit_identity.py``
-    against the loader's own signature."""
+    on its own."""
     mask_dse_short_form_comprehension: bool = False
     """Mask the comprehension counts of the DSE short forms kept on the 810 scale.
 
@@ -1817,7 +1799,7 @@ _DS_UNDERSTOOD_KAPPA = KappaAnchorPriorParams(
 )
 
 _TD_UNDERSTOOD_KAPPA = KappaAnchorPriorParams(
-    # VG04, on its 25% subsample (1,538 rows). Fitted totals 11.8 at 12 months
+    # VG04, on its 25% subsample. Fitted totals 11.8 at 12 months
     # and 11.3 at 18 — flat, which is why the anchors sit only six months apart:
     # there is no decay to span, and placing them where the data are densest
     # (n = 115 and 128) is what matters instead. Implied b_kappa_mag median 0.04,
@@ -2014,26 +1996,16 @@ class _DSJointUnderstoodAnchors(TypedDict):
 
 
 _DS_JOINT_UNDERSTOOD_ANCHORS: _DSJointUnderstoodAnchors = {
-    # Understood anchors. Recalibrated 2026-08-04 (see the note referenced below)
-    # from Beta(1,7)/Beta(2,1.5), which left the prior median population curve
-    # ~100 words below the fitted one across 24-60 months and put 80% of prior
-    # mass below the frame's own median there (87% at 48 mo). 24 mo: median 76 ->
-    # 108 words, against a frame median of 132 over the densest band in the pool
-    # (160 rows, 156 children) and fitted anchors of 109-113 in the three models
-    # that identify this parameter (VG10/VG15/VG16). 84 mo: median 475 -> 592,
-    # between the four administrations observed at 78-95 mo (median 554) and
-    # those same fitted anchors (658-663); the tails stay wide because the
-    # evidence there is thin. Both are scale calibration on the project's own
-    # frame, not an independent norm -- there is none for DS comprehension.
+    # Understood anchors, with prior medians of 108 words at 24 months and 592 at
+    # 84. Both were set from this project's own frame and earlier fits, because
+    # Down syndrome comprehension has no independent norm. The 84-month tail
+    # stays wide because few administrations support it.
     #
-    # This corrects the *level* only. The prior is still logit-linear in age
-    # between the anchors while the trajectory is strongly concave on that scale,
-    # so lifting the line to fit 24-60 raises its backward extrapolation too and
-    # the 12-18 mo end gets worse, not better. eta_u absorbs the difference and
-    # sat at prior CDF 0.80-0.89 across all eight DS joint models registered when
-    # this was measured on 2026-08-04. The fix is a log-age mean, which is a graph
-    # change and therefore a new variant; see
-    # notes/202608041216-ds-understood-trajectory-prior.md.
+    # The anchors set the *level* only. The prior is logit-linear in age between
+    # them while the trajectory is strongly concave on that scale, so a line that
+    # fits 24-60 months sits too high at 12-18, and eta_u absorbs the difference.
+    # A log-age mean would remove it, but that is a graph change and therefore a
+    # new variant. See notes/202608041216-ds-understood-trajectory-prior.md.
     "p_slope_low_u_alpha": 1.5,
     "p_slope_low_u_beta": 8.0,
     "p_slope_hi_u_alpha": 3.0,
@@ -2151,14 +2123,7 @@ def _as_definition_subclass[Derived](
     recursively converts the nested prior blocks to plain dicts.
 
     Generic in ``cls`` so a derived definition types as its own class rather than
-    as ``Any``. Without that, five of the twenty registry entries — VG19-VG23,
-    including VG22, whose ``subject_factor`` is exactly the union-typed field the
-    coverage exists to police — went unchecked inside the one definition module
-    the type checker covers.
-
-    Lives here, above the registrations and below the definition classes, rather
-    than beside the first model that happens to use it: it is a mechanism shared by
-    five of them, not a VG20 detail.
+    as ``Any``, which the type checker would not check.
     """
     values = {item.name: getattr(base, item.name) for item in fields(base)}
     values.update(overrides)
@@ -2246,16 +2211,12 @@ VG02 = UnivariateModelDefinition(
     p_slope_hi_alpha=2.0,
     p_slope_hi_beta=1.5,
     eta_sigma=0.6,
-    # Comprehension reporting stops at 72 mo, matching the joint models; lowered
-    # from 84 on 2026-08-22. VG02 carries no q, so the model-dependence argument
-    # that binds the joint models (see VG05) does not arise here on its own terms --
-    # understood is the robust quantity, agreeing across VG10, VG19 and VG20 to
-    # within 0.15 interval widths at every age to 84. It follows the joint models
-    # anyway, because a single-outcome comprehension model reporting to 84 beside a
-    # joint model reporting to 72 would invite the reader to prefer whichever
-    # number ran further. Reporting only -- it cannot move the posterior. The
+    # Comprehension reporting stops at 72 mo, matching the joint models. VG02
+    # carries no q, so the model dependence that sets their cap (see VG05) does
+    # not arise here. It follows them so that two reports of the same quantity
+    # stop at the same age. Reporting only -- it cannot move the posterior. The
     # whole-month companion still covers the full observed span, where its n_obs
-    # column records the emptiness directly. See
+    # column shows how little data support the later ages. See
     # notes/202608221200-reporting-source-by-quantity.md and
     # notes/202608042030-q-mean-extrapolation.md.
     report_max_age_understood=72,
@@ -2291,9 +2252,7 @@ VG03 = UnivariateModelDefinition(
     eta_sigma=0.5,
     # Spoken-only loading includes the WS production-only rows (see n_trials
     # note above), so the 25% subject subsample draws from the full TD spoken
-    # pool and yields a frame of 4,075 rows (the figure the kappa calibration
-    # table above records). An earlier rationale here claimed WS was excluded
-    # and the frame was ~1,500 rows; both halves were stale (#234).
+    # pool, about 4,000 rows.
     sample_fraction=0.25,
     kappa=_TD_SPOKEN_KAPPA,
 )
@@ -2311,20 +2270,12 @@ VG04 = UnivariateModelDefinition(
     ages_query=(9, 12, 15, 18, 21, 24, 27, 30,),
     # The 8-30 month HSGP domain is shared with VG03 and stays as it is.
     gp_domain_months=_TD_GP_DOMAIN_MONTHS,
-    # Comprehension reporting stops at 25 months, 2026-08-17 (#228). Comprehension
-    # rides only on the bivariate forms, and those stop at 25: on this model's
-    # English-only pool the last 591 comprehension rows are Floccia's Oxford CDI
-    # at 19-25 months, and NOTHING is observed at 26 or beyond. The query grid
-    # nonetheless ran to 30, so `posterior_summary.csv` -- and the rendered report
-    # table built from it -- published a 27- and a 30-month comprehension median
-    # on zero observations, while this model's own figures already stopped at 25.
-    # The gap between the HSGP domain and the reporting grid is exactly what this
-    # field is for; the note this replaced treated keeping the domain at 30 and
-    # reporting to 30 as the same decision, and they are not. Reporting only --
-    # it cannot move the posterior. Separately, and not changed here: the 26 mo
-    # high slope anchor VG04 shares with VG12 sits one month past the last
-    # comprehension observation. That is a prior question rather than a reporting
-    # one, and it is already registered as VG12's `hi-anchor-broad` sensitivity.
+    # Comprehension reporting stops at 25 months (#228), the last age observed:
+    # only the bivariate forms carry comprehension, and none is administered
+    # later. The HSGP domain and query grid still run to 30. Reporting only -- it
+    # cannot move the posterior. The 26 mo high slope anchor shared with VG12 sits
+    # one month past that last observation; VG12's `hi-anchor-broad` sensitivity
+    # tests that prior.
     report_max_age_understood=25,
     # 12 mo understood low anchor — independent Wordbank TD norm: comprehension
     # median ~84 words/810 at 12 mo. Beta(1.2, 8) matches at median ~84 (the
@@ -2579,14 +2530,10 @@ VG12 = UnivariateREModelDefinition(
     # They do not guarantee convergence or resolve sparse child replication.
     centred_study_re=True,
     subject_variance_partition=_TD_UNDERSTOOD_VARIANCE_PARTITION,
-    # Comprehension reporting stops at 25 months, 2026-08-17 (#228), for the same
-    # reason as VG04 and with more data behind it: comprehension rides only on the
-    # bivariate forms, and in this model's widened language scope they stop at 25
-    # (Floccia's Oxford CDI to 25, Caselli's Italian Words & Gestures to 24 --
-    # 694 rows above 18 months and none at all above 25). The query grid ran to
-    # 30, so the published report table carried a 27- and a 30-month median on no
-    # observations while this model's own figures already stopped at 25.
-    # Reporting only -- it cannot move the posterior.
+    # Comprehension reporting stops at 25 months (#228), as in VG04. In this
+    # model's wider language scope the bivariate forms also stop there: Floccia's
+    # Oxford CDI at 25, Caselli's Italian Words & Gestures at 24. Reporting only --
+    # it cannot move the posterior.
     report_max_age_understood=25,
     kappa=_TD_UNDERSTOOD_KAPPA_RE,
     # Sex as a covariate for the by-sex predictions (#324); see the constant.
@@ -2605,22 +2552,13 @@ VG13 = BivariateModelDefinition(
     # Oxford CDI (ceiling 418) are interpreted on this shared reference scale;
     # source-form ceilings remain an interpretation caveat.
     n_trials=810,
-    # Restrict to 8–18 months, where WG/Oxford CDI data are dense.
-    #
-    # This cap does NOT do the Words & Sentences work an earlier version of this
-    # comment claimed for it. `load_data` selects `WORDBANK_BIVARIATE_FORMS`
-    # whenever `understood` is requested, so WS is never loaded for a
-    # comprehension model at any age — the form filter avoids the production-proxy
-    # bias unconditionally, and the cap adds nothing to it. The cap's real
-    # justification, from the July review, was that above 18 months only Oxford
-    # CDI supplied bivariate rows: a single study. The Romance extension of
-    # 2026-08-03 retired that by admitting Italian Words & Gestures (registered
-    # 7-24), and 694 admissible administrations from two studies now sit above the
-    # cap — VG12 already fits every one of them. Density above 18 months is real
-    # but thin (36-163 rows a month against 499 at 18), and the Oxford CDI's
-    # 418-item ceiling binds hard at 23-25 months, so the cap is defensible; it is
-    # no longer self-evident. The `window-25` / `window-22` variants measure what
-    # it costs. See notes/202608171500-reporting-scope-audit.md and #228.
+    # Restrict to 8–18 months, where WG/Oxford CDI data are dense. Two studies
+    # supply about 700 further administrations above 18 months, which VG12 fits,
+    # but they are thin by month and the Oxford CDI's 418-item ceiling binds hard
+    # at 23-25. The `window-25` and `window-22` variants measure what the cap
+    # costs. It does not exclude Words & Sentences: `load_data` never loads that
+    # form for a comprehension model. See
+    # notes/202608171500-reporting-scope-audit.md and #228.
     max_age_months=18,
     slope_anchors=(10, 16),
     ages_query=(8, 10, 12, 14, 16, 18,),
@@ -2697,22 +2635,12 @@ VG14 = TrivariateModelDefinition(
     slope_anchors=(24, 84),
     ages_query=(12, 18, 24, 30, 36, 42, 48, 54, 60, 66, 72, 78, 84, 90,),
     gp_domain_months=_DS_GP_DOMAIN_MONTHS,
-    # Migrated to the two-anchor dispersion form, 2026-08-06. VG14 had been left
-    # on the class-default legacy priors, where `b_kappa_mag ~ HalfNormal(0.3)`
-    # forces dispersion to fall with age and caps how fast. The spoken side
-    # rejected that: posterior mean 1.214, about four standard deviations beyond
-    # the prior, with contraction -0.09 -- the posterior wider than the prior. A
-    # parameter pinned against a boundary is not an estimate.
-    #
-    # These are not a new calibration. They are the same objects VG10 and VG15
-    # already use, and VG14 shares their population, outcomes, slope anchors and
-    # GP domain exactly, so adopting them removes a difference that was never
-    # deliberate. It also brings VG14 into line with VG15, the model it is most
-    # directly compared against.
-    #
-    # `kappa_sign` deliberately stays legacy, matching VG15: the signed block sits
-    # comfortably inside its prior (CDF 0.25, contraction 0.49) and has no reason
-    # to move. See notes/202608051500-report-critical-review.md section 4a.
+    # The two-anchor dispersion priors of VG10 and VG15, whose population,
+    # outcomes, slope anchors and GP domain VG14 shares. The class-default form
+    # makes dispersion fall with age and caps how fast, and the spoken data
+    # conflicted with that cap. `kappa_sign` keeps the default form, as in VG15,
+    # because the signed posterior sits inside it. See
+    # notes/202608051500-report-critical-review.md section 4a.
     #
     # KNOWN MISMATCH, retained deliberately (#238): these components are the
     # CONDITIONAL calibration — kappa given study and child random effects,
@@ -2761,32 +2689,18 @@ VG15 = JointModelDefinition(
     # defaults); psi ~ logNormal(0.3, 0.5) (weakly positive, spans independence);
     # study random intercepts on f_U/g/h (tau_*=0.5).
     #
-    # Issue #59 — subject random intercepts throughout + VG10 stabilisation:
-    # Option A (ported from VG10), now broadened: the q anchors are
-    # weakly-informative (q_low ~ Beta(2,12) at the independent TD q ~= 0.12
-    # centre), replacing the VG07-posterior-derived Beta(3,22)/Beta(20,4). The
-    # high anchor was recalibrated 2026-08-04 from Beta(3,2) to Beta(4,1.2)
-    # alongside the rest of the DS joint family — see VG05 for the calibration and
-    # notes/202608041730-ds-spoken-q-trajectory-prior.md. The u anchors are left
-    # unchanged, matching VG10. The signed mean is a three-anchor hump (tent),
-    # inherited from the JointModelDefinition dataclass defaults (young/peak/old
-    # sign anchors + GP), so there is no monotone signed slope to tighten; the
-    # anchors set the level and the GP carries smooth departures. Option D (below)
-    # removes the GP<->intercept ridge.
+    # The signed mean is a three-anchor hump (tent), inherited from the
+    # JointModelDefinition defaults: the young, peak and old anchors set the
+    # level and the GP carries smooth departures. The per-draw GP anchor below
+    # removes the GP<->intercept ridge, as in VG10 (#59).
     # Production-ratio anchors -- rationale at the constant.
     **_DS_JOINT_Q_ANCHORS,
-    # Subject random intercepts on all three trajectories. Signed data has more
-    # repeated-subject structure than first feared (substantial repeats across
-    # uk_01/02/04/05), so the sign-subject RE is strongly data-identified — its
-    # scale sat *well above* the old HalfNormal(0.5) prior (posterior 1.082 at
-    # prior CDF 0.970), reflecting large between-child variation in signing, and it
-    # improves out-of-sample fit. That conflict is now resolved by the family-wide
-    # move to HalfNormal(1.5), which puts it at 0.53 — the signed ratio has no
-    # calibration of its own, so it inherits the scale rather than being fitted to
-    # one. use_subject_re_sign gates a one-line fallback to study-RE-only if a
-    # future fit misbehaves. Note:
-    # the four-cell DM is fed population+study marginals only, so this RE does not
-    # pull the headline association psi (see the engine comment + the #59 note).
+    # Subject random intercepts on all three trajectories. uk_01, uk_02, uk_04 and
+    # uk_05 repeat enough children to identify the signing intercept's scale. It
+    # uses the family's HalfNormal(1.5) prior, because the signed ratio has no
+    # calibration of its own. The four-cell likelihood reads population and study
+    # marginals only, so this effect does not pull the association psi (see the
+    # engine comment and #59).
     use_subject_re_u=True,
     tau_subj_u_sigma=1.5,
     use_subject_re_q=True,
@@ -2815,14 +2729,9 @@ VG15 = JointModelDefinition(
     kappa_s=_DS_JOINT_Q_KAPPA_RE,
     # Mean clamp + comprehension reporting cap -- rationale at the constant.
     **_DS_JOINT_REPORTING,
-    # Signed evidence now reaches 84 months. Adopted 2026-08-07 at 60 on the same
-    # argument that capped comprehension at 72 -- then 46 of 593 signed
-    # observations lay above 60 and none above 72. uk_07 (PACT-DS) adds 82
-    # observations at 34-95 months and uk_06's 11 at 60-115 were unmasked, taking
-    # 72-84 from 0 rows to 17 and above-60 from 46 to 98, so 60 no longer marks
-    # where the evidence stops -- it hid the pool's only real measurement of the
-    # post-peak signing decline. Above 84 stays out: 12 observations from 10
-    # children thinning to one source per band, and 84 is the trend's high anchor.
+    # Signed evidence reaches 84 months, which is also the trend's high anchor.
+    # uk_07 and uk_06 supply the pool's only measurement of the decline after the
+    # signing peak. Above 84 a few observations thin to one source per band.
     # This caps the signed COUNTS. r and p_any are ratios of understood built
     # from the signed ratio, so they take the tighter of this cap and the
     # comprehension one (reporting_ages.max_age_for_sign_ratio) -- currently 72.
@@ -2875,23 +2784,10 @@ VG16 = BivariateModelDefinition(
     lag_baseline="population",
     beta_lag_mu=0.0,
     beta_lag_sigma=0.5,
-    # Option D (ported from VG10, as VG15 already does): per-draw GP anchor at
-    # 54 mo (the midpoint of the (24, 84) anchors). Added 2026-08-02.
-    #
-    # VG16 was specified as "VG09 plus a cross-lag" and so inherited VG09's
-    # *unanchored* geometry, making it the only model with subject random effects
-    # on both u and q that lacked the stabilisation. It was correspondingly the
-    # worst-behaved model in the family: 47 divergences (4.7% of draws, against
-    # 0-0.4% everywhere else) and max scalar R-hat 1.126 on eta_u.
-    #
-    # The diagnosis is the understood-trajectory GP-versus-linear ridge that
-    # motivated VG10. Measured on the dev traces, the anchoring is what removes
-    # it — posterior correlations VG09 -> VG10: intercept_u/slope_u -0.54 ->
-    # -0.27, intercept_u/eta_u -0.37 -> +0.03, intercept_u/ell_unit_u -0.47 ->
-    # -0.09, while the intrinsic eta_u/ell_unit_u correlation is untouched
-    # (+0.43 -> +0.46). VG10's max scalar R-hat is 1.017 against VG09's 1.252.
-    #
-    # See notes/202608020829-kappa-and-eta-q-prior-recalibration.md §§15-16.
+    # Per-draw GP anchor at 54 mo, the midpoint of the (24, 84) slope anchors, as
+    # in VG10 and VG15. It removes the ridge between the GP and the linear trend,
+    # which gave divergences and poor R-hat without it. See
+    # notes/202608020829-kappa-and-eta-q-prior-recalibration.md §§15-16.
     anchor_g_u_at_ref=True,
     anchor_g_q_at_ref=True,
     gp_anchor_age_months=54.0,

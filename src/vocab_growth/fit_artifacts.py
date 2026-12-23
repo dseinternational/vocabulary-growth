@@ -1056,23 +1056,13 @@ def retain_failed_fit(staged_output_dir: str, output_root: str) -> str | None:
 # Trace persistence
 # ----------------------------------------------------------------------------
 # The posterior of these models is dominated by deterministic functions of the
-# free parameters evaluated at every observation. On a reporting fit of VG03
-# (10.94 GB, 4,075 observations, 6 x 6,000 draws) `f_obs`/`p_obs`/`kappa_obs`
-# and the concatenated `f_all`/`g`/`g_unit` grids account for ~7 GB, while the
-# free parameters and `sample_stats` together come to ~0.1 GB.
+# free parameters evaluated at every observation. Storing them would make fit
+# memory and trace size scale as `n_obs x draws`, so `sampled_variable_names`
+# below leaves them out and nutpie never evaluates them. They stay in the model,
+# so `pm.compute_deterministics` can rebuild any of them from the stored free
+# parameters. See `notes/202608231410-td-geometry-remaining-levers.md` §2.
 #
-# Since 2026-08-23 those observation-sized deterministics are not sampled at
-# all: `sampled_variable_names` below decides what the sampler stores, and the
-# engines' `sample` stage passes it to `pm.sample(var_names=...)`, which nutpie
-# honours by never evaluating the rest. The graph is unchanged — the
-# deterministics still exist in the model, so `pm.compute_deterministics` can
-# rebuild any of them from the stored free parameters — and so are the draws.
-# Nothing in the fit pipeline read them (see
-# `notes/202608231410-td-geometry-remaining-levers.md` §2), and storing them
-# was what made fit memory scale as `n_obs x draws`
-# (`notes/202608050900-td-hierarchical-geometry.md` §10).
-#
-# The persistence tiers remain the storage policy for what *is* sampled:
+# The persistence tiers are the storage policy for what *is* sampled:
 # `COMPACT` still drops the duplicated scaled random effects, `MINIMAL` the
 # `log_likelihood` and `posterior_predictive` groups. Both are applied when
 # writing, to a copy, never to the in-memory trace that the rest of the fit

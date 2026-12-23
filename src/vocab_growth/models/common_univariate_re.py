@@ -21,7 +21,7 @@ marginal prior variance at ``tau^2``, so the marginals match an independent
 correlation.
 ``centred_study_re`` selects an equivalent centred coordinate for the same
 distribution. See the full argument at the construction site in
-:func:`build_univariate_re_model`.
+:func:`build_model_graph`.
 
 Plot and query predictions use the population-level trajectory (delta = 0).
 
@@ -275,13 +275,9 @@ def prepare_univariate_re_data(
     X_obs = np.asarray(analysis_df["age"], dtype=float).reshape(-1, 1)
     y_values = np.asarray(analysis_df[y_col], dtype=float)
     # Validate BEFORE the integer cast: NumPy's cast truncates silently, so a
-    # post-cast bound cannot catch 810.9 or -0.1, which truncate into range. This is
-    # the range check this column gets on the fit path (#236, #240).
-    # `build_univariate_re_model` below repeats it, because that builder is also
-    # re-entered on simulated frames this stage never sees; the repeat is a no-op
-    # here. Note it is `build_univariate_re_model`, not `common.build_model` --
-    # that one belongs to the plain univariate engine, and naming it here is what
-    # hid the gap.
+    # post-cast bound cannot catch 810.9 or -0.1, which truncate into range (#236,
+    # #240). `build_model_graph` below repeats the check, because recovery
+    # re-enters that builder on simulated frames this stage never sees.
     require_valid_counts(y_values, y_col, definition.n_trials)
     y_obs = y_values.astype(int)
 
@@ -339,14 +335,9 @@ def build_model_graph(
     y_col = definition.outcome.value
 
     X_obs = np.asarray(analysis_df["age"], dtype=float).reshape(-1, 1)
-    # Validated here, on the pre-cast float, and not only in the prepare stage:
-    # `recovery/simulate.py` re-enters this builder twice on a *simulated* frame
-    # that no prepare stage has seen (`set_model_data(context.model_data, frame)`
-    # then `build_stage(context)`), and VG11/VG12 are recovery targets. Three of the
-    # six engines already validate inside their builders for this reason -- the
-    # bivariate-RE one in `observation_arrays`, the joint one in `build`. On the
-    # normal fit path the prepare stage has already run the same guard on the same
-    # column, so this is a no-op there.
+    # Validated here, on the pre-cast float, as well as in the prepare stage:
+    # `recovery/simulate.py` re-enters this builder on a *simulated* frame that no
+    # prepare stage has seen.
     y_values = np.asarray(analysis_df[y_col], dtype=float)
     require_valid_counts(y_values, y_col, definition.n_trials)
     y_obs = y_values.astype(int)
@@ -384,10 +375,9 @@ def build_model_graph(
 
     # Held-out rows (K-fold cross-validation, #240): they stay in observation
     # space, so `f_obs` and `kappa_obs` are still computed at their ages, but leave
-    # the likelihood, so a held-out child's effect is a draw from its prior. The
-    # bivariate engine has done this through `observation_arrays` since the LOSO
-    # script was written; `train_rows` is None on every ordinary fit, which keeps
-    # their graph unchanged.
+    # the likelihood, so a held-out child's effect is a draw from its prior.
+    # `train_rows` is None on every ordinary fit, which keeps their graph
+    # unchanged.
     train_rows = None
     if "holdout" in analysis_df.columns:
         holdout = analysis_df["holdout"].fillna(False).astype(bool).to_numpy()

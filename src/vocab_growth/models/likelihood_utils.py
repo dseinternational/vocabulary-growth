@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 # PyMC is imported inside the two graph builders at the foot of this module
-# rather than here: `definitions.py` reads the treatment constants above, and it
+# rather than here: `definitions.py` reads the treatment constants below, and it
 # is the one module in the package that anything -- a script listing models, a
 # manifest reader -- may want without paying for the PyMC import.
 

@@ -460,7 +460,7 @@ CATALOGUE: dict[str, RegisteredModel] = _catalogue()
 
 # Exploratory VG17/VG18 bypass the shared manifest, staged promotion and
 # convergence gate. They stay outside the registered catalogue and CLI dispatch.
-# Productionising either remains a statistical decision for #266.
+# Registering either would be a statistical decision for the study owner.
 
 
 def get(model_key: str) -> RegisteredModel:

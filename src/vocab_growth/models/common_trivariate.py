@@ -160,8 +160,8 @@ class TrivariateModelConfiguration(BaseModelConfiguration):
     # Reporting only — the age at which understood and q stop being reported.
     report_max_age_understood: int | None = None
     # Reporting only — the age at which signed quantities stop being reported.
-    # Distinct from the comprehension cap: the sign-derived figures used to be
-    # trimmed by that one, so a comprehension decision silently moved them.
+    # Distinct from the comprehension cap, so that a comprehension decision does
+    # not move the signed figures.
     report_max_age_signed: int | None = None
 
     def __post_init__(self) -> None:
@@ -1366,9 +1366,7 @@ def posterior_summary(context: TrivariateContext):
     # Per-quantity reporting caps, named by quantity rather than read off a cap
     # attribute (see vocab_growth.reporting_ages). r and p_any are ratios of
     # understood built from the signed ratio, so they take the tighter of the
-    # comprehension and signing caps; until #238 they were trimmed with the
-    # signing cap alone, which stopped being the tighter one when the
-    # comprehension cap moved to 72 on 2026-08-22.
+    # comprehension and signing caps.
     config = context.model_config
     understood_cap = reporting_ages.max_age_for(
         config, reporting_ages.ReportedQuantity.UNDERSTOOD
@@ -1592,11 +1590,7 @@ def plot_understood_spoken_signed_trajectory(
     if output_dir is not None and filename is not None:
         fig.savefig(os.path.join(output_dir, f"{filename}.png"), dpi=300)
         fig.savefig(os.path.join(output_dir, f"{filename}.svg"))
-        # Through the shared helper rather than hand-rolled blanking: it is the
-        # same convention -- age column to the widest cap, each series NaN past its
-        # own -- and `_multi_outcome_frame`'s docstring credits this function with
-        # having had it first. Output is byte-identical: all three VG14 caps are
-        # non-None, so `ages <= max(caps)` is exactly `ku | ks | ksg`.
+        # The age column runs to the widest cap; each series is NaN past its own.
         plot_io.save_plot_data(
             output_dir,
             filename,
@@ -2026,9 +2020,7 @@ def _run_trivariate_outcome_plots(
 
 
 #: Age window (months) the p_any validation compares over: uk_02's four-cell
-#: coverage intersected with the ages VG14 reports. Named rather than left as a
-#: default argument because no caller has ever passed it, so the figure's domain was
-#: recorded only in a signature.
+#: coverage intersected with the ages VG14 reports.
 P_ANY_VALIDATION_WINDOW = (20.0, 56.0)
 
 
@@ -2227,7 +2219,7 @@ def run_trivariate_plots(context: TrivariateContext):
     # quantity it draws -- tests/test_reporting_age_caps.py asserts exactly this
     # by AST. r(a), the crossover and p_any are ratios of understood built from
     # the signed ratio, so they take the tighter of the comprehension and
-    # signing caps; until #238 they carried the signing cap alone.
+    # signing caps.
     config = context.model_config
     understood_cap = reporting_ages.max_age_for(
         config, reporting_ages.ReportedQuantity.UNDERSTOOD
