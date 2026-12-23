@@ -13,7 +13,8 @@ import dse_research_utils.statistics.models.sampling as sampling
 import numpy as np
 import pandas as pd
 
-from vocab_growth.fit_artifacts import git_metadata
+from vocab_growth import environment as local_env
+from vocab_growth.fit_artifacts import git_metadata, portable_package_origin
 from vocab_growth.models.common import (
     ModelFitContext,
     write_fit_manifest,
@@ -64,7 +65,18 @@ def test_write_fit_manifest_records_data_code_and_sampling(tmp_path):
     assert manifest["data"]["analysis_frame_hash"].startswith("sha256:")
     assert "commit" in manifest["code"]
     assert "pymc" in {name.lower() for name in manifest["runtime"]["packages"]}
-    assert isinstance(manifest["runtime"]["direct_package_origins"], dict)
+    origins = manifest["runtime"]["direct_package_origins"]
+    # The package itself is an editable install, so its origin is a local path.
+    assert origins["dse-vocab-growth"] == {"url": "file://<local>", "dir_info": {"editable": True}}
+    assert local_env.ROOT_DIR not in (output_dir / "fit_manifest.json").read_text()
+
+
+def test_package_origins_keep_repository_revisions_and_drop_local_paths():
+    remote = {"url": "https://example.org/research.git", "vcs_info": {"vcs": "git", "commit_id": "abc"}}
+    assert portable_package_origin(json.dumps(remote)) == remote
+    local = {"url": "file:///home/someone/checkout", "vcs_info": {"vcs": "git", "commit_id": "abc"}}
+    assert portable_package_origin(json.dumps(local)) == {**local, "url": "file://<local>"}
+    assert portable_package_origin("/home/someone/checkout") == {"unparsed": True}
 
 
 def _git(repository: Path, *arguments: str) -> str:

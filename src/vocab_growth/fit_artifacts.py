@@ -190,6 +190,38 @@ def git_metadata(repo_dir: str) -> dict[str, object]:
     }
 
 
+#: Replaces a package origin that names a directory on the fitting machine.
+LOCAL_PACKAGE_ORIGIN = "file://<local>"
+
+
+def portable_package_origin(direct_url: str) -> dict[str, object]:
+    """Parse a PEP 610 ``direct_url.json`` without its local path.
+
+    Reports publish the fit manifest. An editable install records a checkout
+    path, which can hold a username. Repository origins keep their URL and
+    commit, and local origins keep only the editable flag.
+    """
+    try:
+        origin = json.loads(direct_url)
+    except json.JSONDecodeError:
+        origin = None
+    if not isinstance(origin, dict):
+        return {"unparsed": True}
+    if str(origin.get("url", "")).lower().startswith("file:"):
+        origin["url"] = LOCAL_PACKAGE_ORIGIN
+    return origin
+
+
+def without_local_package_origins(manifest: dict[str, Any]) -> dict[str, Any]:
+    """Copy a manifest written before local package origins were omitted."""
+    runtime = manifest.get("runtime")
+    origins = runtime.get("direct_package_origins") if isinstance(runtime, dict) else None
+    if not isinstance(origins, dict):
+        return manifest
+    portable = {name: portable_package_origin(json.dumps(origin)) for name, origin in origins.items()}
+    return {**manifest, "runtime": {**runtime, "direct_package_origins": portable}}
+
+
 def source_data_hash(data_dir: str) -> str:
     """Hash the raw CSV inputs that determine the prepared analysis data."""
     digest = hashlib.sha256()

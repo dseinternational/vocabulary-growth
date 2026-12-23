@@ -82,6 +82,7 @@ from vocab_growth.fit_artifacts import (
     is_reporting_quality_config,
     model_of_record_replacement_refusal,
     normalise_for_json,
+    portable_package_origin,
     promote_staged_fit,
     require_classified_sampling_config,
     retain_failed_fit,
@@ -2248,10 +2249,7 @@ def write_fit_manifest(context: AnyModelFitContext, definition) -> None:
         packages[name] = distribution.version
         direct_url = distribution.read_text("direct_url.json")
         if direct_url:
-            try:
-                direct_origins[name] = json.loads(direct_url)
-            except json.JSONDecodeError:
-                direct_origins[name] = {"unparsed": direct_url.strip()}
+            direct_origins[name] = portable_package_origin(direct_url)
     manifest = {
         "schema_version": 1,
         "created_at_utc": datetime.now(UTC).isoformat(),
