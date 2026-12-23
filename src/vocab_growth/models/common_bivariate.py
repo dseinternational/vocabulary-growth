@@ -69,7 +69,11 @@ from vocab_growth.models.common import (
 )
 from vocab_growth.models.common import diagnostics as _shared_diagnostics
 from vocab_growth.models.common import sample as _shared_sample
-from vocab_growth.models.definitions import BivariateModelDefinition, clamp_targets
+from vocab_growth.models.definitions import (
+    BivariateModelDefinition,
+    clamp_targets,
+    refuse_unsupported_options,
+)
 from vocab_growth.models.diagnostics_utils import pair_plot_var_names_fn
 from vocab_growth.models.gp_utils import GPGrid, trend_and_gp
 from vocab_growth.models.likelihood_utils import (
@@ -218,6 +222,24 @@ BivariateContext = ModelFitContext[BivariateModelConfiguration, BivariateModelSa
 # ============================================================
 
 
+#: Options on the shared definition class that only the random-effect engine reads.
+_RE_ENGINE_ONLY = (
+    "min_study_observations",
+    "max_age_months",
+    "one_observation_per_subject",
+    "dse_native_only",
+    "exclude_studies",
+    "use_subject_re_u",
+    "use_subject_re_q",
+    "use_cross_lag",
+    "anchor_g_u_at_ref",
+    "anchor_g_q_at_ref",
+    "sex_effect_sigma",
+    "sex_known_only",
+    "study_age_slope_sigma",
+)
+
+
 def build_bivariate_analysis_frame(
     definition: BivariateModelDefinition,
 ) -> tuple[pd.DataFrame, dict]:
@@ -227,6 +249,7 @@ def build_bivariate_analysis_frame(
     recompute the frame (and its exact hash) without a fit context — see
     :mod:`vocab_growth.analysis_frames` (issue #266 finding 1).
     """
+    refuse_unsupported_options(definition, _RE_ENGINE_ONLY, engine="bivariate")
     columns = ["age", "understood", "spoken"]
     if definition.exclude_us01_spoken_ceiling:
         columns.extend(["study", "survey_vocab_max"])
@@ -483,27 +506,7 @@ def build_model_graph(
     definition: BivariateModelDefinition,
 ) -> BuildReport:
     """Build the bivariate PyMC model."""
-    unsupported = [
-        name
-        for name, is_set in (
-            ("sex_effect_sigma / sex_known_only", sex_covariate.needs_sex_column(definition)),
-            (
-                "study_age_slope_sigma",
-                getattr(definition, "study_age_slope_sigma", None) is not None,
-            ),
-        )
-        if is_set
-    ]
-    if unsupported:
-        # These fields are on the class this engine shares with the random-effect
-        # one, and the random-effect engine is the only one that implements them.
-        # Refused here rather than ignored: a definition that asks for a term and
-        # fits without it would report a model it is not.
-        raise ValueError(
-            f"{definition.model_id} sets {', '.join(unsupported)}, which the bivariate "
-            "engine without random effects does not implement; use the bivariate_re "
-            "engine."
-        )
+    refuse_unsupported_options(definition, _RE_ENGINE_ONLY, engine="bivariate")
     build_report = BuildReport()
     config = context.model_config
 

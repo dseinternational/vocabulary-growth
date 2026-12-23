@@ -23,6 +23,7 @@ from vocab_growth.models.likelihood_utils import (
     LAG_ZERO_CONTINUITY,
     LAG_ZERO_TREATMENTS,
     SPOKEN_FALLBACK_PRODUCT,
+    resolve_fallback_treatment,
 )
 
 ENGLISH_LANGUAGES = (
@@ -112,6 +113,10 @@ def clamp_targets(value: bool | str) -> tuple[bool, bool]:
     """
     if value == CLAMP_Q_ONLY:
         return False, True
+    if isinstance(value, str):
+        raise ValueError(
+            f"Unknown mean clamp {value!r}; expected True, False or {CLAMP_Q_ONLY!r}."
+        )
     return bool(value), bool(value)
 
 
@@ -3197,29 +3202,52 @@ def _kappa_anchor_ages(definition) -> list[float]:
     ]
 
 
+def _is_ordered_pair(ages) -> bool:
+    """Whether ``ages`` holds two finite ages, the first below the second."""
+    return len(ages) == 2 and all(math.isfinite(age) for age in ages) and ages[0] < ages[1]
+
+
+def refuse_unsupported_options(definition, names: tuple[str, ...], *, engine: str) -> None:
+    """Raise if a definition sets an option that its engine does not implement.
+
+    The plain and random-effect engines share definition classes. Ignoring an
+    option would report a model other than the one the definition describes.
+    """
+    defaults = {field.name: field.default for field in fields(definition)}
+    changed = [
+        name for name in names
+        if name in defaults and getattr(definition, name) != defaults[name]
+    ]
+    if changed:
+        raise ValueError(
+            f"{definition.model_id} sets {', '.join(changed)}, which the {engine} "
+            f"engine does not implement; use the {engine}_re engine."
+        )
+
+
 def validate_model_definition(definition) -> None:
     """Fail early when a declarative model specification is internally invalid."""
     prefix = getattr(definition, "model_id", type(definition).__name__)
     for name, kp in _kappa_priors(definition):
-        if isinstance(kp, KappaAnchorPriorParams) and not (
-            len(kp.anchor_ages) == 2
-            and all(math.isfinite(age) for age in kp.anchor_ages)
-            and kp.anchor_ages[0] < kp.anchor_ages[1]
-        ):
+        if isinstance(kp, KappaAnchorPriorParams) and not _is_ordered_pair(kp.anchor_ages):
             raise ValueError(
                 f"{prefix}.{name}.anchor_ages must be ordered (young, old)."
             )
+    for field_ in fields(definition):
+        scale = subject_scale_spec(getattr(definition, field_.name))
+        if scale is not None and not _is_ordered_pair(scale.anchor_ages):
+            raise ValueError(
+                f"{prefix}.{field_.name}.anchor_ages must be ordered (young, old)."
+            )
+    clamp_targets(getattr(definition, "clamp_mean_above_hi_anchor", False))
+    resolve_fallback_treatment(definition)
     if not re.fullmatch(r"VG\d{2}", definition.model_id):
         raise ValueError(f"{prefix}.model_id must have the form VG01.")
     if not re.fullmatch(r"[A-Za-z0-9]+(?:[A-Za-z0-9_-]*[A-Za-z0-9])?", definition.config_name):
         raise ValueError(f"{prefix}.config_name must be a non-empty path-safe label.")
     if definition.n_trials <= 0:
         raise ValueError(f"{prefix}.n_trials must be positive.")
-    if (
-        len(definition.slope_anchors) != 2
-        or not all(math.isfinite(age) for age in definition.slope_anchors)
-        or not (definition.slope_anchors[0] < definition.slope_anchors[1])
-    ):
+    if not _is_ordered_pair(definition.slope_anchors):
         raise ValueError(f"{prefix}.slope_anchors must be ordered (low, high).")
     if not definition.ages_query:
         raise ValueError(f"{prefix}.ages_query must not be empty.")
@@ -3242,6 +3270,9 @@ def validate_model_definition(definition) -> None:
             raise ValueError(
                 f"{prefix}.report_max_age_understood would report no query age."
             )
+    report_max_signed = getattr(definition, "report_max_age_signed", None)
+    if report_max_signed is not None and report_max_signed < min(definition.ages_query):
+        raise ValueError(f"{prefix}.report_max_age_signed would report no query age.")
     if definition.n_plot <= 0:
         raise ValueError(f"{prefix}.n_plot must be positive.")
     if len(definition.ell_months_range) != 2 or not (
@@ -3253,11 +3284,7 @@ def validate_model_definition(definition) -> None:
 
     domain = definition.gp_domain_months
     if domain is not None:
-        if (
-            len(domain) != 2
-            or not all(math.isfinite(age) for age in domain)
-            or not (domain[0] < domain[1])
-        ):
+        if not _is_ordered_pair(domain):
             raise ValueError(f"{prefix}.gp_domain_months must be ordered (low, high).")
         required_ages = [*definition.ages_query, *definition.slope_anchors]
         anchor_age = getattr(definition, "gp_anchor_age_months", None)
@@ -3278,6 +3305,10 @@ def validate_model_definition(definition) -> None:
     max_age = getattr(definition, "max_age_months", None)
     if max_age is not None and max_age <= 0:
         raise ValueError(f"{prefix}.max_age_months must be positive.")
+    for name in ("lag_max_gap_months", "sign_lag_max_gap_months"):
+        gap = getattr(definition, name, None)
+        if gap is not None and gap <= 0:
+            raise ValueError(f"{prefix}.{name} must be positive.")
     td_languages = getattr(definition, "td_languages", None)
     if td_languages is not None:
         if not isinstance(td_languages, tuple) or not td_languages:

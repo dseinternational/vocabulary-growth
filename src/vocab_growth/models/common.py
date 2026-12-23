@@ -107,6 +107,7 @@ from vocab_growth.models.calibration import write_trace_calibration
 from vocab_growth.models.definitions import (
     KappaAnchorPriorParams,
     UnivariateModelDefinition,
+    refuse_unsupported_options,
 )
 from vocab_growth.models.diagnostics_utils import capped_plot_var_names, plot_trace
 from vocab_growth.models.gp_utils import (
@@ -773,6 +774,7 @@ def build_model_graph(
     """
     Builds vocabulary growth model.
     """
+    refuse_unsupported_options(definition, _RE_ENGINE_ONLY, engine="univariate")
     build_report = BuildReport()
     n = len(context.model_data.y_obs)
 
@@ -1998,6 +2000,15 @@ def report_diagnostic_warnings(gate_summary: dict) -> None:
     # write_diagnostics_summary has already reported it; claim nothing here.
 
 
+#: Options on the shared definition class that only the random-effect engine reads.
+_RE_ENGINE_ONLY = (
+    "min_study_observations",
+    "use_subject_re",
+    "one_observation_per_subject",
+    "anchor_g_at_ref",
+)
+
+
 def build_univariate_analysis_frame(
     definition: UnivariateModelDefinition,
 ) -> tuple[pd.DataFrame, dict]:
@@ -2007,6 +2018,7 @@ def build_univariate_analysis_frame(
     recompute the frame (and its exact hash) without a fit context — see
     :mod:`vocab_growth.analysis_frames` (issue #266 finding 1).
     """
+    refuse_unsupported_options(definition, _RE_ENGINE_ONLY, engine="univariate")
     y_col = definition.outcome.value
     df = vocab_data_utils.load_data(
         population=definition.population,

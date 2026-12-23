@@ -3,15 +3,18 @@
 
 """Tests for declarative model specification validation."""
 
+import importlib
 from dataclasses import replace
 
 import pytest
 
+from vocab_growth.models.catalogue import CATALOGUE
 from vocab_growth.models.cross_lag import validate_cross_lag
 from vocab_growth.models.definitions import (
     MODEL_REGISTRY,
     VG01,
     VG16,
+    AgeVaryingSubjectScale,
     KappaAnchorPriorParams,
     KappaPriorParams,
     _kappa_priors,
@@ -73,6 +76,45 @@ def test_definition_rejects_unknown_lag_zero_handling():
 
     with pytest.raises(ValueError, match="lag_zero_handling"):
         validate_model_definition(invalid)
+
+
+@pytest.mark.parametrize("key, changes, message", [
+    ("vg20", {"spoken_fallback": "paired"}, "Unknown spoken_fallback"),
+    ("vg20", {"clamp_mean_above_hi_anchor": "q-only"}, "Unknown mean clamp"),
+    ("vg16", {"lag_max_gap_months": -3.0}, "lag_max_gap_months must be positive"),
+    ("vg15", {"report_max_age_signed": 5}, "report_max_age_signed would report no query age"),
+    ("vg10", {"tau_subj_u_sigma": AgeVaryingSubjectScale((36.0, 36.0), 1.5, 0.5)}, "tau_subj_u_sigma.anchor_ages"),
+    ("vg10", {"tau_subj_u_sigma": AgeVaryingSubjectScale((72.0, 18.0), 1.5, 0.5)}, "tau_subj_u_sigma.anchor_ages"),
+])
+def test_definition_rejects_values_that_would_fail_or_mean_nothing_later(key, changes, message):
+    with pytest.raises(ValueError, match=message):
+        validate_model_definition(replace(MODEL_REGISTRY[key], **changes))
+
+
+@pytest.mark.parametrize("key, changes", [
+    ("vg01", {"min_study_observations": 200}),
+    ("vg01", {"one_observation_per_subject": True}),
+    ("vg01", {"use_subject_re": True}),
+    ("vg01", {"anchor_g_at_ref": True}),
+    ("vg05", {"exclude_studies": ("us_01",)}),
+    ("vg05", {"dse_native_only": True}),
+    ("vg05", {"max_age_months": 48}),
+    ("vg05", {"min_study_observations": 200}),
+    ("vg05", {"one_observation_per_subject": True}),
+    ("vg05", {"use_subject_re_u": True}),
+    ("vg05", {"use_cross_lag": True}),
+    ("vg05", {"anchor_g_q_at_ref": True}),
+    ("vg05", {"sex_effect_sigma": 0.5}),
+])
+def test_plain_engines_refuse_options_they_do_not_implement(key, changes):
+    """The refusal must come before the data are read, not from a missing database."""
+    engine = CATALOGUE[key].engine
+    definition = replace(MODEL_REGISTRY[key], **changes)
+    message = f"{next(iter(changes))}.* engine does not implement"
+    with pytest.raises(ValueError, match=message):
+        engine.resolve("frame_builder")(definition)
+    with pytest.raises(ValueError, match=message):
+        importlib.import_module(engine.module).build_model_graph(None, definition)
 
 
 @pytest.mark.parametrize("baseline", LAG_BASELINES)
