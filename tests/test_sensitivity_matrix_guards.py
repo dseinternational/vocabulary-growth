@@ -250,9 +250,10 @@ def _matrix_row(variant, *, status="compared", baseline="2026-09-01T00:00:00+00:
     }
 
 
-def test_a_retained_row_against_a_superseded_baseline_is_marked():
+@pytest.mark.parametrize("status", ["compared", "converged-with-caveats"])
+def test_a_retained_row_against_a_superseded_baseline_is_marked(status):
     """Flag retained comparisons against an earlier baseline after a targeted rerun."""
-    previous = pd.DataFrame([_matrix_row("us01-implausible-reinstated")])
+    previous = pd.DataFrame([_matrix_row("us01-implausible-reinstated", status=status)])
     recomputed = pd.DataFrame(
         [_matrix_row("dse-native-only", baseline="2026-09-06T11:57:26+00:00")]
     )

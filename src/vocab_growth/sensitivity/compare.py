@@ -518,6 +518,11 @@ def fit_created_at(dirpath: str) -> str | None:
 
 STALE_BASELINE_STATUS = "stale-baseline"
 
+CAVEATED_STATUS = "converged-with-caveats"
+
+#: Rows whose verdict comes from comparing a variant with a baseline.
+ASSESSED_STATUSES = ("compared", CAVEATED_STATUS)
+
 
 def merge_retained_rows(
     previous: pd.DataFrame,
@@ -535,9 +540,9 @@ def merge_retained_rows(
     if "variant" not in previous.columns:
         return recomputed
     kept = previous[~previous["variant"].isin(recomputed["variant"])].copy()
-    if not kept.empty and "baseline_fit_utc" in kept.columns:
-        stale = (kept["baseline_fit_utc"] != baseline_fit_utc) & (
-            kept.get("status") == "compared"
+    if not kept.empty and {"baseline_fit_utc", "status"} <= set(kept.columns):
+        stale = (kept["baseline_fit_utc"] != baseline_fit_utc) & kept["status"].isin(
+            ASSESSED_STATUSES
         )
         if stale.any():
             kept.loc[stale, "verdict"] = [
@@ -812,7 +817,7 @@ def summarise(
         verdict = "NO COMPARABLE OUTPUT (not assessed)"
     else:
         if caveated:
-            status = "converged-with-caveats"
+            status = CAVEATED_STATUS
         if outside:
             verdict = "sensitive: " + ", ".join(outside)
             if caveated:

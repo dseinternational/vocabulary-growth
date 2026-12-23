@@ -31,6 +31,7 @@ from vocab_growth.models.definitions import MODEL_REGISTRY
 from vocab_growth.models.implementation_identity import implementation_signature
 from vocab_growth.reporting import console, dataframe_table, heading
 from vocab_growth.sensitivity.compare import (
+    ASSESSED_STATUSES,
     compare_dirs,
     coverage_report,
     failed_fit_dir,
@@ -231,7 +232,7 @@ if __name__ == "__main__":
         title="Robustness matrix",
         show_index=False,
     )
-    assessed = matrix[matrix["status"] == "compared"]
+    assessed = matrix[matrix["status"].isin(ASSESSED_STATUSES)]
     console.print(
         f"[dim]{len(assessed)} of {len(matrix)} registered variants assessed; "
         f"baseline fitted {baseline_fit_utc}[/dim]"
