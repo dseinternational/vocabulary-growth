@@ -63,7 +63,7 @@ Bumping the shared library is a change of the `tag` in `[tool.uv.sources]` follo
 
 ## CI work selection and compilation reuse
 
-CI always runs lint, type and documentation checks. It can skip model tests and the smoke fit for ordinary documentation edits or changes limited to Ruff, ty or documentation-tool versions in `package.json`. Shared dependencies, `pnpm-lock.yaml`, pnpm workspace settings, agent instructions, `docs/models/` and unrecognised or unreadable changes trigger the full checks. `scripts/ci_changes.py` uses only the Python standard library and does not parse pnpm's YAML files.
+CI always runs lint, type and documentation checks. It skips the model tests and the smoke fit when a change touches only documentation that no test reads, or only the versions of Ruff, ty or the documentation tools in `package.json`. That documentation is the notes, most Markdown guides, bibliographies, diagrams and Quarto settings. Tests read every `.qmd` file, `docs/models/`, the full-refit runbook, the DOCX template and the agent instructions, so changes to those trigger the full checks. So do shared dependencies, `pnpm-lock.yaml`, pnpm workspace settings and unrecognised or unreadable changes. `scripts/ci_changes.py` uses only the Python standard library and does not parse pnpm's YAML files.
 
 The PyTensor cache key records the locked environment except dependencies used exclusively by Ruff and ty. It also records the Python interpreter, runner image, compiler and compilation settings. A source digest lets subsequent runs save newly compiled functions. Restore prefixes include the full environment digest, so a numerical-library change starts a new cache.
 

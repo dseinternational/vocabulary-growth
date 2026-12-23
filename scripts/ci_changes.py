@@ -3,10 +3,12 @@
 
 """Classify CI changes and fingerprint the compiled-cache environment.
 
-Only Ruff, ty and their exclusively used dependencies are removed from the
-lock comparison. Shared dependencies, test tools and unknown paths still run
-the full checks. This script uses the standard library so the changes job does
-not need to install the scientific environment.
+Documentation that no test reads skips the full checks: notes, most guides,
+bibliographies, diagrams and Quarto settings. Only Ruff, ty and their
+exclusively used dependencies are removed from the lock comparison. Shared
+dependencies, test tools and unknown paths still run the full checks. This
+script uses the standard library so the changes job does not need to install
+the scientific environment.
 """
 
 from __future__ import annotations
@@ -26,6 +28,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = {"ruff", "ty"}
 NODE_TOOLS = {"cspell", "prettier", "@cspell/dict-it-it"}
+
+# Documentation that tests read. They also read every Quarto source.
+TESTED_DOCUMENTS = {
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".github/copilot-instructions.md",
+    "docs/runbooks/full-refit.md",
+    "docs/template.docx",
+}
 
 
 def _closure(packages: list[dict], roots: set[str]) -> set[str]:
@@ -91,17 +102,21 @@ def _node_project(project: dict) -> dict:
     return project
 
 
+def _is_untested_documentation(path: str) -> bool:
+    if (
+        path in TESTED_DOCUMENTS
+        or path.startswith("docs/models/")
+        or path.endswith((".py", ".qmd"))
+    ):
+        return False
+    return path.startswith(("notes/", "docs/")) or path.endswith(".md")
+
+
 def needs_full_checks(paths: list[str], before, after) -> bool:
     """Compare parsed dependency contents; a read or parse failure runs tests."""
     try:
         for path in paths:
-            if path in {
-                "AGENTS.md",
-                "CLAUDE.md",
-                ".github/copilot-instructions.md",
-            } or path.startswith("docs/models/"):
-                return True
-            if path.startswith(("notes/", "docs/")) or path.endswith(".md"):
+            if _is_untested_documentation(path):
                 continue
             if path == "uv.lock":
                 if lock_without_tools(
@@ -175,7 +190,10 @@ def main() -> None:
         try:
             paths = (
                 subprocess.check_output(
-                    ["git", "diff", "--name-only", "-z", args.base, "HEAD"], cwd=ROOT
+                    # A rename is listed under its old path too, so moving code
+                    # into the documentation still counts as a code change.
+                    ["git", "diff", "--name-only", "--no-renames", "-z", args.base, "HEAD"],
+                    cwd=ROOT,
                 )
                 .decode()
                 .rstrip("\0")
