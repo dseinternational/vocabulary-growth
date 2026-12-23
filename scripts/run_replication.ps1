@@ -469,10 +469,8 @@ if (-not ($NoCompare -and $NoRender -and $NoUpload)) {
 # 3. Read-only comparisons (consume fitted traces / summaries).
 if (-not $NoCompare) {
     # The substantive DS/TD comparisons the comparison book reads (reporting
-    # plan of 12 December 2026, #415). compare_ds_td_re's comprehension token
-    # replaces the deprecated compare_ds_td, compare_ds_td_latency and
-    # compare_ds_td_q_overlap shims, which each reran it. Each entry is a script
-    # name followed by its arguments.
+    # plan of 12 December 2026, #415). Each entry is a script name followed by its
+    # arguments.
     $cmp = @('compare_ds_td_trajectories', 'compare_ds_td_expressive',
              'compare_ds_td_re spoken understood comprehension')
     if ($HistoricalCompare) { $cmp = @('loo_compare', 'loso_compare', 'compare_models') + $cmp }

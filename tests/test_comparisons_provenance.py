@@ -272,7 +272,7 @@ def test_several_scripts_merge_into_one_manifest(dirs):
     )
     write_comparison_manifest(
         str(comparisons_dir),
-        script="compare_ds_td.py",
+        script="compare_ds_td_re.py",
         contributing={"VG13-y": str(fit_b)},
         outputs=["b.png"],
     )
@@ -280,7 +280,7 @@ def test_several_scripts_merge_into_one_manifest(dirs):
     payload = json.loads(
         (comparisons_dir / COMPARISON_MANIFEST_FILENAME).read_text(encoding="utf-8")
     )
-    assert set(payload["scripts"]) == {"compare_models.py", "compare_ds_td.py"}
+    assert set(payload["scripts"]) == {"compare_models.py", "compare_ds_td_re.py"}
 
     errors, warnings = validate_comparison_manifest(
         str(comparisons_dir), str(models_dir)

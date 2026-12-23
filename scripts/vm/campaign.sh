@@ -330,11 +330,9 @@ stage_D() {
 
 stage_P() {
     # The substantive comparisons and the robustness matrices for the scheduled
-    # arms. compare_ds_td_re's comprehension token is the matched-comprehension
-    # comparison that the deprecated compare_ds_td, compare_ds_td_latency and
-    # compare_ds_td_q_overlap shims reran. loo_compare, loso_compare and
-    # compare_models read deferred historical fits; run them separately for a
-    # deliberate replication (run_replication.ps1 -HistoricalCompare).
+    # arms. loo_compare, loso_compare and compare_models read deferred historical
+    # fits; run them separately for a deliberate replication
+    # (run_replication.ps1 -HistoricalCompare).
     # kfold_loso's DS run refits per fold and belongs to a deliberate decision,
     # not to this stage. Nothing here uploads.
     local specs=() script model bands
