@@ -8,7 +8,11 @@ young excess concentration. The candidates specify a LogNormal total variance
 and an independent Beta share. Their induced marginals are only approximately
 matched; even matching both marginals would not reproduce the original joint
 prior. This experiment does not read the current registered priors.
+
+Usage: calibrate_partition.py REFERENCE_PROPORTION
 """
+import argparse
+
 import numpy as np
 from scipy import optimize, stats
 
@@ -16,10 +20,10 @@ RNG = np.random.default_rng(20260805)
 N = 200_000
 
 
-def induced(total_mu, total_sigma, a, b, p0, n=N):
+def induced(total_mu, total_sigma, a, b, p0, n=N, rng=RNG):
     c = 1.0 / (p0 * (1 - p0))
-    v = RNG.lognormal(mean=total_mu, sigma=total_sigma, size=n)
-    s = RNG.beta(a, b, size=n)
+    v = rng.lognormal(mean=total_mu, sigma=total_sigma, size=n)
+    s = rng.beta(a, b, size=n)
     tau = np.sqrt(s * v)
     excess = c / ((1 - s) * v)
     return tau, excess
@@ -44,8 +48,11 @@ def main(p0):
 
     def loss(theta):
         total_mu, log_total_sigma, log_a, log_b = theta
+        # The same draws at every evaluation, so Nelder-Mead compares parameters
+        # rather than Monte Carlo noise.
         tau, exc = induced(total_mu, np.exp(log_total_sigma),
-                           np.exp(log_a), np.exp(log_b), p0, n=40_000)
+                           np.exp(log_a), np.exp(log_b), p0, n=40_000,
+                           rng=np.random.default_rng(20260805))
         tq = np.quantile(tau, [0.05, 0.5, 0.95])
         eq = np.quantile(exc, [0.05, 0.5, 0.95])
         # Match on the log scale: both quantities are positive and span decades.
@@ -97,5 +104,9 @@ def main(p0):
 
 
 if __name__ == "__main__":
-    import sys
-    main(float(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "p0", type=float, metavar="REFERENCE_PROPORTION",
+        help="mean proportion at which the budget is converted to a concentration",
+    )
+    main(parser.parse_args().p0)

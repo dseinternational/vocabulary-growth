@@ -41,8 +41,9 @@ REFERENCE = "VG20"
 
 
 def _at(df, age, col):
-    x = df["age_months"].to_numpy()
-    return float(df[col].to_numpy()[np.abs(x - age).argmin()])
+    """The value tabulated at ``age``, or ``None`` where the table does not report it."""
+    row = df.loc[np.isclose(df["age_months"], age), col]
+    return float(row.iloc[0]) if len(row) else None
 
 
 def compare(filename, prefix, scale, title):
@@ -58,6 +59,9 @@ def compare(filename, prefix, scale, title):
     worst = 0.0
     for age in AGES:
         v = {m: _at(d[m], age, f"{prefix}_median") for m in MODELS}
+        if None in v.values():
+            print(f"{age:4d}   past the reported ages")
+            continue
         w = (_at(d[REFERENCE], age, f"{prefix}_ci_hi")
              - _at(d[REFERENCE], age, f"{prefix}_ci_lo")) * scale
         row = f"{age:4d} " + "".join(f"{v[m] * scale:10.2f}" for m in MODELS) + " |"

@@ -148,17 +148,20 @@ def main() -> int:
     out_dir = os.path.join(root, "comparisons", "rhat_calibration")
     os.makedirs(out_dir, exist_ok=True)
 
-    # Write per-model rows as they are produced, and skip any already present.
-    # A scan of the whole family takes tens of minutes across multi-gigabyte
-    # traces; losing all of it to an interruption once was enough.
+    # Write per-model rows as they are produced, and skip any already present:
+    # a scan of the whole family takes tens of minutes across multi-gigabyte
+    # traces. A complete scan removes the partial file, so the next one reads
+    # every trace again rather than reporting fits that have been replaced.
     partial_path = os.path.join(out_dir, "rhat_by_model_partial.csv")
     params_path = os.path.join(out_dir, "rhat_by_parameter.csv")
     done: set[str] = set()
     if os.path.isfile(partial_path):
         done = set(pd.read_csv(partial_path)["model"])
         print(f"[resume] {len(done)} model(s) already scanned; skipping them")
+    elif os.path.isfile(params_path):
+        os.remove(params_path)
 
-    summaries, frames = [], []
+    summaries, failures = [], 0
     for label, path in candidates:
         if label in done:
             continue
@@ -168,9 +171,9 @@ def main() -> int:
             summary, params = scan_model(label, path)
         except Exception as exc:  # noqa: BLE001 - one bad trace must not sink the scan
             print(f"       failed: {type(exc).__name__}: {exc}", flush=True)
+            failures += 1
             continue
         summaries.append(summary)
-        frames.append(params)
         pd.DataFrame([summary]).to_csv(
             partial_path, mode="a", header=not os.path.isfile(partial_path), index=False
         )
@@ -209,6 +212,8 @@ def main() -> int:
         .reset_index()
     )
     by_ess.to_csv(os.path.join(out_dir, "rhat_by_ess.csv"), index=False)
+    if not failures:
+        os.remove(partial_path)
 
     print("\n=== per model ===")
     print(by_model.to_string(index=False))

@@ -173,7 +173,7 @@ def main():
 
         tests = [
             ("block (= VG19: outcomes independent)", [(0, 1), (2, 3)], (), 4),
-            ("intercepts only (= VG20)", [(0, 2)], (1, 3), 5),
+            ("intercepts only (= VG20)", [(0, 2)], (1, 3), 7),
             ("no cross SLOPE-SLOPE  b1u,b1q", [p for p in PAIRS if p != (1, 3)], (), 1),
             ("no cross INTERCEPT-INTERCEPT  b0u,b0q", [p for p in PAIRS if p != (0, 2)], (), 1),
             ("no cross  b0u,b1q  (u level -> q rate)", [p for p in PAIRS if p != (0, 3)], (), 1),

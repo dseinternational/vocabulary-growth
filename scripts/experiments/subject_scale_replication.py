@@ -7,7 +7,8 @@
 Simulate Beta-Binomial counts with a child effect. Compare singleton, mixed and
 triplicate visits, then add age-varying means, study effects, changing dispersion,
 clustered visit ages, small trial counts and means near the boundaries. Later
-conditions use first-visit ages from the observed Down syndrome pool.
+conditions draw each child's first age from the ages at all administrations in
+the observed Down syndrome pool, which run older than its first visits.
 
 These reduced models test possible sources of the recovery discrepancies in
 issue #229. A discrepancy in one condition supports investigation of that
@@ -19,6 +20,15 @@ Score the fitted scale against both the nominal generating scale and the
 realised spread of the simulated effects. The realised spread varies between
 replicates even when the generating scale is fixed. Check convergence before
 interpreting a condition's estimates.
+
+Results recorded on 2026-08-19, over six replicates. ``all-singleton`` was not
+assessable: ``tau``'s own R-hat reached 1.13 even at ``--tune 6000``. Of the
+well-specified conditions only ``empirical-ages-anchored-kappa`` reproduced the
+bias: -3.4% on average, negative in 6 of 6 replicates (t = -8.1), against +0.4%
+for ``empirical-ages`` and +0.7% for ``anchored-kappa``. Its dispersion also came
+back low (``kappa_old`` -4.5%), but the two biases were only weakly correlated
+across replicates, with the wrong sign, so these runs do not establish how the
+bias arises.
 
 Usage::
 
@@ -94,12 +104,12 @@ EXCESS_OLD_PRIOR_MU, EXCESS_OLD_PRIOR_SIGMA = np.log(4.0), 0.7
 #: Compare two generating floors to assess prior and recovery sensitivity.
 KAPPA_MIN_TRUE, KAPPA_MIN_TRUE_HIGH = 3.0, 10.0
 
-#: Contrast uniform visit ages with draws from observed first-visit ages.
+#: Contrast uniform visit ages with draws from observed administration ages.
 _EMPIRICAL_AGES: np.ndarray | None = None
 
 
-def empirical_first_visit_ages(n: int, rng) -> np.ndarray:
-    """Draw first-visit ages from the Down syndrome pool's own age distribution.
+def empirical_administration_ages(n: int, rng) -> np.ndarray:
+    """Draw ages from every administration in the Down syndrome pool.
 
     Sampled with replacement from the observed ages rather than fitted to a
     parametric family: the shape that matters here is the thin old tail, and a
@@ -160,8 +170,7 @@ def visit_counts(condition: str, n_children: int, rng) -> np.ndarray:
     if condition == "observed-mix":
         counts = np.ones(n_children, dtype=int)
         repeated = n_children - N_SINGLETON
-        # 335 repeated children hold 999 rows in the real pool, so a little
-        # under three visits each; split them 2/3 the way the pool does.
+        # Two or three visits for each repeated child, 2.4 on average.
         counts[:repeated] = rng.choice([2, 3], size=repeated, p=[0.6, 0.4])
         rng.shuffle(counts)
         return counts
@@ -328,14 +337,14 @@ def _clustered_ages_from(base: np.ndarray, counts: np.ndarray, rng) -> np.ndarra
 
 
 def simulate_empirical_ages(counts: np.ndarray, rng, anchored_kappa: bool = False):
-    """`clustered-ages`, but first visits drawn from the real age distribution.
+    """`clustered-ages`, but starting ages drawn from the pool's administrations.
 
     With `anchored_kappa`, dispersion additionally takes the fitted models' own
     three-parameter form, so the two differences that survived every other
     condition are tested together and separately.
     """
     z = rng.standard_normal(counts.size)
-    base = empirical_first_visit_ages(counts.size, rng)
+    base = empirical_administration_ages(counts.size, rng)
     age = _clustered_ages_from(base, counts, rng)
     child = np.repeat(np.arange(counts.size), counts)
     logit_p = _true_mean_logit(age) + TAU_TRUE * z[child]
@@ -643,20 +652,6 @@ def main() -> None:
         print(noisy.round(4).to_string())
     print(f"\ntau_true = {TAU_TRUE}, kappa_true = {KAPPA_TRUE}")
     print(f"written: {path}")
-    print(
-        "\nReading the result: `all-singleton` is NOT assessable -- `tau`'s own R-hat\n"
-        "reaches 1.13 even at tune=6000, so it says nothing either way about thin\n"
-        "replication. Of the well-specified conditions only\n"
-        "`empirical-ages-anchored-kappa` reproduces the bias: -3.4% over 6 of 6\n"
-        "negative replicates (t=-8.1), against +0.4% for empirical ages with a\n"
-        "constant kappa and +0.7% for the anchored kappa under uniform ages.\n"
-        "Neither ingredient alone does anything; the real age distribution and the\n"
-        "age-varying dispersion curve together cost about a full posterior SD of\n"
-        "`tau`. Under empirical ages the kappa components also come back low\n"
-        "(kappa_old -4.5%), which is the direction dispersion-absorbs-scale would\n"
-        "predict, but the across-replicate correlation between the two biases is\n"
-        "weak and wrong-signed, so the causal chain is not established."
-    )
 
 
 if __name__ == "__main__":

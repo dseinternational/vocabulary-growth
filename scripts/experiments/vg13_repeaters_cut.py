@@ -312,7 +312,7 @@ def score_arm(idata, gate: dict) -> dict:
 
 
 def arm_record_name(arm: str, seed: int) -> str:
-    """File stem for one arm's record.
+    """File stem for one arm's record, or for the summary.
 
     A run at the default seed keeps the plain name, so it reproduces a run
     made before ``--seed`` existed; any other seed gets its own stem, because
@@ -363,7 +363,7 @@ def write_summary(output_root: str, seed: int = DEFAULT_SEED) -> None:
         print("No arm results found; nothing to summarise.")
         return
     frame = pd.DataFrame(rows)
-    path = os.path.join(output_root, "summary.csv")
+    path = os.path.join(output_root, f"{arm_record_name('summary', seed)}.csv")
     frame.to_csv(path, index=False)
     pd.set_option("display.width", 250)
     pd.set_option("display.max_columns", 60)
@@ -393,7 +393,7 @@ def main() -> None:
     parser.add_argument(
         "--summary-only",
         action="store_true",
-        help="rewrite summary.csv from the arm JSON already present",
+        help="rewrite the seed's summary from the arm JSON already present",
     )
     args = parser.parse_args()
 

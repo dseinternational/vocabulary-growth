@@ -119,5 +119,7 @@ for arm in ARMS:
     q = np.quantile(x, [0.055, 0.5, 0.945])
     print(f"  {arm:10s} mean {x.mean():.4f} sd {x.std():.4f}  89% ETI [{q[0]:.4f}, {q[2]:.4f}]")
 
-with open(os.path.join(os.path.dirname(__file__), "geom", "summary.json"), "w") as fh:
+summary_dir = os.path.join(os.path.dirname(__file__), "geom")
+os.makedirs(summary_dir, exist_ok=True)
+with open(os.path.join(summary_dir, "summary.json"), "w") as fh:
     json.dump(rows, fh, indent=2)

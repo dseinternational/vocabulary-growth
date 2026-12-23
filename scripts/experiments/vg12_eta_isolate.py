@@ -5,6 +5,8 @@
 
 Compare diagnostics with an otherwise matching fit to assess sensitivity to this
 prior scale. A difference in divergence counts alone does not identify its cause.
+
+Superseded: the registered VG12 now has ``eta_sigma=0.5``, so this refits it.
 """
 import dataclasses
 import importlib
@@ -19,7 +21,7 @@ if __name__ == "__main__":
 
     defn = dataclasses.replace(D.VG12, eta_sigma=0.5, config_name="eta050-isolate")
     D.VG12 = defn
-    D.MODEL_REGISTRY["VG12"] = defn
+    D.MODEL_REGISTRY["vg12"] = defn
     env.set_output_root("/scratch/vg-geom-output")
     setup.init_script()
     print(f"[isolate] VG12 eta_sigma={defn.eta_sigma} "

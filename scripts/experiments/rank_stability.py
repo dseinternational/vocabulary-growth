@@ -137,11 +137,15 @@ def icc(d: pd.DataFrame, key: str = "child") -> float:
     return between / total if total > 0 else np.nan
 
 
-def icc_ci(d: pd.DataFrame, n_boot: int) -> tuple[float, float]:
+def icc_ci(
+    d: pd.DataFrame, n_boot: int, max_age: float | None = None
+) -> tuple[float, float]:
     """Bootstrap the ICC over children, rebuilding the score adjustment each time.
 
     Give each sampled child a fresh key so a child drawn twice contributes two
     blocks. Selecting only unique keys would discard bootstrap multiplicities.
+    ``d`` holds every age: ``max_age`` drops rows after the adjustment, as
+    :func:`report` does for the point estimate.
     """
     if not d.groupby("child").size().ge(2).any():
         return (np.nan, np.nan)
@@ -162,6 +166,8 @@ def icc_ci(d: pd.DataFrame, n_boot: int) -> tuple[float, float]:
             design = _design(resampled.age.to_numpy(float), resampled.study)
             beta = np.linalg.lstsq(design, resampled["logit"].to_numpy(), rcond=None)[0]
             resampled["resid"] = resampled["logit"].to_numpy() - design @ beta
+        if max_age is not None:
+            resampled = resampled[resampled.age <= max_age]
         repeats = resampled.groupby("boot_key").filter(lambda g: len(g) >= 2)
         v = icc(repeats, key="boot_key")
         if not np.isnan(v):
@@ -498,9 +504,8 @@ def quartile_table(d: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
 
 
 def report(population: str, outcome: str, n_boot: int, max_age: float | None = None) -> None:
-    d = adjusted_scores(population, outcome)
-    if max_age is not None:
-        d = d[d.age <= max_age].copy()
+    every_age = adjusted_scores(population, outcome)
+    d = every_age if max_age is None else every_age[every_age.age <= max_age].copy()
     pairs = within_child_pairs(d)
     n_children = d.groupby("child").size()
     n_rep = int((n_children >= 2).sum())
@@ -516,7 +521,7 @@ def report(population: str, outcome: str, n_boot: int, max_age: float | None = N
     # no within-child variance and would inflate it.
     rep_only = d.groupby("child").filter(lambda g: len(g) >= 2)
     i = icc(rep_only)
-    lo, hi = icc_ci(d, max(100, n_boot // 3))
+    lo, hi = icc_ci(every_age, max(100, n_boot // 3), max_age)
     print(f"  ICC (between-child share of adjusted variance) = {i:.3f}  [{lo:.3f}, {hi:.3f}]")
 
     # Reliability must be measured on the SAME rows the pairs come from -- the

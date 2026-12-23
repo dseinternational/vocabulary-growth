@@ -5,14 +5,15 @@
 
 Descriptive, not a model fit. For each source with a recorded sex, an
 empirical-logit OLS of the count against a cubic in age and a female indicator
-(plus study dummies for the pooled Down syndrome rows), with HC0 robust standard
-errors. Three outcomes: words understood, words spoken, and the production ratio
-(spoken against the child's own understood count). Intervals are 89% (z = 1.598)
-to match the report's interval convention.
+(plus study dummies for the pooled Down syndrome rows). Many children contribute
+several administrations and sex is constant within a child, so standard errors
+are clustered by child (CR1). Three outcomes: words understood, words spoken, and
+the production ratio (spoken against the child's own understood count). Intervals
+are 89% (z = 1.598) to match the report's interval convention.
 
 Sources: the merged Down syndrome analysis view (``data/vocab_data_merged.csv``,
-before the loader's masking rules but restricted to the models' age domain, which
-ends at 115 months), the Wordbank English (American) typically developing export
+before the loader's masking rules but restricted to the models' age domain of 8
+to 115 months), the Wordbank English (American) typically developing export
 as a reference, and the ``es_01`` typically developing matches, which sit on the
 same 651-item CDI-Down as their Down syndrome pairs.
 
@@ -42,7 +43,7 @@ Z89 = 1.598
 BLUE, ORANGE = "#2a78d6", "#eb6834"
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e6e5e1"
 MIN_ROWS = 20
-MAX_AGE_MONTHS = 115  # the Down syndrome GP domain's upper bound; VG20's own frame runs to 115
+MIN_AGE_MONTHS, MAX_AGE_MONTHS = 8, 115  # the Down syndrome GP domain
 STUDIES = ["es_01", "uk_01", "uk_02", "uk_05", "uk_07", "us_01", "ie_02"]
 OUTCOMES = [
     ("understood", "Words understood"),
@@ -58,11 +59,16 @@ def emp_logit(y, n):
     return np.log((y + 0.5) / (n - y + 0.5))
 
 
-def ols_hc0(X, y):
+def ols_clustered(X, y, clusters):
+    """OLS coefficients with cluster-robust (CR1) standard errors."""
     beta, *_ = np.linalg.lstsq(X, y, rcond=None)
-    r = y - X @ beta
+    codes, labels = pd.factorize(np.asarray(clusters))
+    scores = np.zeros((len(labels), X.shape[1]))
+    np.add.at(scores, codes, X * (y - X @ beta)[:, None])
     XtXi = np.linalg.pinv(X.T @ X)
-    return beta, np.sqrt(np.diag(XtXi @ (X.T * (r**2)) @ X @ XtXi))
+    g, (n, k) = len(labels), X.shape
+    cov = XtXi @ scores.T @ scores @ XtXi * g / (g - 1) * (n - 1) / (n - k)
+    return beta, np.sqrt(np.diag(cov))
 
 
 def female_effect(d, y, group_col=None):
@@ -72,11 +78,12 @@ def female_effect(d, y, group_col=None):
     if group_col is not None:
         for lev in sorted(d[group_col].unique())[1:]:
             cols.append((d[group_col] == lev).astype(float).values)
-    beta, se = ols_hc0(np.column_stack(cols), y)
+    beta, se = ols_clustered(np.column_stack(cols), y, d["child"])
     return dict(
         est=beta[4],
         se=se[4],
         n=len(d),
+        children=d["child"].nunique(),
         n_f=int((d["sex"] == "F").sum()),
         n_m=int((d["sex"] == "M").sum()),
     )
@@ -90,7 +97,7 @@ def age_by_female(d, y, group_col=None, centre=36.0):
     if group_col is not None:
         for lev in sorted(d[group_col].unique())[1:]:
             cols.append((d[group_col] == lev).astype(float).values)
-    beta, se = ols_hc0(np.column_stack(cols), y)
+    beta, se = ols_clustered(np.column_stack(cols), y, d["child"])
     return dict(
         centre_months=centre,
         female_at_centre=beta[4],
@@ -98,6 +105,7 @@ def age_by_female(d, y, group_col=None, centre=36.0):
         age_by_female_per_year=beta[5],
         se_slope=se[5],
         n=len(d),
+        children=d["child"].nunique(),
         age_min=float(d["age"].min()),
         age_max=float(d["age"].max()),
     )
@@ -140,7 +148,8 @@ def es_td_frame(es, outcome):
 def load():
     data_dir = du.local_env.DATA_DIR
     m = pd.read_csv(os.path.join(data_dir, "vocab_data_merged.csv"), low_memory=False)
-    ds = m[m["sex"].isin(["M", "F"]) & m["age"].notna() & (m["age"] <= MAX_AGE_MONTHS)].copy()
+    ds = m[m["sex"].isin(["M", "F"]) & m["age"].between(MIN_AGE_MONTHS, MAX_AGE_MONTHS)].copy()
+    ds["child"] = ds["study"] + "/" + ds["subject_id"].astype(str)
 
     w = pd.read_csv(os.path.join(data_dir, "wordbank_administration_data.csv"), low_memory=False)
     td = w["typically_developing"].astype(str).str.lower().isin(["true", "1"])
@@ -148,9 +157,11 @@ def load():
     w["sex"] = w["sex"].astype(str).str.upper().str[0]
     w = w[w["sex"].isin(["M", "F"]) & w["form"].isin(["WG", "WS"])]
     w["nmax"] = np.where(w["form"] == "WG", 396, 680)
+    w["child"] = w["child_id"]
 
     es = pd.read_csv(os.path.join(data_dir, "vocab_data_es_01.csv"))
     es["sex"] = es["sex"].map({1: "M", 2: "F"})
+    es["child"] = es["subject_id"]
     return ds, w, es[es["group"] == "TD"].copy()
 
 
@@ -247,7 +258,7 @@ def plot(table, path):
     )
     fig.text(
         0.01, 0.895,
-        "Orange: typically developing reference pools. Empirical-logit regression on a cubic in age with robust SEs; descriptive, not a model fit. Studies with under 20 sexed rows omitted.",
+        "Orange: typically developing reference pools. Empirical-logit regression on a cubic in age with child-clustered SEs; descriptive, not a model fit. Studies with under 20 sexed rows omitted.",
         fontsize=8.5, color=INK2,
     )
     fig.subplots_adjust(left=0.20, right=0.99, top=0.83, bottom=0.10)
