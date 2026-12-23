@@ -8,6 +8,8 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
+import xarray as xr
+from scipy.special import expit
 
 import vocab_growth.models.common_joint_modality as cj
 from vocab_growth.models.observation_arrays import recorded_totals
@@ -47,6 +49,10 @@ def test_recorded_totals_accept_a_frame_without_cells(frame):
     assert recorded_totals(marginal, "spoken").notna().tolist() == [True, False, False, False]
 
 
+#: Constant sex coefficients, on the logit scale, for each modelled quantity.
+SEX_EFFECTS = {"beta_sex_u": 0.6, "beta_sex_q": -0.4, "beta_sex_sign": 0.2}
+
+
 @pytest.fixture
 def summaries(frame, tmp_path):
     """Write the tables from constant draws, so every expected value is known."""
@@ -73,7 +79,10 @@ def summaries(frame, tmp_path):
             ages_query=tuple(query), report_max_age_understood=72, report_max_age_signed=60,
         ),
         reporting=SimpleNamespace(ci_prob=0.89, interval_kind="eti", output_dir=str(tmp_path)),
-        trace=SimpleNamespace(posterior={}),
+        trace=SimpleNamespace(posterior=xr.Dataset({
+            name: (("chain", "draw"), np.full((1, n_samples), value))
+            for name, value in SEX_EFFECTS.items()
+        })),
         dataframes={},
         plots={},
     )
@@ -102,3 +111,56 @@ def test_tables_report_the_population_product_within_each_age_cap(summaries):
 def test_the_association_table_lists_only_studies_with_cells(summaries):
     table = pd.read_csv(summaries / "posterior_summary_psi_study.csv").set_index("study")
     assert table["psi_median"].to_dict() == pytest.approx({"nz_01": 2.0, "uk_02": 6.0})
+
+
+def test_each_table_reports_its_own_product_up_to_its_own_age_cap(summaries):
+    # Comprehension is capped at 72 months and signing at 60. The signed ratio and
+    # the total use both, so the tighter cap applies.
+    for suffix, column, value, last_age in (
+        ("u", "p_u_median", 0.5, 30),
+        ("s", "p_s_median", 0.5 * 0.4, 78),
+        ("sign", "p_sign_median", 0.5 * 0.2, 30),
+        ("q", "q_median", 0.4, 30),
+        ("r", "r_median", 0.2, 30),
+        ("p_any", "p_any_median", 0.5, 30),
+    ):
+        table = pd.read_csv(summaries / f"posterior_summary_{suffix}.csv")
+        np.testing.assert_allclose(table[column], value)
+        assert table["age_months"].max() == last_age, suffix
+
+
+def test_only_studies_with_cross_tabs_get_an_association_row(summaries):
+    table = pd.read_csv(summaries / "posterior_summary_psi_study.csv").set_index("study")
+    assert list(table.index) == ["nz_01", "uk_02"]
+    np.testing.assert_allclose(table["psi_median"], [2.0, 6.0])
+
+
+def test_by_sex_tables_shift_each_quantity_by_half_its_coefficient(summaries):
+    """Girls and boys sit half a coefficient either side of the pooled logit."""
+    pooled = {"beta_sex_u": 0.5, "beta_sex_q": 0.4, "beta_sex_sign": 0.2}
+    rates = {
+        sex: {
+            name: expit(np.log(value / (1 - value)) + half * SEX_EFFECTS[name])
+            for name, value in pooled.items()
+        }
+        for sex, half in (("girls", 0.5), ("boys", -0.5))
+    }
+    expected = {
+        sex: {
+            "u": rate["beta_sex_u"],
+            "s": rate["beta_sex_u"] * rate["beta_sex_q"],
+            "sign": rate["beta_sex_u"] * rate["beta_sex_sign"],
+        }
+        for sex, rate in rates.items()
+    }
+    for suffix in ("u", "s", "sign"):
+        table = pd.read_csv(summaries / f"posterior_summary_{suffix}_by_sex.csv")
+        for sex, rows in table.groupby("sex"):
+            np.testing.assert_allclose(rows["Ey_median"], N_TRIALS * expected[sex][suffix])
+
+    difference = pd.read_csv(summaries / "posterior_summary_sex_difference.csv")
+    for outcome, suffix in (("understood", "u"), ("spoken", "s"), ("signed", "sign")):
+        rows = difference[difference["outcome"] == outcome]
+        gap = N_TRIALS * (expected["girls"][suffix] - expected["boys"][suffix])
+        np.testing.assert_allclose(rows["Ey_difference_median"], gap)
+        assert (rows["P_girls_gt_boys"] == float(gap > 0)).all()
