@@ -1680,10 +1680,11 @@ def main(
     # This script fits its own folds rather than reading a model of record, so
     # there is no contributing fit to fingerprint. What its tables can outlive
     # is a data change, and that is what the manifest records for them
-    # (issue #266 finding 1).
+    # (issue #266 finding 1). A suffix gives a run its own files, so the label
+    # carries it: a rerun replaces its own entry and leaves the others standing.
     write_comparison_manifest(
         OUT_DIR,
-        script="kfold_loso.py",
+        script=f"kfold_loso.py (ds{suffix})",
         contributing={},
         outputs=written.written(),
         source_data_hash=source_data_hash(env.DATA_DIR),

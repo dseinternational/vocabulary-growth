@@ -13,6 +13,8 @@ import pytest
 import xarray as xr
 from scipy.stats import betabinom
 
+from vocab_growth.comparisons_provenance import validate_comparison_manifest
+
 _SCRIPT_PATH = Path(__file__).parents[1] / "scripts" / "kfold_loso.py"
 _SPEC = importlib.util.spec_from_file_location("kfold_loso_script", _SCRIPT_PATH)
 assert _SPEC is not None and _SPEC.loader is not None
@@ -105,6 +107,39 @@ def test_later_wave_writes_joint_scores_when_no_child_has_later_comprehension(tm
     pair = read("understood_compare").iloc[0]
     assert pair["n_subjects"] == 0
     assert pair[["elpd_diff_b_minus_a", "dse_paired", "diff_over_dse"]].isna().all()
+
+
+def test_runs_with_their_own_files_keep_their_own_manifest_entries(tmp_path, monkeypatch):
+    """A suffixed run must not unclaim another run's files, and a rerun must not
+    leave a stale claim on the files it rewrote."""
+    frame = pd.DataFrame({
+        "subject_code": [0, 1], "study_code": [0, 0], "age": [18, 24],
+        "understood": [12, 15], "spoken": [4, 6],
+    })
+    values = {"p_u_obs": .3, "p_s_obs": .2, "q_obs": .5, "kappa_u_obs": 10., "kappa_s_obs": 9.}
+    trace = xr.DataTree.from_dict({"posterior": xr.Dataset({
+        name: (("chain", "draw", "obs_id"), np.full((1, 2, len(frame)), value))
+        for name, value in values.items()
+    })})
+    monkeypatch.setattr(_MODULE, "OUT_DIR", str(tmp_path))
+    monkeypatch.setattr(_MODULE, "load_analysis_frame", lambda: frame)
+    monkeypatch.setattr(_MODULE, "fit_fold", lambda *args: (trace, len(frame), _fold_gate_payload()))
+    monkeypatch.setattr(_MODULE, "source_data_hash", lambda _: "test-pool")
+
+    _MODULE.main(K=2, models=("VG20",), suffix="_a")
+    _MODULE.main(K=2, models=("VG10",), suffix="_b")
+    _MODULE.main(K=2, models=("VG07", "VG08"), suffix="_a")
+
+    errors, _ = validate_comparison_manifest(
+        str(tmp_path), str(tmp_path), current_source_data_hash="test-pool",
+        require_publication=True,
+    )
+    assert not [e for e in errors if "not claimed" in e or "changed after generation" in e]
+    assert {p.name for p in tmp_path.glob("*.csv")} == {
+        f"kfold_loso_{table}{suffix}.csv"
+        for table in ("subject_elpds", "summary", "compare", "fits")
+        for suffix in ("_a", "_b")
+    }
 
 
 def test_small_strata_fill_every_fold():

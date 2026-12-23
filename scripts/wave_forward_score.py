@@ -78,11 +78,13 @@ with read the energy verdict from the wrong key.
 Outputs
 -------
 
-- ``output/comparisons/wave_forward_row_elpds.csv`` -- per scored row, per model
-- ``output/comparisons/wave_forward_summary.csv`` -- per-model totals
-- ``output/comparisons/wave_forward_compare.csv`` -- the paired difference with
-  its standard error
-- ``output/comparisons/wave_forward_fits.csv`` -- per (model, fold) convergence
+Written to ``output/comparisons/``, for example with ``<model>`` as ``vg25``:
+
+- ``wave_forward_row_elpds_<model>.csv`` -- per scored row, per arm
+- ``wave_forward_summary_<model>.csv`` -- per-arm totals
+- ``wave_forward_compare_<model>.csv`` -- the paired difference with its
+  standard error
+- ``wave_forward_fits_<model>.csv`` -- per (arm, fold) convergence
 
 Usage
 -----
@@ -941,10 +943,10 @@ def main(
     summary["all_folds_converged"] = converged
 
     paths = {
-        f"wave_forward_row_elpds{suffix}.csv": wide,
-        f"wave_forward_summary{suffix}.csv": summary,
-        f"wave_forward_compare{suffix}.csv": comparison,
-        f"wave_forward_fits{suffix}.csv": fits,
+        f"wave_forward_row_elpds_{model_key}{suffix}.csv": wide,
+        f"wave_forward_summary_{model_key}{suffix}.csv": summary,
+        f"wave_forward_compare_{model_key}{suffix}.csv": comparison,
+        f"wave_forward_fits_{model_key}{suffix}.csv": fits,
     }
     for name, table in paths.items():
         table.to_csv(os.path.join(OUT_DIR, name), index=False)
@@ -959,10 +961,11 @@ def main(
 
     # This script fits its own folds and reads no model of record, so its
     # provenance is the raw data it prepared them from -- the same claim
-    # `kfold_loso.py` records.
+    # `kfold_loso.py` records. The label names the files this run wrote, so a
+    # rerun replaces its own entry and leaves the others standing.
     write_comparison_manifest(
         OUT_DIR,
-        script="wave_forward_score.py",
+        script=f"wave_forward_score.py ({model_key}{suffix})",
         contributing={},
         outputs=written.written(),
         source_data_hash=source_data_hash(env.DATA_DIR),

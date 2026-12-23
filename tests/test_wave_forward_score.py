@@ -24,7 +24,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+import xarray as xr
 
+from vocab_growth.comparisons_provenance import validate_comparison_manifest
 from vocab_growth.models.definitions import MODEL_REGISTRY
 
 # Loaded by path rather than through `sys.path`, following
@@ -675,3 +677,43 @@ def test_the_marginal_branch_uses_the_product_of_the_two_probabilities():
     expected = float(betabinom.logpmf(40, n_trials, p * k, (1 - p) * k))
     assert scored.loc[3, "elpd_spoken"] == pytest.approx(expected, rel=1e-12)
     assert np.isnan(scored.loc[3, "elpd_understood"])
+
+
+# --- The driver's outputs -----------------------------------------------------
+
+
+def _run_driver(monkeypatch, tmp_path, *, max_rhat=1.004, **options):
+    """Run ``main`` on a small frame with every fold fit replaced by constants."""
+    frame = _frame([
+        (child, age, understood + child, 10 + child)
+        for child in range(4)
+        for age, understood in ((12.0, 50), (24.0, 200))
+    ])
+    trace = xr.DataTree.from_dict({"posterior": xr.Dataset({
+        name: (("chain", "draw", "obs_id"), np.full((1, 2, len(frame)), value))
+        for name, value in {"p_u_obs": .3, "p_s_obs": .2, "q_obs": .5,
+                            "kappa_u_obs": 10., "kappa_s_obs": 9.}.items()
+    })})
+    gate = {"passed": max_rhat is not None, "checks": {"bfmi": True}, "divergences": 0,
+            "max_rhat": max_rhat, "min_ess": 1500.0}
+    monkeypatch.setattr(wf, "OUT_DIR", str(tmp_path))
+    monkeypatch.setattr(wf, "build_analysis_frame", lambda *args: (frame, {}))
+    monkeypatch.setattr(wf, "fit_holdout_fold", lambda *args, **kwargs: (trace, gate))
+    monkeypatch.setattr(wf, "source_data_hash", lambda _: "test-pool")
+    wf.main("vg16", K=2, sampling_config_name="test", unit="later-waves", **options)
+
+
+def test_each_runs_files_stay_claimed_and_name_the_model(tmp_path, monkeypatch):
+    """A second run with its own suffix must not unclaim the first run's files."""
+    for suffix in ("", "_b", ""):
+        _run_driver(monkeypatch, tmp_path, suffix=suffix)
+    assert {p.name for p in tmp_path.glob("*.csv")} == {
+        f"wave_forward_{table}_vg16{suffix}.csv"
+        for table in ("row_elpds", "summary", "compare", "fits")
+        for suffix in ("", "_b")
+    }
+    errors, _ = validate_comparison_manifest(
+        str(tmp_path), str(tmp_path), current_source_data_hash="test-pool",
+        require_publication=True,
+    )
+    assert not [e for e in errors if "not claimed" in e or "changed after generation" in e]
