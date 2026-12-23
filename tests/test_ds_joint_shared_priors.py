@@ -153,7 +153,7 @@ def test_every_registered_class_declares_the_comprehension_cap_field():
     assert len(MODEL_REGISTRY) == 23, len(MODEL_REGISTRY)
 
 
-def test_the_shared_kappa_block_covers_eight_definitions():
+def test_the_shared_kappa_block_covers_the_expected_definitions():
     """Check the models that share the understood concentration-prior object."""
     sharers = sorted(
         k for k, d in MODEL_REGISTRY.items()

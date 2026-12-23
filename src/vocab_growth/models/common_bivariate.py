@@ -609,7 +609,7 @@ def build_model_graph(
         "Derived quantities",
         [
             ("HSGP basis size (m)", M),
-            ("HSGP boundary factor (L)", L),
+            ("HSGP boundary (L)", L),
             ("Slope anchors (z-score)", (slope_age_a_z, slope_age_b_z)),
             ("Length-scale range (z-score)", (ell_low_z, ell_high_z)),
             *kappa_anchor_derived_rows(

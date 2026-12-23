@@ -1307,7 +1307,7 @@ def build_model_graph(
                     alpha=definition.sign_peak_prior[0],
                     beta=definition.sign_peak_prior[1],
                 )
-                if getattr(definition, "sign_peak_prior", None) is not None
+                if definition.sign_peak_prior is not None
                 else None
             ),
             cfg_ell=config.ell_unit_sign_dist,
