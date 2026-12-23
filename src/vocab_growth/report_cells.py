@@ -813,6 +813,14 @@ def _prior_rows(
             continue
         if present and parameter not in present:
             continue
+        # Without diagnostics the definition decides: only a model with a signing
+        # child effect has the two signing correlations.
+        if (
+            not present
+            and parameter in {"rho_u_sign", "rho_sign_q"}
+            and not definition.get("use_subject_re_sign")
+        ):
+            continue
         row = _prior_row(parameter, description, stem, kind, definition)
         if row is not None:
             rows.append(row)
@@ -942,7 +950,9 @@ def render_priors_table(directory: str = ".") -> None:
     print("| Parameter | Prior | Reading |")
     print("| --- | --- | --- |")
     for label, distribution, reading in rows:
-        print(f"| {label} | `{distribution}` | {reading} |")
+        # A code span prints math markup literally.
+        shown = distribution if "$" in distribution else f"`{distribution}`"
+        print(f"| {label} | {shown} | {reading} |")
     print()
     n_trials = definition.get("n_trials")
     caption = ": Priors as recorded in this fit's `fit_manifest.json`."
@@ -1275,7 +1285,7 @@ def render_headline_quantities(directory: str = ".") -> None:
     )
 
 
-def _child_slope_blocks(frame, manifest: dict) -> list[tuple[str, float, float, float]]:
+def _child_slope_blocks(frame) -> list[tuple[str, float, float, float]]:
     """Read plug-in intercept, rate and within-outcome correlation summaries.
 
     Child-slope traces retain reference-age scale aliases. A table must label
@@ -1362,7 +1372,10 @@ def render_variation_table(directory: str = ".") -> None:
 
     manifest = read_manifest(directory)
     definition = (manifest.get("model") or {}).get("definition") or {}
-    ref_age = definition.get("subject_slope_ref_age_months")
+    # The factor model keeps its reference age inside the factor block.
+    ref_age = definition.get("subject_slope_ref_age_months") or (
+        definition.get("subject_factor") or {}
+    ).get("ref_age_months")
     slope_names = {
         name for name in labels if f"{name}_1" in frame.index and f"{name}_0" in frame.index
     }
@@ -1391,13 +1404,15 @@ def render_variation_table(directory: str = ".") -> None:
         caption += (
             " This model gives each child a **rate** as well as an offset, so its "
             "between-child scales are the spread at the reference age only — they "
-            "are aliases for $\\tau_0$, not a single spread that holds at every age. "
-            "The table below gives the rest."
+            "are aliases for $\\tau_0$, not a single spread that holds at every age."
         )
+    blocks = _child_slope_blocks(frame)
+    ages = _slope_scale_ages(manifest, float(ref_age)) if blocks and ref_age else []
+    if ages:
+        caption += " The table below gives the rest."
     print(caption)
 
-    blocks = _child_slope_blocks(frame, manifest)
-    if not blocks or ref_age is None:
+    if not ages:
         if slope_names and not blocks:
             print()
             print(
@@ -1406,10 +1421,6 @@ def render_variation_table(directory: str = ".") -> None:
                 "named scalar, and this fit records it only inside a correlation "
                 "matrix._"
             )
-        return
-
-    ages = _slope_scale_ages(manifest, float(ref_age))
-    if not ages:
         return
 
     print()
@@ -1671,7 +1682,7 @@ def render_loo_section(directory: str = ".") -> None:
             else:
                 print(
                     composition
-                    + " so **$\\psi$ is not scored by leave-one-out at all** in "
+                    + " **$\\psi$ is therefore not scored by leave-one-out at all** in "
                     "this fit. A cross-tabulation row does still contribute its "
                     "words-understood term, so the words-understood row holds out "
                     "one of that row's two factors while leaving its composition "
@@ -2511,6 +2522,12 @@ def render_diagnostic_verdict(directory: str = ".") -> None:
     )
 
 
+#: Contraction at or below which a report says a parameter's spread changed little.
+#: Equal to ``CONTRACTION_FLOOR`` in ``scripts/prior_vs_posterior.py``, which flags
+#: the same parameters on the console.
+_LITTLE_CONTRACTION = 0.05
+
+
 def render_prior_posterior_contraction(directory: str = ".") -> None:
     """Render stored changes in marginal spread and prior-tail location.
 
@@ -2547,7 +2564,7 @@ def render_prior_posterior_contraction(directory: str = ".") -> None:
         label = descriptions.get(name, f"`{name}`")
         contraction = float(row.contraction)
         cdf = float(row.prior_cdf)
-        if contraction <= 0.1:
+        if contraction <= _LITTLE_CONTRACTION:
             reading = "little reduction in spread"
             prior_driven.append(name)
         elif cdf >= 0.95 or cdf <= 0.05:
@@ -2569,8 +2586,8 @@ def render_prior_posterior_contraction(directory: str = ".") -> None:
     print()
     summary = (
         ": Contraction is 1 minus posterior SD / prior SD. A value of 1 means zero posterior SD, "
-        "0 means the posterior is no narrower than the prior, and a value at or below 0.1 "
-        "is marked as little reduction in spread. This statistic does not measure changes "
+        "0 means the posterior is no narrower than the prior, and a value at or below "
+        f"{_LITTLE_CONTRACTION:g} is marked as little reduction in spread. This statistic does not measure changes "
         "in location or shape and cannot establish that the data taught us nothing. "
         "The prior CDF locates the posterior mean within the prior. A tail value "
         "is a reason to inspect prior sensitivity, not proof of a binding boundary. Computed by "
@@ -2948,7 +2965,7 @@ def _print_kappa_identification(directory: str, definition: dict, suffixes: list
         # Recompute the two-sided prior-tail screen rather than relying on
         # historical one-sided flags in the CSV.
         pressing = cdf >= 0.95 or cdf <= 0.05
-        unestimated = contraction <= 0.05 and not pressing
+        unestimated = contraction <= _LITTLE_CONTRACTION and not pressing
         if not (pressing or unestimated):
             continue
         region = _KAPPA_ROLE_REGIONS.get(role, "this curve")
@@ -2987,7 +3004,7 @@ def _print_kappa_identification(directory: str, definition: dict, suffixes: list
         print()
         return
 
-    print('::: {.callout-warning title="Part of this dispersion curve is prior, not data"}')
+    print('::: {.callout-warning title="Dispersion parameters that moved little or sit in a prior tail"}')
     print()
     for note in notes:
         print(note)

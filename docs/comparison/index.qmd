@@ -180,11 +180,10 @@ for outcome in ("understood", "spoken"):
     r = pk.loc[outcome]
     rows.append({
         "Outcome": outcome,
-        "DS peak (mo)": f"{r['peak_age_DS_median']:.0f} "
-                        f"[{r['peak_age_DS_ci_lo']:.0f}, {r['peak_age_DS_ci_hi']:.0f}]",
+        "DS peak (mo)": _hdi(r['peak_age_DS_median'], r['peak_age_DS_ci_lo'], r['peak_age_DS_ci_hi']),
         "DS censored": _number(r['peak_age_DS_boundary_frac'], ".0%"),
-        "TD peak (mo)": f"{r['peak_age_TD_median']:.0f} "
-                        f"[{r['peak_age_TD_ci_lo']:.0f}, {r['peak_age_TD_ci_hi']:.0f}]",
+        "TD peak (mo)": _hdi(r['peak_age_TD_median'], r['peak_age_TD_ci_lo'], r['peak_age_TD_ci_hi']),
+        "TD censored": _number(r['peak_age_TD_boundary_frac'], ".0%"),
     })
 pd.DataFrame(rows).set_index("Outcome")
 ```

@@ -402,12 +402,36 @@ render_family_notes()
 
 ## Posterior vocabulary summaries {#sec-predictions}
 
+These tables describe the reference child, with study and child effects set to zero.
+
+### Words understood
+
 ```{python}
 #| echo: false
 #| output: asis
 from vocab_growth.report_cells import render_expectations_table
 
-render_expectations_table()
+render_expectations_table("u")
+```
+
+### Words spoken
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_expectations_table
+
+render_expectations_table("s")
+```
+
+### Words signed
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_expectations_table
+
+render_expectations_table("sign")
 ```
 
 ## Association psi {#sec-psi}

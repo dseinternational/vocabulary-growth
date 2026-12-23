@@ -9,6 +9,7 @@ quantities must describe the supplied fit rather than template defaults.
 
 import json
 import os
+import re
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,8 @@ import pandas as pd
 import pytest
 
 from vocab_growth import glossary, report_cells
+from vocab_growth.fit_artifacts import normalise_for_json
+from vocab_growth.models.definitions import MODEL_REGISTRY
 from vocab_growth.models.diagnostics_utils import render_convergence_caveats
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -77,6 +80,30 @@ def test_priors_table_reads_values_from_the_manifest(tmp_path, capsys):
     )
     report_cells.render_priors_table(str(fit))
     assert "HalfNormal(0.8)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("model_key", sorted(MODEL_REGISTRY))
+def test_priors_table_keeps_mathematics_out_of_code_spans(model_key, tmp_path, capsys):
+    """A code span prints ``$...$`` literally instead of typesetting it."""
+    manifest = {"model": {"definition": normalise_for_json(MODEL_REGISTRY[model_key])}}
+    (tmp_path / "fit_manifest.json").write_text(json.dumps(manifest))
+    report_cells.render_priors_table(str(tmp_path))
+    rows = [line for line in capsys.readouterr().out.splitlines() if line.startswith("| ")]
+    assert len(rows) > 3
+    assert not [row for row in rows if re.search(r"`[^`]*\$[^`]*`", row)]
+
+
+@pytest.mark.parametrize(("model_key", "expected"), [("vg20", False), ("vg24", True)])
+def test_priors_table_lists_signing_correlations_only_where_the_model_has_them(
+    model_key, expected, tmp_path, capsys
+):
+    """Without diagnostics, the definition alone decides which rows apply."""
+    manifest = {"model": {"definition": normalise_for_json(MODEL_REGISTRY[model_key])}}
+    (tmp_path / "fit_manifest.json").write_text(json.dumps(manifest))
+    report_cells.render_priors_table(str(tmp_path))
+    out = capsys.readouterr().out
+    assert "$\\rho_{uq}$" in out
+    assert ("signed-ratio" in out) is expected
 
 
 def test_priors_table_omits_parameters_the_fit_did_not_sample(tmp_path, capsys):
@@ -910,8 +937,6 @@ def test_held_out_check_coverage_matches_each_scripts_own_model_list():
     Extending a script to a new model without updating ``HELD_OUT_CHECKS``
     fails here, rather than leaving that model's page saying no check exists.
     """
-    from vocab_growth.models.definitions import MODEL_REGISTRY
-
     accepted = {
         "scripts/kfold_loso.py": {
             key.lower() for key in _load_script("kfold_loso").AVAILABLE
@@ -1039,7 +1064,7 @@ def test_joint_composition_fits_say_psi_is_unscored(tmp_path, capsys):
     fit = _loo_fit(tmp_path, _MULTI_OUTCOME_ROWS, parameters=("psi", "conc", "eta_u"))
     report_cells.render_loo_section(str(fit))
     out = capsys.readouterr().out
-    assert "$\\psi$ is not scored by leave-one-out at all" in out
+    assert "association $\\psi$. **$\\psi$ is therefore not scored by leave-one-out at all**" in out
     assert "composition factor in the conditioning set" in out
 
 
@@ -1328,11 +1353,16 @@ def test_variation_table_declines_the_age_scale_without_a_named_correlation(
     tmp_path, capsys
 ):
     """VG22 carries the correlation inside a matrix; a guessed element is worse
-    than no table."""
-    report_cells.render_variation_table(str(_slope_fit(tmp_path, with_rho=False)))
+    than no table. Its reference age is recorded inside the factor block."""
+    definition = normalise_for_json(MODEL_REGISTRY["vg22"])
+    _slope_fit(tmp_path, with_rho=False)
+    (tmp_path / "fit_manifest.json").write_text(
+        json.dumps({"model": {"model_id": "VG22", "definition": definition}})
+    )
+    report_cells.render_variation_table(str(tmp_path))
     out = capsys.readouterr().out
     assert "Between children, understood (at 36 months)" in out
-    assert "12 mo | 30 mo" not in out
+    assert "The table below" not in out
     assert "not tabulated for this" in out
 
 
@@ -1492,6 +1522,10 @@ def test_contraction_table_describes_spread_without_claiming_absence_of_learning
     assert "Little reduction in spread here: `eta_u`, `ell_unit_sign`" in out
     # Sorted by contraction, so the least-informed parameter comes first.
     assert out.index("GP amplitude, understood") < out.index("GP length-scale, signing")
+
+
+def test_the_page_and_the_console_flag_the_same_small_contractions():
+    assert report_cells._LITTLE_CONTRACTION == _load_script("prior_vs_posterior").CONTRACTION_FLOOR
 
 
 def test_contraction_table_says_how_to_produce_it_when_absent(tmp_path, capsys):
@@ -1761,7 +1795,7 @@ def test_dispersion_scope_maps_an_uninformed_kappa_to_its_anchor_age(tmp_path, c
     assert "the curve at and below 18 months" in out
     assert "posterior spread is little reduced" in out and "-0.23" in out
     assert "not estimated from this data" not in out
-    assert "callout-warning" in out
+    assert 'title="Dispersion parameters that moved little or sit in a prior tail"' in out
     # The informed parameter is not listed as a caveat.
     assert "kappa_min_u" not in out
 
