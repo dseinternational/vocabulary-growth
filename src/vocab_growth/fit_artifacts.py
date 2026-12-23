@@ -538,11 +538,6 @@ def hard_tier_status(summary: dict | None) -> HardConvergenceStatus:
     )
 
 
-def hard_tier_failed(summary: dict | None) -> bool:
-    """Whether the recorded evidence establishes a hard-tier failure."""
-    return hard_tier_status(summary) is HardConvergenceStatus.FAILED
-
-
 def accepted_rhat_exception(
     model_id: str | None, gate_summary: dict | None
 ) -> ConvergenceException | None:

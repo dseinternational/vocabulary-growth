@@ -1812,12 +1812,6 @@ def plot_modality_trajectories(
         keep = X_plot <= cap
         return X_plot[keep], values[keep]
 
-    def _masked(values: np.ndarray, cap: float | None) -> np.ndarray:
-        """Keep the full grid and set values past the cap to NaN for CSV output."""
-        if cap is None:
-            return values
-        return np.where(X_plot <= cap, values, np.nan)
-
     any_cap = max_age_months_any
 
     E_u_full = np.median(samples.p_u_plot, axis=1) * n_trials

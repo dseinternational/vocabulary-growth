@@ -411,9 +411,9 @@ def test_publication_policy_requires_clean_convergence_provisional_does_not():
     ],
 )
 def test_every_recorded_hard_failure_is_read_as_one(summary):
-    from vocab_growth.fit_artifacts import hard_tier_failed
+    from vocab_growth.fit_artifacts import HardConvergenceStatus, hard_tier_status
 
-    assert hard_tier_failed(summary) is True
+    assert hard_tier_status(summary) is HardConvergenceStatus.FAILED
 
 
 @pytest.mark.parametrize(
@@ -431,9 +431,9 @@ def test_every_recorded_hard_failure_is_read_as_one(summary):
     ],
 )
 def test_a_payload_that_records_no_hard_failure_is_not_read_as_one(summary):
-    from vocab_growth.fit_artifacts import hard_tier_failed
+    from vocab_growth.fit_artifacts import HardConvergenceStatus, hard_tier_status
 
-    assert hard_tier_failed(summary) is False
+    assert hard_tier_status(summary) is not HardConvergenceStatus.FAILED
 
 
 @pytest.mark.parametrize(

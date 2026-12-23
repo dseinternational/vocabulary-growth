@@ -324,12 +324,6 @@ class Result:
     def kappa_old(self):
         return self.kappa_min + self.excess_old
 
-    def kappa_at(self, age):
-        young, old = self.anchor_ages
-        w = (np.asarray(age, float) - young) / (old - young)
-        ly, lo = np.log(self.excess_young), np.log(self.excess_old)
-        return self.kappa_min + np.exp(ly + w * (lo - ly))
-
     def summary(self, label=""):
         ya, oa = self.anchor_ages
         tau_text = (f"tau={self.tau:.3f}" if self.lam_old is None else
