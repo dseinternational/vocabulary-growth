@@ -77,6 +77,18 @@ def test_emit_monthly_summary_handles_absent_predictive_draws(tmp_path):
     assert (tmp_path / "expected_counts_by_month_sign.png").exists()
 
 
+@pytest.mark.parametrize(("suffix", "colour"), [("u", "C0"), ("s", "C1"), ("sign", "C2"), (None, "C0")])
+def test_the_monthly_figure_uses_the_colour_of_its_outcome(tmp_path, suffix, colour):
+    X_plot, p_plot, y_plot = _grid()
+    plots: dict = {}
+    common.emit_monthly_summary(
+        output_dir=str(tmp_path), X_plot=X_plot, p_plot=p_plot, y_plot=y_plot,
+        X_obs=pd.Series([12.0]), n_trials=810, ci_prob=0.89, suffix=suffix, plots=plots,
+    )
+    (figure,) = plots.values()
+    assert figure.axes[0].lines[0].get_color() == colour
+
+
 @pytest.mark.parametrize(
     "helper, samples_class, outcomes",
     [

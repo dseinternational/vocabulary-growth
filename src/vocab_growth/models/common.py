@@ -1583,6 +1583,10 @@ def posterior_summary(context: ModelFitContext):
     )
 
 
+#: The report colours for words understood, spoken and signed, by output suffix.
+_OUTCOME_COLOURS = {"u": "C0", "s": "C1", "sign": "C2"}
+
+
 def emit_monthly_summary(
     *,
     output_dir: str,
@@ -1642,6 +1646,7 @@ def emit_monthly_summary(
         filename=figure_stem,
         y_label=y_label,
         outcome_label=outcome_label,
+        color=_OUTCOME_COLOURS.get(suffix, "C0"),
     )
     if plots is not None:
         plots[figure_stem] = fig

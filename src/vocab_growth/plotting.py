@@ -1571,6 +1571,7 @@ def plot_expected_counts_by_month(
     y_label: str = "Word count",
     outcome_label: str = "words",
     show_predictive: bool = True,
+    color: str = "C0",
 ):
     """Plot expected counts at whole-month resolution, with the predictive range.
 
@@ -1596,6 +1597,8 @@ def plot_expected_counts_by_month(
     show_predictive
         Draw the individual-child predictive interval alongside the expected
         count. Pass False for a figure about the mean trajectory alone.
+    color
+        Colour of the expected count.
     """
     required = {"age_months", "Ey_median", "Ey_ci50_lo", "Ey_ci50_hi", "Ey_ci_lo", "Ey_ci_hi"}
     missing = required - set(monthly.columns)
@@ -1614,7 +1617,7 @@ def plot_expected_counts_by_month(
         monthly["Ey_ci_lo"].to_numpy(dtype=float),
         monthly["Ey_ci_hi"].to_numpy(dtype=float),
         alpha=0.18,
-        color="C0",
+        color=color,
         label=f"Expected count ({pct}% interval)",
     )
     ax.fill_between(
@@ -1622,14 +1625,14 @@ def plot_expected_counts_by_month(
         monthly["Ey_ci50_lo"].to_numpy(dtype=float),
         monthly["Ey_ci50_hi"].to_numpy(dtype=float),
         alpha=0.32,
-        color="C0",
+        color=color,
         label="Expected count (50% interval)",
     )
     ax.plot(
         age,
         monthly["Ey_median"].to_numpy(dtype=float),
         lw=2.5,
-        color="C0",
+        color=color,
         marker="o",
         markersize=3,
         label=f"Expected {outcome_label} (median, by month)",
