@@ -19,7 +19,7 @@ No reporting trace was available during the review. The changes below are establ
 
 - Recovery tests of the December fits found bias in VG11, VG12, VG21, VG23 and VG26. The study owner decided on 22 December to report it with the estimates. Each model page now states its own bias. The comparison book and the supplement state those that affect their results.
 - The supplement described the wrong prior for the spread between children in VG11 and VG12.
-- The supplement gave 218 participants for `uk_01`. The data file holds 219 administrations from 130 children. The original project report gives 218. The study owner should confirm the new wording.
+- The supplement gave 218 participants for `uk_01`. The data file holds 219 administrations from 130 children. The original project report gives 218. The study owner confirmed the new wording on 2026-12-23.
 - The intervals in the [sex-differences note](202609041206-sex-differences-in-vocabulary.md) treated repeated visits by one child as independent. With standard errors clustered by child, the Down syndrome interval for the ratio of words spoken to words understood includes zero.
 - The anchoring illustration levelled off words understood above 84 months, which the model does not do.
 
