@@ -182,3 +182,4 @@ Keep data decisions, analysis evidence and completed run records when later work
 | [202612081100](202612081100-repository-review.md)                                | Review of fit handling, statistical comparisons and reports  | Methodological correction record               |
 | [202612131500](202612131500-refit-campaign-fits-2026-12-12.md)                   | Refit campaign `fits/2026-12-12` (draft, in progress)        | Run record                                     |
 | [202612171430](202612171430-gompertz-mean-test-results.md)                       | Gompertz mean function at `test` (#330)                      | Dated analysis; indicative result              |
+| [202612231600](202612231600-environment-lock-history.md)                         | Environment lock history, October to December 2026           | Dependency change record                       |
