@@ -116,6 +116,8 @@ VARIANTS: dict[tuple[str, str], dict] = {
         "tau_subj_u_sigma": 0.75, "tau_subj_q_sigma": 0.75}},
     ("vg10", "no-subject"): {"suffix": "no-subject", "scalar": {
         "use_subject_re_u": False, "use_subject_re_q": False}},
+    # These change only VG11's study scale. Its variance partition sets the child
+    # scale, so ``tau_subject_sigma`` has no effect here.
     ("vg11", "tau-wide"): {"suffix": "tau-wide", "scalar": {
         "tau_study_sigma": 1.0, "tau_subject_sigma": 3.0}},
     ("vg11", "tau-narrow"): {"suffix": "tau-narrow", "scalar": {

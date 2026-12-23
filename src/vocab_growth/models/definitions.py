@@ -1124,8 +1124,7 @@ class BivariateChildSlopeModelDefinition(BivariateModelDefinition):
     """
 
     subject_slope_ref_age_months: float = 36.0
-    """Reference age (months) at which ``tau0`` is the between-child spread.
-    36 months is the Down syndrome pool's median age."""
+    """Reference age (months) at which ``tau0`` is the between-child spread."""
 
 
 @dataclass(frozen=True)

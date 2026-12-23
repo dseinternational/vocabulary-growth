@@ -281,8 +281,8 @@ class ModelRole(enum.Enum):
     estimates. Not refit-current by requirement."""
 
     SUPERSEDED = "superseded"
-    """Replaced after a documented structural or data problem. The taxonomy's
-    own rule is that it "never supplies a number in the findings"."""
+    """Replaced after a documented structural or data problem. It supplies no
+    number in the findings."""
 
     UNCLASSIFIED = "unclassified"
     """No role has been decided yet. Deliberately **fails closed**: treated as
@@ -382,8 +382,7 @@ def _catalogue() -> dict[str, RegisteredModel]:
         # estimands from 2026-08-19, reaffirmed through the us_03 refit by
         # ``notes/202609031930-vg20-vg22-decision.md``.
         "vg20": ModelRole.MODEL_OF_RECORD,
-        # Roles table, VG14 row: "Wholly replaced by VG15 for reporting ...
-        # VG15 supplies everything VG14 does".
+        # Replaces VG14 for all signing estimates.
         "vg15": ModelRole.MODEL_OF_RECORD,
         # The typically-developing side of the published DS-vs-TD contrasts:
         # ``scripts/compare_ds_td_re.py`` names vg11/vg12 as TD_KEYS and vg21
