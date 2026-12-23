@@ -52,6 +52,9 @@ The two columns answer different questions and both are reported throughout, bec
 
 The VG20 row is on a variance boundary and its `p` is not reported for that reason; it is listed to show the magnitude.
 
+> [!NOTE]
+> Correction added on 23 December 2026 with assistance from Claude Code/Opus 5.6. The VG20 row removes 7 parameters, not 5: the full covariance has 10 and that restriction keeps two SDs and one correlation. No p-value was reported for it, so no conclusion changes.
+
 Four things follow.
 
 1. **The rate-to-rate correlation is not there.** This is the element that made the 4x4 interesting, and it is the weakest of the six on both columns — weakest of all on repeats only, where a within-child rate coupling would have to show if it existed. The apparent +0.370 is what a correlation matrix produces when the other four cross terms are doing the work.
