@@ -48,14 +48,9 @@ they do stop it being published as a clean fit (see ``require_clean_convergence`
 in :func:`validate_fit_output`).
 """
 
-REPORTING_CONFIGS = {
-    "reporting",
-    "report",
-    "rep",
-    "rep-lite",
-    "reporting-lite",
-    "rep_lite",
-}
+#: Reporting tiers with fewer chains, draws and tuning iterations than ``rep``.
+LITE_REPORTING_CONFIGS = {"rep-lite", "reporting-lite", "rep_lite"}
+REPORTING_CONFIGS = {"reporting", "report", "rep"} | LITE_REPORTING_CONFIGS
 NON_REPORTING_CONFIGS = {"dev", "development", "test", "testing"}
 
 
@@ -257,6 +252,17 @@ def is_reporting_quality_config(sampling_config_name: str) -> bool:
         f"Sampling configuration {sampling_config_name!r} has no convergence-gate "
         "classification. Add it explicitly before fitting or publication."
     )
+
+
+def _below_reporting_tier(sampling_config_name: str, recorded_tier: str) -> bool:
+    """Whether a tier is lower than the reporting tier already recorded."""
+    if not is_reporting_quality_config(sampling_config_name):
+        return True
+    lite = [
+        name.strip().lower() in LITE_REPORTING_CONFIGS
+        for name in (sampling_config_name, recorded_tier)
+    ]
+    return lite == [True, False]
 
 
 def _sampling_parameter_errors(
@@ -966,8 +972,9 @@ def model_of_record_replacement_refusal(
     reporting tier, from a clean checkout, and its recorded diagnostics pass the
     hard tier or carry an accepted exception. Replacing it is refused when the
     new fit is at a lower tier, or when the recorded executable-code signature
-    differs from ``current_implementation``. A fit under the same signature at a
-    reporting tier may replace it, as an escalation rung within a cycle does.
+    differs from ``current_implementation``. A fit under the same signature at
+    the same or a higher tier may replace it, as an escalation rung within a
+    cycle does.
 
     Only a registered model's canonical directory is protected. Sensitivity,
     recovery, fold and experiment directories are each owned by the pipeline
@@ -1009,7 +1016,7 @@ def model_of_record_replacement_refusal(
 
     commit = (manifest.get("code") or {}).get("commit") or "an unrecorded commit"
     existing = f"a complete {recorded_tier} fit of record from {str(commit)[:12]}"
-    if not is_reporting_quality_config(sampling_config_name):
+    if _below_reporting_tier(sampling_config_name, recorded_tier):
         reason = f"a {sampling_config_name} fit would replace {existing}"
     else:
         recorded = (manifest.get("model") or {}).get("implementation")
