@@ -275,28 +275,9 @@ This is a reason to prefer the lag as evidence of direction, not a claim that it
 ```{python}
 #| echo: false
 #| output: asis
-from vocab_growth.report_cells import render_glossary
+from vocab_growth.report_cells import render_model_glossary
 
-render_glossary([
-    "Bayesian inference",
-    "Prior distribution",
-    "Posterior distribution",
-    "Likelihood",
-    "Credible interval",
-    "Estimand",
-    "Reference inventory",
-    "Production ratio ($q$)",
-    "Beta-Binomial distribution",
-    "Concentration ($\\kappa$)",
-    "Random intercept",
-    "Between-child heterogeneity ($\\tau$)",
-    "Partial pooling",
-    "Population-level and subject-marginal",
-    "Gaussian process (GP)",
-    "HSGP (Hilbert-space Gaussian process)",
-    "Posterior predictive check",
-    "BFMI (Bayesian fraction of missing information)",
-])
+render_model_glossary("VG25")
 ```
 
 ## Priors {#sec-priors}
@@ -474,72 +455,28 @@ render_prior_posterior_contraction()
 #| label: beta-sign-lag
 #| echo: false
 #| output: asis
-# Read this fit's diagnostics. SD contraction is one update summary; little
-# contraction alone does not establish that the data carry no information.
-import pandas as _pd
+from vocab_growth.report_cells import interval_side, render_parameter_rows
 
-try:
-    _diagnostics = _pd.read_csv("diagnostics.csv", index_col=0)
-    if "beta_sign_lag" not in _diagnostics.index:
-        raise KeyError("beta_sign_lag")
-    _row = _diagnostics.loc["beta_sign_lag"]
-
-    print("| Parameter | Posterior mean | SD | 89% ETI | ESS (bulk) | R-hat |")
-    print("| --- | ---: | ---: | --- | ---: | ---: |")
-    print(
-        f"| $\\beta_{{sign\\,lag}}$ (`beta_sign_lag`) | {_row['mean']:.3f} | "
-        f"{_row['sd']:.3f} | {_row['eti89_lb']:.3f} to {_row['eti89_ub']:.3f} | "
-        f"{_row['ess_bulk']:,.0f} | {_row['r_hat']:.3f} |"
-    )
+render_parameter_rows({"beta_sign_lag": "$\\beta_{sign\\,lag}$"}, heading="Parameter")
+_side = interval_side("beta_sign_lag")
+if _side is not None:
+    _reading = {
+        "above": "lies entirely **above** zero. In this model, a larger earlier signing "
+        "deviation is associated with a larger later spoken share",
+        "below": "lies entirely **below** zero. In this model, a larger earlier signing "
+        "deviation is associated with a smaller later spoken share",
+        "spans": "**spans** zero. Read its size and direction, because spanning zero does not "
+        "establish that the association is absent",
+    }[_side]
+    print(": VG24 fixes this at zero.")
     print()
-    print(": Under VG24 this is exactly zero by construction.")
-    print()
-
-    # Did the data move it? A prior SD of 0.5 is the registered value; the
-    # manifest is the authority, so read it where available.
-    _prior_sd = 0.5
-    try:
-        import json as _json
-
-        with open("fit_manifest.json", encoding="utf-8") as _fh:
-            _prior_sd = float(
-                _json.load(_fh)["model"]["definition"]["beta_sign_lag_sigma"]
-            )
-    except Exception:  # noqa: BLE001 - fall back to the registered value
-        pass
-    _contraction = 1 - _row["sd"] / _prior_sd
     print(
-        f"The posterior SD is {_row['sd']:.3f} against a prior SD of "
-        f"{_prior_sd:g}, a fractional reduction in SD of {_contraction:.2f}. "
-        "This measures the change in marginal spread. It does not measure "
-        "a shift in location or a change in dependence on other parameters."
+        f"The coefficient's 89% equal-tailed interval {_reading}. Read it with @sec-support "
+        "and @sec-three-quantities: it is a prospective association relative to the child's "
+        "estimated level on a minority of the frame, not a population claim and not a "
+        "restatement of $\\rho_{sign\\,q}$. @sec-contraction compares its posterior spread "
+        "with its prior's."
     )
-    print()
-
-    if _row["eti89_lb"] > 0:
-        _verdict = (
-            "lies entirely **above** zero. Under this model, a larger earlier "
-            "signing deviation is associated with a larger later spoken share"
-        )
-    elif _row["eti89_ub"] < 0:
-        _verdict = (
-            "lies entirely **below** zero. Under this model, a larger earlier "
-            "signing deviation is associated with a smaller later spoken share"
-        )
-    else:
-        _verdict = (
-            "**includes** zero. Read the interval's size and direction; "
-            "including zero does not establish that the association is absent"
-        )
-    print(
-        f"The lag coefficient's 89% "
-        f"equal-tailed interval {_verdict}. Read it with @sec-support and "
-        f"@sec-three-quantities: it is a prospective association relative to the child's estimated level on a "
-        f"minority of the frame, not a population claim and not a restatement "
-        f"of $\\rho_{{sign\\,q}}$."
-    )
-except Exception as _exc:  # noqa: BLE001 - a report must not fail on a missing artefact
-    print(f"_Cross-lag table unavailable: {type(_exc).__name__}._")
 ```
 
 ### In interpretable units
@@ -726,6 +663,28 @@ The lag predictor reads an earlier wave's signed and understood counts as fixed 
 
 What remains in the table above is the spoken score, and it is prediction of a spoken count **conditional on the child's observed sign history** (and, on the conditional branch, the same administration's understood count). That is a defined and useful target, but it is not unconditional new-observation prediction and it is not comparable with the multi-outcome totals VG15 and VG24 report. The registered replacement for what is suppressed is the forward-chaining score in `scripts/wave_forward_score.py`, which fits its own folds and compares this model against itself with the coefficient removed. Consult the recorded run and its validation before drawing a conclusion about later-wave prediction.
 :::
+
+## Robustness {#sec-robustness}
+
+Ten variants are registered. Six change how the lag is built or where it acts: `sign-lag-clip` (@sec-boundary), `sign-lag-in-cells` and `sign-lag-uk07-marginal` (@sec-scope), `sign-lag-population` (@sec-baseline), `sign-lag-gap-12` (@sec-gap) and `sign-lag-same-form` (@sec-form). `no-ie02` and `no-uk05` each leave out one study that supplies much of the lag's support. `beta-sign-tight` and `beta-sign-wide` halve and double the scale of the coefficient's prior.
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_robustness_matrix
+
+render_robustness_matrix("VG25")
+```
+
+### Parameter recovery
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_recovery_matrix
+
+render_recovery_matrix("VG25")
+```
 
 ## Limits {#sec-limits}
 

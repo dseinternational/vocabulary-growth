@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from collections.abc import Mapping
 from typing import NamedTuple
 
@@ -28,7 +29,7 @@ from vocab_growth.fit_artifacts import (
     diagnostics_scan_completed,
     hard_tier_status,
 )
-from vocab_growth.glossary import render_glossary  # noqa: F401  (re-exported)
+from vocab_growth.glossary import render_model_glossary  # noqa: F401  (re-exported)
 from vocab_growth.models.diagnostics_utils import (  # noqa: F401  (re-exported)
     render_convergence_caveats,
 )
@@ -264,18 +265,26 @@ _PRIOR_SPECS: list[tuple[str, str, str, str]] = [
 ]
 
 
-def fitted_parameters(directory: str = ".") -> set[str]:
-    """Named parameters and deterministics listed in this fit's diagnostics.
+def _read_diagnostics(directory: str):
+    """This fit's ``diagnostics.csv`` by parameter name, or ``None`` if absent.
+
+    A damaged file raises: the parameters the fit sampled cannot be established.
     """
     read = read_csv(os.path.join(directory, "diagnostics.csv"), index_col=0)
     if read.status == "missing" or read.reason == "empty_document":
-        return set()
+        return None
     if read.status == "invalid":
         raise ReportArtefactError(
             f"{read.path} could not be read ({read.reason}: {read.error_type}); "
             "the parameters this fit sampled cannot be established."
         )
-    return {str(name) for name in read.value.index}
+    return read.value
+
+
+def fitted_parameters(directory: str = ".") -> set[str]:
+    """Named parameters and deterministics listed in this fit's diagnostics."""
+    table = _read_diagnostics(directory)
+    return set() if table is None else {str(name) for name in table.index}
 
 
 def _correlated_block_size(definition: dict) -> int:
@@ -1743,6 +1752,265 @@ def render_loo_section(directory: str = ".") -> None:
             "The same administration can contribute to more than one score. "
             "Check that the retained observations match before comparing models."
         )
+
+
+# ---------------------------------------------------------------------------
+# Sensitivity and recovery comparisons
+# ---------------------------------------------------------------------------
+
+#: Where a page finds the comparison outputs, relative to its fit directory.
+_COMPARISON_ROOTS = ("../../comparisons", "comparisons", "../comparisons")
+
+
+def _read_comparison(directory: str, name: str):
+    """A comparison table by its path under ``comparisons/``, or ``None``."""
+    for root in _COMPARISON_ROOTS:
+        table = _read(os.path.join(directory, root), name)
+        if table is not None:
+            return table
+    return None
+
+
+def _markdown_cell(value) -> str:
+    """One table cell; a pipe in a verdict would otherwise split its column."""
+    if isinstance(value, float):
+        if math.isnan(value):
+            return "—"
+        whole = value.is_integer() or abs(value) >= 100
+        return f"{value:,.0f}" if whole else f"{value:.3g}"
+    return "—" if value is None else str(value).replace("|", "\\|")
+
+
+def _print_table(table, columns: list[str]) -> None:
+    """Print the named columns that ``table`` has, in the order given."""
+    shown = [column for column in columns if column in table.columns]
+    rows = [
+        [_markdown_cell(value) for value in values]
+        for values in table[shown].itertuples(index=False, name=None)
+    ]
+    # Pandoc sizes the columns of a wide table from the lengths of these rules.
+    rules = [
+        "-" * max(len(column), min(max((len(row[i]) for row in rows), default=0), 40))
+        for i, column in enumerate(shown)
+    ]
+    for row in (shown, rules, *rows):
+        print("| " + " | ".join(row) + " |")
+    print()
+
+
+def render_robustness_matrix(model_id: str, *, directory: str = ".") -> None:
+    """Print a model's sensitivity comparison and how to read its verdicts.
+
+    Reads ``robustness_matrix_<model>.csv`` from ``scripts/compare_sensitivity.py``.
+    The guidance follows the verdict rules in ``sensitivity.compare.summarise``.
+    """
+    print(
+        "Sensitivity variants refit the model under changed assumptions. The table "
+        "compares their reported quantities with this fit's 89% intervals and records "
+        "missing or unsuitable comparisons. This is a screen for sensitivity to the "
+        "tested choices, not proof that all assumptions are harmless."
+    )
+    print()
+    matrix = _read_comparison(
+        directory, f"sensitivity/robustness_matrix_{model_id.lower()}"
+    )
+    if matrix is None:
+        print(
+            "_The sensitivity comparison has not been computed into this output root, "
+            "so no robustness matrix is available for this render._"
+        )
+        return
+    _print_table(
+        matrix,
+        [
+            "variant",
+            "status",
+            "n_within_ci",
+            "n_checked",
+            "max_abs_delta",
+            "max_abs_delta_quantity",
+            "quantities_outside_ci",
+            "verdict",
+            "baseline_fit_utc",
+            "variant_fit_utc",
+        ],
+    )
+    print(
+        "Read the `verdict` column first. It asks whether each of a variant's estimates "
+        "falls inside this fit's 89% interval. **Robust** means that every checked "
+        "estimate did and that neither fit carries a sampling caveat. It does not "
+        "establish equivalence or rule out smaller changes that matter for a particular "
+        "use. **Sensitive** means that at least one checked estimate fell outside, so what "
+        "this page says about the quantities it names depends on that assumption. When "
+        "every estimate stayed inside but either fit carries a sampling caveat, the "
+        "verdict says so and does not call the variant robust. `n_within_ci` counts how "
+        "many of the `n_checked` estimates fell inside. `max_abs_delta` is the largest "
+        "change in any estimate, in that quantity's own units."
+    )
+    print()
+    print(
+        "A row that was not assessed is not evidence either way, and its `status` gives "
+        "the reason. The variant may not have been fitted, may have failed its "
+        "convergence gate, may not be a verified match for this fit, or may lack some of "
+        "the quantities or ages this fit reports (`partial-coverage`). A `stale-baseline` "
+        "row was scored against an earlier fit of this model, dated in "
+        "`baseline_fit_utc`. Recompute it before reading its verdict beside the others."
+    )
+
+
+def render_recovery_matrix(
+    model_id: str, *, quantities: tuple[str, ...] = (), directory: str = "."
+) -> None:
+    """Print a model's parameter-recovery scores, and any ``quantities`` in detail.
+
+    Reads ``recovery_matrix_<model>.csv`` from ``scripts/fit_recovery.py``. The detail
+    table follows the replicates that matrix scored, so a file an earlier run left
+    beside it is never shown as a current result.
+    """
+    print(
+        "Parameter recovery simulates a dataset from the model at a known parameter "
+        "draw, refits the model to it through the same pipeline, and asks whether the "
+        "posterior covers the truth it was generated from. A replicate is assessed only "
+        "if its own fit's convergence is confirmed. A handful of replicates is indicative "
+        "only: it can reveal a gross problem, and it cannot certify that the posterior is "
+        "calibrated."
+    )
+    print()
+    key = model_id.lower()
+    matrix = _read_comparison(directory, f"recovery/recovery_matrix_{key}")
+    if matrix is None:
+        print("_No parameter-recovery comparison is available in this output root._")
+        return
+    _print_table(
+        matrix,
+        [
+            "replicate",
+            "truth_source",
+            "converged",
+            "n_targets",
+            "n_within_ci89",
+            "coverage_ci89",
+            "coverage_ci50",
+            "max_abs_z",
+            "worst_quantity",
+            "verdict",
+        ],
+    )
+    print(
+        "The pooled row counts correlated targets from the assessed replicates, so its "
+        "coverage is descriptive and does not estimate long-run interval coverage."
+    )
+    if not quantities:
+        return
+
+    names = ", ".join(f"`{name}`" for name in quantities)
+    details = []
+    for row in matrix.itertuples(index=False):
+        if not re.fullmatch(r"r\d+", str(row.replicate)):
+            continue
+        detail = _read_comparison(directory, f"recovery/recovery_{key}_{row.replicate}")
+        if detail is None or "quantity" not in detail.columns:
+            continue
+        details.append(
+            detail[detail["quantity"].isin(quantities)].assign(
+                replicate=row.replicate, converged=getattr(row, "converged", None)
+            )
+        )
+    details = [detail for detail in details if not detail.empty]
+    print()
+    if not details:
+        print(f"_No per-replicate results for {names} are available beside this matrix._")
+        return
+    import pandas as pd
+
+    print(
+        f"The next table shows {names} in each replicate. A replicate that did not "
+        "converge is listed, but its coverage is not evidence either way."
+    )
+    print()
+    _print_table(
+        pd.concat(details, ignore_index=True),
+        [
+            "replicate",
+            "converged",
+            "quantity",
+            "truth",
+            "posterior_median",
+            "ci_lo",
+            "ci_hi",
+            "within_ci89",
+            "z",
+        ],
+    )
+
+
+# ---------------------------------------------------------------------------
+# Named parameters
+# ---------------------------------------------------------------------------
+
+
+def render_parameter_rows(
+    parameters: Mapping[str, str], *, heading: str = "Quantity", directory: str = "."
+) -> None:
+    """Print the recorded summary of each named parameter this fit has.
+
+    ``parameters`` maps a ``diagnostics.csv`` name to its label.
+    """
+    table = _read_diagnostics(directory)
+    present = [] if table is None else [name for name in parameters if name in table.index]
+    if not present:
+        names = ", ".join(f"`{name}`" for name in parameters)
+        print(f"_This fit's `diagnostics.csv` has no row for {names}._")
+        return
+    print(f"| {heading} | Posterior mean | SD | 89% ETI | ESS (bulk) | R-hat |")
+    print("| --- | ---: | ---: | --- | ---: | ---: |")
+    for name in present:
+        row = table.loc[name]
+        print(
+            f"| {parameters[name]} (`{name}`) | {row['mean']:.3f} | {row['sd']:.3f} | "
+            f"{row['eti89_lb']:.3f} to {row['eti89_ub']:.3f} | "
+            f"{row['ess_bulk']:,.0f} | {row['r_hat']:.3f} |"
+        )
+    print()
+
+
+def interval_side(parameter: str, *, directory: str = ".") -> str | None:
+    """Where a parameter's 89% interval lies: ``above``, ``below`` or ``spans`` zero.
+
+    ``None`` when the fit has no such parameter.
+    """
+    table = _read_diagnostics(directory)
+    if table is None or parameter not in table.index:
+        return None
+    row = table.loc[parameter]
+    if row["eti89_lb"] > 0:
+        return "above"
+    return "below" if row["eti89_ub"] < 0 else "spans"
+
+
+def render_child_correlation(independent: str, *, directory: str = ".") -> None:
+    """Print ``rho_uq`` and state where its interval lies.
+
+    ``independent`` names the model or models that fix the correlation at zero.
+    """
+    render_parameter_rows(
+        {"rho_uq": "Correlation between child effects $\\rho_{uq}$"}, directory=directory
+    )
+    side = interval_side("rho_uq", directory=directory)
+    if side is None:
+        return
+    reading = {
+        "above": "lies entirely **above** zero. In this model, children who understand "
+        "more than expected for their age also tend to say a larger share of what they "
+        "understand",
+        "below": "lies entirely **below** zero. In this model, children who understand "
+        "more than expected for their age tend to say a smaller share of what they "
+        "understand. Earlier fits pointed the other way, so investigate this before "
+        "reporting it",
+        "spans": "**spans** zero, so this fit does not distinguish the correlation from "
+        f"the independence that {independent} assumes",
+    }[side]
+    print(f": Read from this fit's `diagnostics.csv`. The 89% equal-tailed interval {reading}.")
 
 
 # ---------------------------------------------------------------------------

@@ -159,28 +159,9 @@ Read the correlations as associations under this model, with reporting and measu
 ```{python}
 #| echo: false
 #| output: asis
-from vocab_growth.report_cells import render_glossary
+from vocab_growth.report_cells import render_model_glossary
 
-render_glossary([
-    "Bayesian inference",
-    "Prior distribution",
-    "Posterior distribution",
-    "Likelihood",
-    "Credible interval",
-    "Estimand",
-    "Reference inventory",
-    "Production ratio ($q$)",
-    "Beta-Binomial distribution",
-    "Concentration ($\\kappa$)",
-    "Random intercept",
-    "Between-child heterogeneity ($\\tau$)",
-    "Partial pooling",
-    "Population-level and subject-marginal",
-    "Gaussian process (GP)",
-    "HSGP (Hilbert-space Gaussian process)",
-    "Posterior predictive check",
-    "BFMI (Bayesian fraction of missing information)",
-])
+render_model_glossary("VG24")
 ```
 
 ## Priors {#sec-priors}
@@ -358,62 +339,35 @@ render_prior_posterior_contraction()
 #| label: correlations
 #| echo: false
 #| output: asis
-# Read from this fit's own diagnostics so the text cannot drift from the model
-# it describes.
-import pandas as _pd
+from vocab_growth.report_cells import interval_side, render_parameter_rows
 
-_names = [
-    ("rho_uq", r"Understood and $q$ $\rho_{uq}$"),
-    ("rho_u_sign", r"Understood and signed ratio $\rho_{u\,sign}$"),
-    ("rho_sign_q", r"Signed ratio and $q$ $\rho_{sign\,q}$"),
-]
-_diagnostics = _pd.read_csv("diagnostics.csv", index_col=0)
-_present = [(k, label) for k, label in _names if k in _diagnostics.index]
-
-if _present:
-    print("| Correlation | Posterior mean | SD | 89% ETI | ESS (bulk) | R-hat |")
-    print("| --- | ---: | ---: | --- | ---: | ---: |")
-    for _key, _label in _present:
-        _row = _diagnostics.loc[_key]
-        print(
-            f"| {_label} (`{_key}`) | {_row['mean']:.3f} | {_row['sd']:.3f} | "
-            f"{_row['eti89_lb']:.3f} to {_row['eti89_ub']:.3f} | "
-            f"{_row['ess_bulk']:,.0f} | {_row['r_hat']:.3f} |"
-        )
+render_parameter_rows(
+    {
+        "rho_uq": "Understood and $q$ $\\rho_{uq}$",
+        "rho_u_sign": "Understood and signed ratio $\\rho_{u\\,sign}$",
+        "rho_sign_q": "Signed ratio and $q$ $\\rho_{sign\\,q}$",
+    },
+    heading="Correlation",
+)
+_side = interval_side("rho_sign_q")
+if _side is not None:
+    _reading = {
+        "above": "lies entirely **above** zero. In this model, children who sign a larger "
+        "share of the words they understand also tend to say a larger share of them",
+        "below": "lies entirely **below** zero. In this model, children who sign a larger "
+        "share of the words they understand tend to say a smaller share of them. Reconcile "
+        "this with the prospective result before reporting it",
+        "spans": "**spans** zero, so this fit does not distinguish the correlation from the "
+        "independence VG15 assumes",
+    }[_side]
+    print(": VG15 fixes all three at zero.")
     print()
-    print(": Under VG15 all three are exactly zero by construction.")
-    print()
-
-    _headline = _diagnostics.loc["rho_sign_q"] if "rho_sign_q" in _diagnostics.index else None
-    if _headline is not None:
-        if _headline["eti89_lb"] > 0:
-            _verdict = (
-                "lies entirely **above** zero: the children who sign a larger "
-                "share of what they understand also tend to say a larger share "
-                "of it, so sign and speech standing go together rather than "
-                "trading off"
-            )
-        elif _headline["eti89_ub"] < 0:
-            _verdict = (
-                "lies entirely **below** zero: children who sign more of what "
-                "they understand tend to say less of it. That is the "
-                "substitution reading, and it would need to be reconciled with "
-                "the prospective result before being reported"
-            )
-        else:
-            _verdict = (
-                "**spans** zero, so this fit does not distinguish the "
-                "correlation from the independence VG15 assumes"
-            )
-        print(
-            f"**This is the number the model exists to produce.** Its 89% "
-            f"equal-tailed interval {_verdict}. Read it with the reporter "
-            f"confound and the support table above: the model has no informant "
-            f"term, and this correlation is identified by the children who "
-            f"contribute both a signed and a spoken marginal."
-        )
-else:
-    print("_This fit's `diagnostics.csv` carries no correlation rows._")
+    print(
+        "**$\\rho_{sign\\,q}$ is the number this model exists to estimate.** Its 89% "
+        f"equal-tailed interval {_reading}. Read it with the reporter confound and the support "
+        "table above: the model has no informant term, and the children who contribute both a "
+        "signed and a spoken marginal identify this correlation."
+    )
 ```
 
 ```{python}
@@ -528,57 +482,24 @@ render_loo_section()
 
 ## Robustness {#sec-robustness}
 
-Sensitivity variants refit the model under changed assumptions. The table compares their reported quantities, including all three correlations, with this fit's 89% intervals and records missing or unsuitable comparisons. This is a screen for sensitivity to the tested choices, not proof that all assumptions are harmless.
-
 Five variants are registered ([#415](https://github.com/dseinternational/vocabulary-growth/issues/415)). Three are the data-handling checks VG15 also runs: `dse-native-only`, `us01-masked-production-reinstated` and `ie02-comprehension-masked`. `dse-native-only` keeps far less of the signing evidence than the others: on the 2026-12-06 frame it retained 153 of 1,707 rows and 47 of the 146 children with signed counts, all from `uk_02` and `uk_06`. A **sensitive** verdict there can reflect that lost information rather than the 810-word reference assumption the arm tests. Two change the LKJ concentration of the child-correlation block. `eta-tight` ($\eta = 4$) pulls each correlation harder toward zero, so it is the variant that would show $\rho_{sign\,q}$ depending on the prior rather than the data. `eta-flat` ($\eta = 1$) asks whether $\eta = 2$ shrinks the reported magnitudes. On this 3×3 block the marginal prior standard deviation of each correlation is 0.32, 0.41 and 0.50 at $\eta$ = 4, 2 and 1.
 
 ```{python}
-from pathlib import Path
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_robustness_matrix
 
-import pandas as pd
-from IPython.display import Markdown, display
-
-
-def comparison_path(name):
-    """Locate a comparison artefact from wherever this report is rendered."""
-    for base in (Path("../../comparisons"), Path("comparisons"), Path("../comparisons")):
-        candidate = base / name
-        if candidate.is_file():
-            return candidate
-    return None
-
-
-robustness_path = comparison_path("sensitivity/robustness_matrix_vg24.csv")
-if robustness_path is None:
-    display(Markdown(
-        "_The sensitivity comparison has not been computed into this output root, "
-        "so no robustness matrix is available for this render._"
-    ))
-else:
-    robustness = pd.read_csv(robustness_path)
-    wanted = ["variant", "status", "n_within_ci", "n_checked", "max_abs_delta",
-              "quantities_outside_ci", "verdict", "baseline_fit_utc",
-              "variant_fit_utc"]
-    display(robustness[[c for c in wanted if c in robustness.columns]])
+render_robustness_matrix("VG24")
 ```
-
-Read the `verdict` column rather than the deltas. A variant marked robust kept the checked summaries within this fit's intervals. This does not establish equivalence or rule out smaller changes that matter for a particular use. A variant marked **sensitive** did not, and is a live caveat on the quantities it names. Rows whose `status` records no fit have not been run, and a row marked `stale-baseline` was scored against a model of record that has since been refitted.
 
 ### Parameter recovery
 
-Parameter recovery simulates a dataset from the model at a known parameter draw, refits the model to it through the same pipeline, and asks whether the posterior covers the truth it was generated from. A replicate is scored only if its own fit's convergence is confirmed. A handful of replicates is indicative only: it can reveal a gross problem, and it cannot certify that the posterior is calibrated.
-
 ```{python}
-recovery_path = comparison_path("recovery/recovery_matrix_vg24.csv")
-if recovery_path is None:
-    display(Markdown(
-        "_No parameter-recovery comparison is available in this output root._"
-    ))
-else:
-    recovery = pd.read_csv(recovery_path)
-    wanted = ["replicate", "truth_source", "converged", "n_targets", "n_within_ci89",
-              "coverage_ci89", "coverage_ci50", "max_abs_z", "verdict"]
-    display(recovery[[c for c in wanted if c in recovery.columns]])
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_recovery_matrix
+
+render_recovery_matrix("VG24")
 ```
 
 ## Limits {#sec-limits}

@@ -70,52 +70,9 @@ VG10 gives each child a constant offset on the logit scale for comprehension and
 ```{python}
 #| echo: false
 #| output: asis
-from vocab_growth.report_cells import render_glossary
+from vocab_growth.report_cells import render_model_glossary
 
-render_glossary([
-    "Bayesian inference",
-    "Prior distribution",
-    "Posterior distribution",
-    "Likelihood",
-    "Estimand",
-    "Reference inventory",
-    "Logit",
-    "Odds and odds ratio",
-    "Beta-Binomial distribution",
-    "Concentration ($\\kappa$)",
-    "Overdispersion and variance inflation",
-    "Conditional probability",
-    "Production ratio ($q$)",
-    "Age anchor",
-    "Gaussian process (GP)",
-    "HSGP (Hilbert-space Gaussian process)",
-    "GP length-scale ($\\ell$)",
-    "GP amplitude ($\\eta$)",
-    "GP anchor",
-    "Mean clamp",
-    "Random intercept",
-    "Partial pooling",
-    "Between-child heterogeneity ($\\tau$)",
-    "Non-centred parameterisation",
-    "Sum-to-zero study effects",
-    "Population-level and subject-marginal",
-    "Credible interval",
-    "Equal-tailed interval (ETI)",
-    "Cross-sectional age derivative",
-    "Prior predictive check",
-    "Posterior predictive check",
-    "PMF and CDF",
-    "PIT (probability integral transform)",
-    "LOO and ELPD",
-    "MCMC (Markov chain Monte Carlo)",
-    "NUTS (No-U-Turn Sampler)",
-    "Chain",
-    "R-hat ($\\hat{R}$)",
-    "Effective sample size (ESS)",
-    "Divergent transition",
-    "BFMI (Bayesian fraction of missing information)",
-    "Sensitivity analysis",
-])
+render_model_glossary("VG19")
 ```
 
 ::: {.callout-note collapse="true" title="Terms specific to this model"}
@@ -340,41 +297,17 @@ A second risk sits on the same parameter and is not about geometry. The rate ent
 ```{python}
 #| echo: false
 #| output: asis
-import pandas as _pd
+from vocab_growth.report_cells import render_parameter_rows
 
-_d = _pd.read_csv("diagnostics.csv", index_col=0)
-_rows = [
-    ("Rate spread, comprehension $\\tau_1^{(u)}$", "tau_subj_u_1"),
-    ("Rate spread, production ratio $\\tau_1^{(q)}$", "tau_subj_q_1"),
-    ("Offset-rate correlation, comprehension", "tau_subj_u_rho"),
-    ("Offset-rate correlation, production ratio", "tau_subj_q_rho"),
-]
-_present = [(label, name) for label, name in _rows if name in _d.index]
-if _present:
-    print("| Quantity | Posterior mean | SD | 89% ETI | ESS (bulk) | R-hat |")
-    print("| --- | --- | --- | --- | --- | --- |")
-    for label, name in _present:
-        r = _d.loc[name]
-        print(
-            f"| {label} (`{name}`) | {r['mean']:.3f} | {r['sd']:.3f} | "
-            f"{r['eti89_lb']:.3f} to {r['eti89_ub']:.3f} | "
-            f"{r['ess_bulk']:,.0f} | {r['r_hat']:.3f} |"
-        )
-    print()
-    print(
-        ": Read at render time from this fit's own `diagnostics.csv`, so it cannot "
-        "drift from the model it describes. Read the two rate spreads as "
-        "**magnitudes, not as tests**: `tau_subj_u_1` and `tau_subj_q_1` are "
-        "HalfNormal-supported, so their equal-tailed intervals exclude zero by "
-        "construction and cannot be evidence that a rate exists. The two "
-        "offset-rate correlations are on (-1, 1) with prior mass either side of "
-        "zero, so their intervals do carry that meaning."
-    )
-else:
-    print("_This fit's `diagnostics.csv` carries no child-slope rows._")
+render_parameter_rows({
+    "tau_subj_u_1": "Rate spread, comprehension $\\tau_1^{(u)}$",
+    "tau_subj_q_1": "Rate spread, production ratio $\\tau_1^{(q)}$",
+    "tau_subj_u_rho": "Offset-rate correlation, comprehension",
+    "tau_subj_q_rho": "Offset-rate correlation, production ratio",
+})
 ```
 
-**This is what the model exists to produce**, and under every earlier model in the family both rate spreads are exactly zero by construction.
+**This is what the model exists to produce**, and every earlier model in the family fixes both rate spreads at zero. The rates are per year of age. Read the two spreads as **magnitudes, not as tests**: they have half-normal priors, so their intervals exclude zero whatever the data say. The offset-rate correlations can take either sign, so their intervals can show a direction.
 
 **Whether a rate exists at all is answered elsewhere, and more weakly than this table looks.** As above, neither $\tau_1$ interval can bear on it. The evidence that does is predictive: refitting with a whole fold of children removed from the likelihood — leave-one-*child*-out rather than leave-one-observation-out — put VG19 **+2.10 SE** above VG10 across the frame's children at the `test` tier, as recorded in the gate record of 2026-08-21. That supports the slope block as a whole, both rates and both offset-rate correlations together. It is not a per-outcome result, and the per-outcome PSIS-LOO margins that once looked like one were leakage: with 1.86 spoken observations per child, leave-one-observation-out was largely scoring each model's ability to predict a child's second visit from their first, which is exactly the comparison four per-child parameters win. Against VG20 on the whole-child criterion the margin was **+0.93 SE** — indistinguishable — on the same record. See [the gate record](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202608212000-vg19-gates-g2-g4-g5.md) §4e.
 

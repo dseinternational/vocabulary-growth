@@ -66,7 +66,7 @@ render_model_at_a_glance()
 #| output: asis
 from vocab_growth.report_cells import render_reading_routes
 
-render_reading_routes('reference', joint=True)
+render_reading_routes('reference', robustness=True, recovery=True)
 ```
 
 ![The model's structure. VG23 differs from VG13 by the correlation node and by the sex covariate.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
@@ -92,28 +92,9 @@ Recovery bias in a different model does not provide the opposite end of a valid 
 ```{python}
 #| echo: false
 #| output: asis
-from vocab_growth.report_cells import render_glossary
+from vocab_growth.report_cells import render_model_glossary
 
-render_glossary([
-    "Bayesian inference",
-    "Prior distribution",
-    "Posterior distribution",
-    "Likelihood",
-    "Credible interval",
-    "Estimand",
-    "Reference inventory",
-    "Production ratio ($q$)",
-    "Beta-Binomial distribution",
-    "Concentration ($\\kappa$)",
-    "Random intercept",
-    "Between-child heterogeneity ($\\tau$)",
-    "Partial pooling",
-    "Population-level and subject-marginal",
-    "Gaussian process (GP)",
-    "HSGP (Hilbert-space Gaussian process)",
-    "Posterior predictive check",
-    "BFMI (Bayesian fraction of missing information)",
-])
+render_model_glossary("VG23")
 ```
 
 ## Priors {#sec-priors}
@@ -214,43 +195,9 @@ render_prior_posterior_contraction()
 ```{python}
 #| echo: false
 #| output: asis
-import pandas as _pd
+from vocab_growth.report_cells import render_child_correlation
 
-_diagnostics = _pd.read_csv("diagnostics.csv", index_col=0)
-if "rho_uq" in _diagnostics.index:
-    _row = _diagnostics.loc["rho_uq"]
-    print("| Quantity | Posterior mean | SD | 89% ETI | ESS (bulk) | R-hat |")
-    print("| --- | --- | --- | --- | --- | --- |")
-    print(
-        f"| Correlation between child effects $\\rho_{{uq}}$ (`rho_uq`) | "
-        f"{_row['mean']:.3f} | {_row['sd']:.3f} | {_row['eti89_lb']:.3f} to "
-        f"{_row['eti89_ub']:.3f} | {_row['ess_bulk']:,.0f} | {_row['r_hat']:.3f} |"
-    )
-    print()
-    if _row["eti89_lb"] > 0:
-        _verdict = (
-            "lies entirely **above** zero, so the data establish the direction: "
-            "the children who understand more than expected for their age also "
-            "tend to say a larger share of what they understand"
-        )
-    elif _row["eti89_ub"] < 0:
-        _verdict = (
-            "lies entirely **below** zero, so the data establish the opposite "
-            "direction to the one the earlier evidence pointed at — which would "
-            "be a result worth investigating before reporting"
-        )
-    else:
-        _verdict = (
-            "**spans** zero, so this fit does not distinguish the correlation "
-            "from the independence every earlier model assumes"
-        )
-    print(
-        f": Read at render time from this fit's own `diagnostics.csv`, so it "
-        f"cannot drift from the model it describes. The 89% equal-tailed "
-        f"interval {_verdict}."
-    )
-else:
-    print("_This fit's `diagnostics.csv` carries no `rho_uq` row._")
+render_child_correlation("every earlier model")
 ```
 
 **This is the number the model exists to produce.** Under VG13 it is exactly zero by construction. Read it with the reporter confound stated at the top of this page: the model has no informant term, so shared reporting tendency loads onto it.
@@ -447,6 +394,30 @@ render_calibration_section()
 from vocab_growth.report_cells import render_loo_section
 
 render_loo_section()
+```
+
+## Robustness {#sec-robustness}
+
+Four variants are registered. `eta-flat` gives the child correlation a uniform prior. `no-study-threshold` keeps the small studies that the minimum-observation threshold drops. `study-age-slopes` gives each study its own age trend. `eta-q-wide` widens the prior on the amplitude of the production ratio's age curve.
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_robustness_matrix
+
+render_robustness_matrix("VG23")
+```
+
+### Parameter recovery {#sec-recovery}
+
+Read $\rho_{uq}$ first: it is the parameter this model exists to estimate.
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_recovery_matrix
+
+render_recovery_matrix("VG23", quantities=("rho_uq", "tau_subj_u", "tau_subj_q"))
 ```
 
 ## Limits {#sec-limits}

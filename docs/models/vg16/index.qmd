@@ -80,52 +80,9 @@ VG16 uses the population-relative baseline. Its definition measures earlier comp
 ```{python}
 #| echo: false
 #| output: asis
-from vocab_growth.report_cells import render_glossary
+from vocab_growth.report_cells import render_model_glossary
 
-render_glossary([
-    "Bayesian inference",
-    "Prior distribution",
-    "Posterior distribution",
-    "Likelihood",
-    "Estimand",
-    "Reference inventory",
-    "Logit",
-    "Odds and odds ratio",
-    "Beta-Binomial distribution",
-    "Concentration ($\\kappa$)",
-    "Overdispersion and variance inflation",
-    "Conditional probability",
-    "Production ratio ($q$)",
-    "Age anchor",
-    "Gaussian process (GP)",
-    "HSGP (Hilbert-space Gaussian process)",
-    "GP length-scale ($\\ell$)",
-    "GP amplitude ($\\eta$)",
-    "GP anchor",
-    "Mean clamp",
-    "Random intercept",
-    "Partial pooling",
-    "Between-child heterogeneity ($\\tau$)",
-    "Non-centred parameterisation",
-    "Sum-to-zero study effects",
-    "Population-level and subject-marginal",
-    "Credible interval",
-    "Equal-tailed interval (ETI)",
-    "Cross-sectional age derivative",
-    "Prior predictive check",
-    "Posterior predictive check",
-    "PMF and CDF",
-    "PIT (probability integral transform)",
-    "LOO and ELPD",
-    "MCMC (Markov chain Monte Carlo)",
-    "NUTS (No-U-Turn Sampler)",
-    "Chain",
-    "R-hat ($\\hat{R}$)",
-    "Effective sample size (ESS)",
-    "Divergent transition",
-    "BFMI (Bayesian fraction of missing information)",
-    "Sensitivity analysis",
-])
+render_model_glossary("VG16")
 ```
 
 ::: {.callout-note collapse="true" title="Terms specific to this model"}
@@ -425,33 +382,21 @@ Three blocks. First `beta_lag` itself — its ESS and R-hat in the table above a
 ```{python}
 #| echo: false
 #| output: asis
-import pandas as _pd
+from vocab_growth.report_cells import interval_side, render_parameter_rows
 
-_diagnostics = _pd.read_csv("diagnostics.csv", index_col=0)
-if "beta_lag" in _diagnostics.index:
-    _row = _diagnostics.loc["beta_lag"]
-    print("| Quantity | Posterior mean | SD | 89% ETI | ESS (bulk) | R-hat |")
-    print("| --- | --- | --- | --- | --- | --- |")
+render_parameter_rows({"beta_lag": "Cross-lag coefficient $\\beta$"})
+_side = interval_side("beta_lag")
+if _side is not None:
+    _reading = {
+        "above": "lies entirely **above** zero",
+        "below": "lies entirely **below** zero",
+        "spans": "**spans** zero",
+    }[_side]
     print(
-        f"| Cross-lag coefficient $\\beta$ (`beta_lag`) | {_row['mean']:.3f} | "
-        f"{_row['sd']:.3f} | {_row['eti89_lb']:.3f} to {_row['eti89_ub']:.3f} | "
-        f"{_row['ess_bulk']:,.0f} | {_row['r_hat']:.3f} |"
+        f": Read from this fit's `diagnostics.csv`. The 89% equal-tailed interval {_reading}. "
+        "The coefficient is on the logit scale of the production ratio, per unit of the "
+        "lag predictor defined in @sec-crosslag-def."
     )
-    print()
-    if _row["eti89_lb"] > 0:
-        _verdict = "lies entirely **above** zero"
-    elif _row["eti89_ub"] < 0:
-        _verdict = "lies entirely **below** zero"
-    else:
-        _verdict = "**spans** zero"
-    print(
-        f": Read at render time from this fit's own `diagnostics.csv`, so it cannot "
-        f"drift from the model it describes. The 89% equal-tailed interval {_verdict}. "
-        f"The coefficient is on the logit scale of the production ratio, per unit of "
-        f"the lag predictor defined in @sec-crosslag-def."
-    )
-else:
-    print("_This fit's `diagnostics.csv` carries no `beta_lag` row._")
 ```
 
 **This is the number the model exists to produce.** The interval above is the thing to quote, and the direction it excludes — or fails to exclude — is the finding. Where the interval sits entirely above zero, the reading is model-conditioned: under this structure and its observed measurement history, children who stood further ahead receptively at an earlier visit are expected to convert a larger fraction of their comprehension into speech. It is a **prospective association, not an established temporal direction**: the predictor retains persistent between-child standing, so the same posterior is compatible with a stable trait correlation that merely becomes visible wherever the study design happened to record a prior visit — which is what VG20 estimates directly. Under every model before VG16 this association is exactly zero by construction.

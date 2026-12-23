@@ -3,7 +3,7 @@
 
 """Shared definitions for standalone model reports and the technical report.
 
-``render_glossary`` prints the subset needed by each model report. The technical
+``render_model_glossary`` prints the terms one model's report uses. The technical
 report maintains its glossary in ``docs/report/glossary.qmd``; review both when
 changing a shared term. Definitions introduce the terminology used in reports.
 
@@ -306,6 +306,128 @@ GLOSSARY: dict[str, str] = {
         "$\\psi < 1$ has the reverse effect."
     ),
 }
+
+
+#: Terms every single-outcome report uses; the other sets add to these.
+_CORE_TERMS = frozenset(
+    {
+        "Bayesian inference",
+        "Prior distribution",
+        "Posterior distribution",
+        "Estimand",
+        "Reference inventory",
+        "Logit",
+        "Beta-Binomial distribution",
+        "Concentration ($\\kappa$)",
+        "Overdispersion and variance inflation",
+        "Age anchor",
+        "Gaussian process (GP)",
+        "HSGP (Hilbert-space Gaussian process)",
+        "GP length-scale ($\\ell$)",
+        "GP amplitude ($\\eta$)",
+        "Credible interval",
+        "Equal-tailed interval (ETI)",
+        "Cross-sectional age derivative",
+        "Prior predictive check",
+        "Posterior predictive check",
+        "PMF and CDF",
+        "PIT (probability integral transform)",
+        "MCMC (Markov chain Monte Carlo)",
+        "Chain",
+        "R-hat ($\\hat{R}$)",
+        "Effective sample size (ESS)",
+        "Divergent transition",
+        "BFMI (Bayesian fraction of missing information)",
+    }
+)
+_NESTED_TERMS = _CORE_TERMS | {
+    "Likelihood",
+    "Conditional probability",
+    "Production ratio ($q$)",
+}
+_HIERARCHY_TERMS = frozenset(
+    {
+        "Odds and odds ratio",
+        "Random intercept",
+        "Partial pooling",
+        "Non-centred parameterisation",
+        "Population-level and subject-marginal",
+    }
+)
+_CHILD_TERMS = _HIERARCHY_TERMS | {
+    "GP anchor",
+    "Between-child heterogeneity ($\\tau$)",
+}
+_DS_CHILD_TERMS = (
+    _NESTED_TERMS | _CHILD_TERMS | {"Mean clamp", "Sum-to-zero study effects"}
+)
+_SHORT_TERMS = frozenset(
+    {
+        "Bayesian inference",
+        "Prior distribution",
+        "Posterior distribution",
+        "Likelihood",
+        "Credible interval",
+        "Estimand",
+        "Reference inventory",
+        "Production ratio ($q$)",
+        "Beta-Binomial distribution",
+        "Concentration ($\\kappa$)",
+        "Random intercept",
+        "Between-child heterogeneity ($\\tau$)",
+        "Partial pooling",
+        "Population-level and subject-marginal",
+        "Gaussian process (GP)",
+        "HSGP (Hilbert-space Gaussian process)",
+        "Posterior predictive check",
+        "BFMI (Bayesian fraction of missing information)",
+    }
+)
+
+#: Terms each model's report uses, by registry key.
+MODEL_TERMS: dict[str, frozenset[str]] = {
+    **dict.fromkeys(("vg01", "vg02", "vg03", "vg04"), _CORE_TERMS),
+    "vg05": _NESTED_TERMS | {"Mean clamp"},
+    "vg07": _NESTED_TERMS
+    | _HIERARCHY_TERMS
+    | {"Mean clamp", "Sum-to-zero study effects"},
+    "vg08": _DS_CHILD_TERMS - {"GP anchor"},
+    "vg09": _DS_CHILD_TERMS,
+    **dict.fromkeys(
+        ("vg10", "vg16", "vg19", "vg20", "vg22"),
+        _DS_CHILD_TERMS
+        | {"LOO and ELPD", "NUTS (No-U-Turn Sampler)", "Sensitivity analysis"},
+    ),
+    **dict.fromkeys(
+        ("vg11", "vg12"),
+        _CORE_TERMS | _CHILD_TERMS | {"Sum-to-zero study effects", "Sensitivity analysis"},
+    ),
+    **dict.fromkeys(
+        ("vg13", "vg21"), _NESTED_TERMS | _CHILD_TERMS | {"Sensitivity analysis"}
+    ),
+    "vg14": _NESTED_TERMS
+    | {
+        "Odds and odds ratio",
+        "Mean clamp",
+        "Random intercept",
+        "Association parameter ($\\psi$)",
+        "Sensitivity analysis",
+    },
+    "vg15": (_DS_CHILD_TERMS - {"Cross-sectional age derivative", "PMF and CDF"})
+    | {
+        "Copula",
+        "Association parameter ($\\psi$)",
+        "Highest-density interval (HDI)",
+        "LOO and ELPD",
+        "Sensitivity analysis",
+    },
+    **dict.fromkeys(("vg23", "vg24", "vg25", "vg26"), _SHORT_TERMS),
+}
+
+
+def render_model_glossary(model_id: str) -> None:
+    """Print the glossary for one registered model's report."""
+    render_glossary(sorted(MODEL_TERMS[model_id.lower()]))
 
 
 def render_glossary(terms: list[str] | None = None, *, title: str = "Terms used in this report") -> None:

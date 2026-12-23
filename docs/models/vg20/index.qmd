@@ -70,52 +70,9 @@ render_reading_routes('record', joint=True, robustness=True, recovery=True)
 ```{python}
 #| echo: false
 #| output: asis
-from vocab_growth.report_cells import render_glossary
+from vocab_growth.report_cells import render_model_glossary
 
-render_glossary([
-    "Bayesian inference",
-    "Prior distribution",
-    "Posterior distribution",
-    "Likelihood",
-    "Estimand",
-    "Reference inventory",
-    "Logit",
-    "Odds and odds ratio",
-    "Beta-Binomial distribution",
-    "Concentration ($\\kappa$)",
-    "Overdispersion and variance inflation",
-    "Conditional probability",
-    "Production ratio ($q$)",
-    "Age anchor",
-    "Gaussian process (GP)",
-    "HSGP (Hilbert-space Gaussian process)",
-    "GP length-scale ($\\ell$)",
-    "GP amplitude ($\\eta$)",
-    "GP anchor",
-    "Mean clamp",
-    "Random intercept",
-    "Partial pooling",
-    "Between-child heterogeneity ($\\tau$)",
-    "Non-centred parameterisation",
-    "Sum-to-zero study effects",
-    "Population-level and subject-marginal",
-    "Credible interval",
-    "Equal-tailed interval (ETI)",
-    "Cross-sectional age derivative",
-    "Prior predictive check",
-    "Posterior predictive check",
-    "PMF and CDF",
-    "PIT (probability integral transform)",
-    "LOO and ELPD",
-    "MCMC (Markov chain Monte Carlo)",
-    "NUTS (No-U-Turn Sampler)",
-    "Chain",
-    "R-hat ($\\hat{R}$)",
-    "Effective sample size (ESS)",
-    "Divergent transition",
-    "BFMI (Bayesian fraction of missing information)",
-    "Sensitivity analysis",
-])
+render_model_glossary("VG20")
 ```
 
 ::: {.callout-note collapse="true" title="Terms specific to this model"}
@@ -347,43 +304,9 @@ Check the effective sample size and convergence of $\rho_{uq}$ directly. In a co
 ```{python}
 #| echo: false
 #| output: asis
-import pandas as _pd
+from vocab_growth.report_cells import render_child_correlation
 
-_diagnostics = _pd.read_csv("diagnostics.csv", index_col=0)
-if "rho_uq" in _diagnostics.index:
-    _row = _diagnostics.loc["rho_uq"]
-    print("| Quantity | Posterior mean | SD | 89% ETI | ESS (bulk) | R-hat |")
-    print("| --- | --- | --- | --- | --- | --- |")
-    print(
-        f"| Correlation between child effects $\\rho_{{uq}}$ (`rho_uq`) | "
-        f"{_row['mean']:.3f} | {_row['sd']:.3f} | {_row['eti89_lb']:.3f} to "
-        f"{_row['eti89_ub']:.3f} | {_row['ess_bulk']:,.0f} | {_row['r_hat']:.3f} |"
-    )
-    print()
-    if _row["eti89_lb"] > 0:
-        _verdict = (
-            "lies entirely **above** zero, so the data establish the direction: "
-            "the children who understand more than expected for their age also "
-            "tend to say a larger share of what they understand"
-        )
-    elif _row["eti89_ub"] < 0:
-        _verdict = (
-            "lies entirely **below** zero, so the data establish the opposite "
-            "direction to the one the earlier evidence pointed at — which would "
-            "be a result worth investigating before reporting"
-        )
-    else:
-        _verdict = (
-            "**spans** zero, so this fit does not distinguish the correlation "
-            "from the independence every earlier model assumes"
-        )
-    print(
-        f": Read at render time from this fit's own `diagnostics.csv`, so it "
-        f"cannot drift from the model it describes. The 89% equal-tailed "
-        f"interval {_verdict}."
-    )
-else:
-    print("_This fit's `diagnostics.csv` carries no `rho_uq` row._")
+render_child_correlation("every earlier model")
 ```
 
 **This is the number the model exists to produce.** Under every earlier model in the family it is exactly zero by construction.
@@ -432,55 +355,22 @@ render_family_notes()
 
 ## Robustness {#sec-robustness}
 
-Sensitivity variants refit the model under changed assumptions. The table compares their reported quantities with this fit's 89% intervals and records missing or unsuitable comparisons. This is a screen for sensitivity to the tested choices, not proof that all assumptions are harmless.
-
 ```{python}
-from pathlib import Path
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_robustness_matrix
 
-import pandas as pd
-from IPython.display import Markdown, display
-
-
-def comparison_path(name):
-    """Locate a comparison artefact from wherever this report is rendered."""
-    for base in (Path("../../comparisons"), Path("comparisons"), Path("../comparisons")):
-        candidate = base / name
-        if candidate.is_file():
-            return candidate
-    return None
-
-
-robustness_path = comparison_path("sensitivity/robustness_matrix_vg20.csv")
-if robustness_path is None:
-    display(Markdown(
-        "_The sensitivity comparison has not been computed into this output root, "
-        "so no robustness matrix is available for this render._"
-    ))
-else:
-    robustness = pd.read_csv(robustness_path)
-    wanted = ["variant", "status", "n_within_ci", "n_checked", "max_abs_delta",
-              "quantities_outside_ci", "verdict", "baseline_fit_utc",
-              "variant_fit_utc"]
-    display(robustness[[c for c in wanted if c in robustness.columns]])
+render_robustness_matrix("VG20")
 ```
-
-Read the `verdict` column rather than the deltas. A variant marked robust kept the checked summaries within this fit's intervals. This does not establish equivalence or rule out smaller changes that matter for a particular use. A variant marked **sensitive** did, and is a live caveat on the quantities it names wherever the two fits disagree. Rows whose `status` records no fit have not been run, and a row marked `stale-baseline` was scored against a model of record that has since been refitted -- its `baseline_fit_utc` names the baseline it actually used, and its verdict should not be read beside the others until it is recomputed.
 
 ### Parameter recovery
 
-Parameter recovery simulates a dataset from the model at a known parameter draw, refits the model to it through the same pipeline, and asks whether the posterior covers the truth it was generated from. A replicate is scored only if its own fit's convergence is confirmed. A handful of replicates is indicative only: it can reveal a gross problem, and it cannot certify that the posterior is calibrated.
-
 ```{python}
-recovery_path = comparison_path("recovery/recovery_matrix_vg20.csv")
-if recovery_path is None:
-    display(Markdown(
-        "_No parameter-recovery comparison is available in this output root._"
-    ))
-else:
-    recovery = pd.read_csv(recovery_path)
-    wanted = ["replicate", "truth_source", "converged", "n_targets", "n_within_ci89",
-              "coverage_ci89", "coverage_ci50", "max_abs_z", "verdict"]
-    display(recovery[[c for c in wanted if c in recovery.columns]])
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_recovery_matrix
+
+render_recovery_matrix("VG20")
 ```
 
 ## By sex {#sec-sex}

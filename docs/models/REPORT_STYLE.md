@@ -1,7 +1,7 @@
 # Model report house style
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08, and from Claude Code/Opus 5.6 on 2026-12-23.
 
 Each `docs/models/vgNN/index.qmd` is copied into a fit's output directory and rendered there. The template explains the model; the fit supplies its numbers. This guide replaces the former template-review checklist, which is retained in Git history.
 
@@ -24,8 +24,13 @@ The functions in `vocab_growth.report_cells` read the fit's manifest and exporte
 | Estimates and variation                   | `render_headline_quantities`, `render_variation_table`, `render_expectations_table`, `render_sex_section`                     |
 | Interpretation                            | `render_family_notes`, `render_dispersion_scope`, `render_conditional_production_check`, `render_reference_child_calibration` |
 | Out-of-sample assessment                  | `render_loo_section`                                                                                                          |
+| Named parameters                          | `render_parameter_rows`, `interval_side`, `render_child_correlation`                                                          |
+| Sensitivity and recovery comparisons      | `render_robustness_matrix`, `render_recovery_matrix`                                                                          |
+| Glossary                                  | `render_model_glossary`                                                                                                       |
 
-Other shared helpers supply the glossary, convergence caveats and predictive calibration. Follow an existing model template for their imports. Check function signatures in the source before adding a call.
+The comparison functions also print the explanation of their verdicts, so a page adds only what is specific to its own variants. Every model whose role requires publication validation shows both. `MODEL_TERMS` in `vocab_growth.glossary` lists the terms each page defines.
+
+Other shared helpers supply convergence caveats and predictive calibration. Follow an existing model template for their imports. Check function signatures in the source before adding a call.
 
 Some report cells read files generated after sampling. `scripts/prior_vs_posterior.py --table --model <key>` writes the prior-to-posterior comparison, and `scripts/emit_factor_correlation.py` writes VG22's implied correlation matrix. Generate these before `--render-only`. A missing-file message is a request for an artefact, not evidence that the check passed.
 
