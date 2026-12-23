@@ -68,8 +68,8 @@ Usage::
 
 from __future__ import annotations
 
+import argparse
 import os
-import sys
 
 import dse_research_utils.plot.styles as plot_styles
 import numpy as np
@@ -81,7 +81,8 @@ from vocab_growth.comparisons_provenance import (
     ComparisonOutputs,
     write_comparison_manifest,
 )
-from vocab_growth.fit_consumers import contributing_fits
+from vocab_growth.fit_consumers import add_allow_stale_argument, contributing_fits
+from vocab_growth.models.definitions import MODEL_REGISTRY, ModelType
 
 # Reference curves use zero study and child effects in VG20.
 DS_KEY = "vg20"
@@ -130,24 +131,6 @@ N_GRID_Q = np.array(
      if n <= MAX_MATCHED_U],
     dtype=float,
 )
-
-def resolve_joint(key: str) -> tuple[str, int, str]:
-    """Resolve a joint-model key that may name a registered sensitivity variant.
-
-    Accepts ``vg21`` or ``vg13:window-22``. The suffix selects the variant's own
-    fit directory (``<model_id>-<config_name>-<suffix>``); the trial count and
-    population come from the base registry entry, which a window variant does
-    not change. Returns ``(trace_path, n_trials, label)``.
-    """
-    base, _, suffix = key.partition(":")
-    if not suffix:
-        return C.trace_path(base), C.n_trials(base), C.model_label(base)
-    trace = os.path.join(f"{C.model_dir(base)}-{suffix}", "trace.nc")
-    if not os.path.exists(trace):
-        raise SystemExit(f"no fitted variant trace at {trace}")
-    label = f"{C.model_label(base)[:-1]} {suffix})"
-    return trace, C.n_trials(base), label
-
 
 COL_TD = plot_styles.CHART_COLOURS[2]
 COL_DS = plot_styles.CHART_COLOURS[0]
@@ -517,7 +500,7 @@ def _unprefix(frame: pd.DataFrame, name: str, grid_name: str) -> pd.DataFrame:
 def _plot_comprehension(ds_key, td_key, q_td_s, q_ds_s, dq_s,
                         da_td, da_ds, qa_td, qa_ds) -> None:
     """Emit the four comprehension-matched panels as standalone figures."""
-    td_lab, ds_lab = resolve_joint(td_key)[2], resolve_joint(ds_key)[2]
+    td_lab, ds_lab = C.model_label(td_key), C.model_label(ds_key)
     pre = "ds_td_comprehension_"
 
     def q_at_U(ax):
@@ -664,9 +647,10 @@ def run_comprehension_matched(ds_key: str = JOINT_DS_KEY,
         allow_stale=allow_stale,
     )
     written = ComparisonOutputs(OUT_DIR)
-    ds_trace, ds_n, ds_lab = resolve_joint(ds_key)
-    td_trace, td_n, td_lab = resolve_joint(td_key)
-    print(f"\n=== COMPREHENSION-MATCHED: DS={ds_lab} vs TD={td_lab} "
+    ds_trace, ds_n = C.trace_path(ds_key), C.n_trials(ds_key)
+    td_trace, td_n = C.trace_path(td_key), C.n_trials(td_key)
+    print(f"\n=== COMPREHENSION-MATCHED: DS={C.model_label(ds_key)} "
+          f"vs TD={C.model_label(td_key)} "
           f"(capped at U={MAX_MATCHED_U:.0f} words) ===", flush=True)
     ages_ds, U_ds, S_ds = C.load_population_trajectory(ds_trace, ds_n)
     ages_td, U_td, S_td = C.load_population_trajectory(td_trace, td_n)
@@ -913,28 +897,39 @@ def _verify() -> None:
 
 
 def main() -> None:
-    env.preflight_disk(2.0, OUT_DIR, label="DS/TD comparison outputs")
-    argv = sys.argv[1:]
-    if "--verify" in argv:
-        _verify()
-    td_joint = next(
-        (a.split("=", 1)[1] for a in argv if a.startswith("--td-joint=")),
-        JOINT_TD_KEY,
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    allow_stale = "--allow-stale-fit" in argv
-    tokens = [a for a in argv if not a.startswith("-")] or ["spoken", "understood"]
-    for tok in tokens:
-        if tok == "comprehension":
+    parser.add_argument(
+        "comparisons",
+        nargs="*",
+        choices=[*TD_KEYS, "comprehension"],
+        default=["spoken", "understood"],
+        help="which comparisons to run (default: spoken understood)",
+    )
+    parser.add_argument(
+        "--td-joint",
+        default=JOINT_TD_KEY,
+        choices=[
+            key for key, definition in MODEL_REGISTRY.items()
+            if definition.model_type is ModelType.BIVARIATE and C.population(key) == "td"
+        ],
+        help="typically developing model for the comprehension comparison (default: %(default)s)",
+    )
+    parser.add_argument("--verify", action="store_true", help="run the self-checks first")
+    add_allow_stale_argument(parser)
+    args = parser.parse_args()
+
+    env.preflight_disk(2.0, OUT_DIR, label="DS/TD comparison outputs")
+    if args.verify:
+        _verify()
+    for name in args.comparisons:
+        if name == "comprehension":
             run_comprehension_matched(
-                JOINT_DS_KEY, td_joint, allow_stale=allow_stale
+                JOINT_DS_KEY, args.td_joint, allow_stale=args.allow_stale_fit
             )
-        elif tok in TD_KEYS:
-            run_outcome(tok, allow_stale=allow_stale)
         else:
-            raise SystemExit(
-                f"unknown token {tok!r}; choose from "
-                f"{list(TD_KEYS) + ['comprehension']}"
-            )
+            run_outcome(name, allow_stale=args.allow_stale_fit)
     print(f"\nWrote CSVs + figures to {OUT_DIR}/", flush=True)
 
 

@@ -341,11 +341,7 @@ if __name__ == "__main__":
         )
         sys.exit(1)
 
-    try:
-        models = _resolve_models(args.model)
-    except KeyError as exc:
-        console.print(f"[bold red]{exc}[/bold red]")
-        sys.exit(1)
+    models = _resolve_models(args.model)
 
     if (
         args.variant is not None or args.fit_variant is not None

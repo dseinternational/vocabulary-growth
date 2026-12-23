@@ -30,7 +30,7 @@ VALIDATION_MARKERS = (
     "_verified_frame",  # compare_ds_td_re.py, through report_cells
 )
 
-TRACE_MARKERS = ("from_netcdf", "trace.nc")
+TRACE_MARKERS = ("from_netcdf", "trace.nc", "trace_path(")
 
 
 def _trace_reading_scripts() -> dict[str, str]:
@@ -73,4 +73,4 @@ def test_the_exemptions_name_scripts_that_exist_and_read_a_trace():
 
 def test_the_trace_reader_count_is_reviewed():
     """Make additions to the top-level trace-reader set explicit."""
-    assert len(_trace_reading_scripts()) == 16
+    assert len(_trace_reading_scripts()) == 17

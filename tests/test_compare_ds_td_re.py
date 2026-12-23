@@ -83,3 +83,30 @@ def test_a_limit_between_grid_points_is_read_at_the_limit(vg20_like, monkeypatch
     spread = RE._total_spread_at_level("vg20", "understood", np.array([0]))
     assert np.isfinite(spread[0, 0])
     assert np.isnan(spread[0, 1])
+
+
+def _requested(monkeypatch, *arguments):
+    """The comparisons ``main`` runs for these command-line arguments."""
+    ran = []
+    monkeypatch.setattr(RE.env, "preflight_disk", lambda *args, **kwargs: None)
+    monkeypatch.setattr(RE, "run_outcome", lambda name, *, allow_stale: ran.append((name, allow_stale)))
+    monkeypatch.setattr(
+        RE, "run_comprehension_matched",
+        lambda ds, td, *, allow_stale: ran.append((f"comprehension {ds} {td}", allow_stale)),
+    )
+    monkeypatch.setattr(sys, "argv", ["compare_ds_td_re.py", *arguments])
+    RE.main()
+    return ran
+
+
+def test_command_line_selects_the_comparisons(monkeypatch):
+    assert _requested(monkeypatch) == [("spoken", False), ("understood", False)]
+    assert _requested(
+        monkeypatch, "spoken", "comprehension", "--td-joint", "vg13", "--allow-stale-fit"
+    ) == [("spoken", True), ("comprehension vg20 vg13", True)]
+
+
+@pytest.mark.parametrize("argument", ["--allow-stale-fits", "signed", "--td-joint=vg13:window-22"])
+def test_command_line_rejects_what_it_cannot_run(monkeypatch, argument):
+    with pytest.raises(SystemExit):
+        _requested(monkeypatch, argument)

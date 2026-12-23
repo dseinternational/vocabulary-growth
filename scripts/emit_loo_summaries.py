@@ -17,14 +17,11 @@ Usage::
 
 import argparse
 import os
-import sys
 
 import arviz as az
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
-from vocab_growth import environment as env  # noqa: E402
-from vocab_growth.administration_loo import (  # noqa: E402
+from vocab_growth import environment as env
+from vocab_growth.administration_loo import (
     ADMINISTRATION_LABEL,
     ADMINISTRATION_VAR,
     BIVARIATE_FACTORS,
@@ -32,20 +29,20 @@ from vocab_growth.administration_loo import (  # noqa: E402
     TRIVARIATE_FACTORS,
     attach_administration_log_likelihood,
 )
-from vocab_growth.fit_artifacts import fit_write_lock  # noqa: E402
-from vocab_growth.fit_consumers import (  # noqa: E402
+from vocab_growth.fit_artifacts import fit_write_lock
+from vocab_growth.fit_consumers import (
     add_allow_stale_argument,
     require_current_fit,
 )
-from vocab_growth.loo_policy import suppressed_outcomes  # noqa: E402
-from vocab_growth.loo_reff import reff_or_default  # noqa: E402
-from vocab_growth.models.common import (  # noqa: E402
+from vocab_growth.loo_policy import suppressed_outcomes
+from vocab_growth.loo_reff import reff_or_default
+from vocab_growth.models.common import (
     LOO_SUMMARY_FILENAME,
     emit_loo_summary,
     loo_dropping_degenerate,
 )
-from vocab_growth.models.definitions import MODEL_REGISTRY, ModelType  # noqa: E402
-from vocab_growth.reporting import heading  # noqa: E402
+from vocab_growth.models.definitions import MODEL_REGISTRY, ModelType
+from vocab_growth.reporting import heading
 
 # The labels the engines pass as ``loo_var_names``, keyed by the log-likelihood
 # variable. Kept identical to the engines so a backfilled table and a refitted

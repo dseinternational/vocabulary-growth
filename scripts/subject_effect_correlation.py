@@ -21,25 +21,22 @@ Usage::
 
 import argparse
 import os
-import sys
 
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
-from vocab_growth import comparison as C  # noqa: E402
-from vocab_growth import environment as env  # noqa: E402
-from vocab_growth import intervals  # noqa: E402
-from vocab_growth.comparisons_provenance import (  # noqa: E402
+from vocab_growth import comparison as C
+from vocab_growth import environment as env
+from vocab_growth import intervals
+from vocab_growth.comparisons_provenance import (
     ComparisonOutputs,
     write_comparison_manifest,
 )
-from vocab_growth.fit_consumers import (  # noqa: E402
+from vocab_growth.fit_consumers import (
     add_allow_stale_argument,
     contributing_fits,
 )
-from vocab_growth.reporting import heading  # noqa: E402
+from vocab_growth.reporting import heading
 
 FILENAME = "ds_subject_effect_correlation.csv"
 

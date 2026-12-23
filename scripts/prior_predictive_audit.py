@@ -127,8 +127,8 @@ if __name__ == "__main__":
         console.print(
             f"[dim]Default set ({len(models)} of {len(MODEL_REGISTRY)}): one model per "
             f"engine and per child-effect structure. Not audited: "
-            f"{', '.join(k.upper() for k in skipped) or 'none'} — each shares both an "
-            f"engine and a child-effect structure with a model above. "
+            f"{', '.join(k.upper() for k in skipped) or 'none'}. Every engine and every "
+            f"child-effect structure is covered, but not every combination of the two. "
             f"Pass model keys explicitly to override.[/dim]"
         )
 

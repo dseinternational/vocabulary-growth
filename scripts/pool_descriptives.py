@@ -27,21 +27,18 @@ Usage::
 
 import argparse
 import os
-import sys
 
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
-from vocab_growth import data_utils as du  # noqa: E402
-from vocab_growth import environment as env  # noqa: E402
-from vocab_growth.comparisons_provenance import (  # noqa: E402
+from vocab_growth import data_utils as du
+from vocab_growth import environment as env
+from vocab_growth.comparisons_provenance import (
     ComparisonOutputs,
     write_comparison_manifest,
 )
-from vocab_growth.fit_artifacts import source_data_hash  # noqa: E402
-from vocab_growth.reporting import heading  # noqa: E402
+from vocab_growth.fit_artifacts import source_data_hash
+from vocab_growth.reporting import heading
 
 SUMMARY_FILENAME = "pool_descriptives.csv"
 BANDS_FILENAME = "pool_coverage_bands.csv"

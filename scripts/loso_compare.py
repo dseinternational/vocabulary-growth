@@ -66,9 +66,6 @@ from vocab_growth.models.likelihood_utils import nested_outcome_spec
 from vocab_growth.posterior_recompute import missing_deterministics, with_deterministics
 
 EPSILON = 1e-12
-# TODO(#131): derive from definition.n_trials (this script keys off trace
-# folders via ModelSpec and has no model definition object in scope).
-N_TRIALS = 810
 
 MODELS_DIR = env.models_output_dir()
 OUT_DIR = env.comparisons_output_dir()
@@ -87,6 +84,9 @@ SPECS = [
     ModelSpec("VG08", "VG08-age-understood-spoken-ds-re-subj", True, False),
     ModelSpec("VG09", "VG09-age-understood-spoken-ds-re-subj-uq", True, True),
 ]
+
+#: The one inventory size every compared model is scored on.
+(N_TRIALS,) = {MODEL_REGISTRY[spec.short.lower()].n_trials for spec in SPECS}
 
 #: The observation-level posterior the marginal LOSO reconstructs the held-out
 #: predictive from. Fits made since 2026-08-23 do not store these (the sampler
@@ -406,9 +406,7 @@ def main() -> None:
     # ``rebuilt_model_for`` already refuses a fit that does not match the
     # registered definition on the current frame; what was missing was the
     # record of which fits these tables came from (issue #266 finding 1).
-    contributing = {
-        spec.folder: os.path.join(MODELS_DIR, spec.folder) for spec in SPECS
-    }
+    contributing: dict[str, str] = {}
     written = ComparisonOutputs(OUT_DIR)
     print("Reloading DS analysis frame …", flush=True)
     analysis_df = load_analysis_frame()
@@ -439,7 +437,7 @@ def main() -> None:
         # gigabytes, and a KeyError after loading one is a poor way to learn it.
         require_full_trace(
             os.path.dirname(trace_path),
-            purpose=f"Leave-one-study-out for {spec.short}",
+            purpose=f"Leave-one-child-out for {spec.short}",
         )
         print(f"Loading {spec.short} trace …", flush=True)
         idata = az.from_netcdf(trace_path)
@@ -486,6 +484,10 @@ def main() -> None:
                 _summary_row(f"{spec.short}_marginal", loo_marg, reff_marg),
             ]
         ).to_csv(os.path.join(OUT_DIR, f"loso_loo_{spec.short}.csv"), index=False)
+        contributing[spec.folder] = os.path.join(MODELS_DIR, spec.folder)
+
+    if not contributing:
+        raise SystemExit("No model had a trace to score.")
 
     # Pairwise comparisons.
     if len(conditional_elpds) >= 2:
