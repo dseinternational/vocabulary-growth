@@ -429,6 +429,8 @@ from vocab_growth.report_cells import render_recovery_matrix
 render_recovery_matrix("VG12")
 ```
 
+**Total spread is understated from 15 months.** In recovery tests of the 12 December 2026 reporting fits, this model understated the total spread of words understood by 4–10% at 15–30 months, and the true value lay outside the 89% interval in all 18 cells. At 9–12 months the error ran from −2% to +10%. The `free-scales` variant showed the same bias. Three replicates are a spot check, and the cause is unknown ([#431](https://github.com/dseinternational/vocabulary-growth/issues/431)).
+
 ## By sex {#sec-sex}
 
 This model carries sex as a covariate, so its predictions can be read for a girl or a boy of a given age as well as for a child of unrecorded sex ([#324](https://github.com/dseinternational/vocabulary-growth/issues/324)). Every other figure and table on this page is the sex-balanced reference child; the tables below put girls and boys either side of it.
@@ -476,4 +478,4 @@ render_loo_section()
 - **Age is not a mechanism.** Everything reported is an association with age, not an effect of it.
 - **The reference inventory is a harmonisation.** Counts from different checklists are placed on a common scale; it is a unit of measurement, not an instrument any child sat, and the comprehension forms reach a good deal less of it than the inventory implies.
 - **Repeated measurement is sparse.** Few children in this pool were assessed more than once, which limits how well persistent between-child differences can be separated from residual dispersion, and is the recorded structural reason this model strains the energy diagnostic.
-- **The split between child variation and residual dispersion is uncertain.** The recovery study recorded on 2026-09-03 found low child-scale estimates in its assessed replicates. That result applies to the tested settings and does not by itself establish the bias of every fit. Consult the current recovery matrix and the `free-scales` sensitivity. The population comparison now uses total spread rather than the child-scale component alone; see `notes/202609141600-total-spread-estimand.md`.
+- **The split between child variation and residual dispersion is uncertain.** The population comparison therefore uses total spread rather than the child-scale component alone (see `notes/202609141600-total-spread-estimand.md`). That does not remove the bias: recovery tests found the total spread too low as well (@sec-robustness).

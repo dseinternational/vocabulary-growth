@@ -5,7 +5,7 @@ abstract: "*Statistical models provide a framework for expressing hypotheses, qu
 # Models {#sec-models}
 
 ::: {.callout-note}
-Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07, 2026-12-08 and 2026-12-12.
+Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07, 2026-12-08 and 2026-12-12, and from Claude Code/Opus 5.6 on 2026-12-23.
 :::
 
 We estimate distributions of words understood, spoken and signed at monthly ages. These describe both expected counts and the spread around them. A mean alone cannot show how much children differ.
@@ -465,6 +465,8 @@ These checks use the same observations that informed the parameters. Coverage ne
 ## Parameter recovery
 
 For the models that carry reported numbers, we simulate data from the model at known parameter values, refit the model to the simulation with the same pipeline, and score the recovered posterior against the truth. A replicate counts only if its own fit converges. A small study can reveal large errors worth investigating at the tested truths. It cannot estimate interval coverage precisely or establish identification over the full parameter space.
+
+The tests of the 12 December 2026 fits found three biases in the TD models. VG12 understated the total spread of words understood by 4–10% at 15–30 months. VG11 overstated the total spread of words spoken by 1.5–16% at 9–18 months, which is less than two words. VG23 overstated the correlation between children's comprehension and spoken share by 0.03–0.05. Two or three replicates converged for each model, and the causes are unknown ([#431](https://github.com/dseinternational/vocabulary-growth/issues/431), [#433](https://github.com/dseinternational/vocabulary-growth/issues/433)). VG20 recovered the total spread of words understood and the correlation without bias in the DS data.
 
 ## Sensitivity analyses
 

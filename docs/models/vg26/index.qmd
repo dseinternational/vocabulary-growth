@@ -210,6 +210,8 @@ render_child_correlation("VG21")
 
 **This is the number the model exists to produce.** Under VG21 it is exactly zero by construction. Read it with the reporter confound stated at the top of this page.
 
+**The estimate is probably too high.** In recovery tests of the 12 December 2026 reporting fits, this model overstated the correlation by 0.04–0.06, and all three 89% intervals excluded the true value. VG23 showed the same bias and VG20 did not. Three replicates are a spot check, and the cause is unknown ([#433](https://github.com/dseinternational/vocabulary-growth/issues/433)).
+
 ### Against the shorter window {#sec-window-comparison}
 
 ```{python}
