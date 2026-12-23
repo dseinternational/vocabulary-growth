@@ -41,9 +41,9 @@ Keep data decisions, analysis evidence and completed run records when later work
 | [202607261245](202607261245-edgin-duplicated-outcome-records.md)                 | Edgin duplicated outcome records                             | Dated analysis                                 |
 | [202607261540](202607261540-item-difficulty-and-the-aggregate-likelihood.md)     | Item difficulty and the aggregate likelihood                 | Dated analysis                                 |
 | [202608020829](202608020829-kappa-and-eta-q-prior-recalibration.md)              | Kappa and eta q prior recalibration                          | Dated analysis; see successor notice           |
-| [202608031341](202608031341-test-refit-after-data-and-prior-changes.md)          | Test refit after data and prior changes                      | Dated analysis                                 |
-| [202608031500](202608031500-edgin-out-of-window-administrations.md)              | Edgin out of window administrations                          | Dated analysis                                 |
-| [202608031500](202608031500-td-romance-extension.md)                             | TD romance extension                                         | Dated analysis                                 |
+| [202608031341](202608031341-test-refit-after-data-and-prior-changes.md)          | Test refit after data and prior changes                      | Run record                                     |
+| [202608031500a](202608031500-edgin-out-of-window-administrations.md)             | Edgin out of window administrations                          | Dated analysis                                 |
+| [202608031500b](202608031500-td-romance-extension.md)                            | TD romance extension                                         | Dated analysis                                 |
 | [202608041216](202608041216-ds-understood-trajectory-prior.md)                   | DS understood trajectory prior                               | Dated analysis                                 |
 | [202608041730](202608041730-ds-spoken-q-trajectory-prior.md)                     | DS spoken q trajectory prior                                 | Dated analysis                                 |
 | [202608042030](202608042030-q-mean-extrapolation.md)                             | Q mean extrapolation                                         | Dated analysis; see successor notice           |
@@ -79,8 +79,8 @@ Keep data decisions, analysis evidence and completed run records when later work
 | [202608212000](202608212000-vg19-gates-g2-g4-g5.md)                              | VG19 gates g2 g4 g5                                          | Dated analysis                                 |
 | [202608220748](202608220748-vg19-individual-trajectories.md)                     | VG19 individual trajectories                                 | Dated analysis                                 |
 | [202608221000](202608221000-four-by-four-gate1.md)                               | Four by four gate1                                           | Dated analysis                                 |
-| [202608221200](202608221200-reporting-source-by-quantity.md)                     | Reporting source by quantity                                 | Dated analysis                                 |
-| [202608221500](202608221500-refit-handover-reporting-cap.md)                     | Refit handover reporting cap                                 | Dated analysis                                 |
+| [202608221200](202608221200-reporting-source-by-quantity.md)                     | Reporting source by quantity                                 | Decision record                                |
+| [202608221500](202608221500-refit-handover-reporting-cap.md)                     | Refit handover reporting cap                                 | Decision record                                |
 | [202608231056](202608231056-age-at-word-count.md)                                | Age at word count                                            | Dated analysis                                 |
 | [202608231145](202608231145-vg01-vg04-statistical-model-review.md)               | VG01 VG04 statistical model review                           | Dated analysis                                 |
 | [202608231410](202608231410-td-geometry-remaining-levers.md)                     | TD geometry remaining levers                                 | Dated analysis                                 |
@@ -90,7 +90,7 @@ Keep data decisions, analysis evidence and completed run records when later work
 | [202608231536](202608231536-vg14-vg15-statistical-review.md)                     | VG14 VG15 statistical review                                 | Dated analysis                                 |
 | [202608231537](202608231537-vg11-vg12-vg13-statistical-review.md)                | VG11 VG12 VG13 statistical review                            | Dated analysis                                 |
 | [202608231714](202608231714-vg16-statistical-model-review.md)                    | VG16 statistical model review                                | Dated analysis                                 |
-| [202608231745](202608231745-singleton-marginalisation.md)                        | Singleton marginalisation                                    | Dated analysis                                 |
+| [202608231745](202608231745-singleton-marginalisation.md)                        | Singleton marginalisation                                    | Implementation record                          |
 | [202608231830](202608231830-vg11-vg13-immediate-remediation.md)                  | VG11 VG13 immediate remediation                              | Dated analysis                                 |
 | [202608231900](202608231900-vg16-lag-wave-correction.md)                         | VG16 lag wave correction                                     | Implementation record                          |
 | [202608241530](202608241530-test-suite-performance.md)                           | Test suite performance                                       | Dated analysis                                 |
@@ -163,7 +163,7 @@ Keep data decisions, analysis evidence and completed run records when later work
 | [202609131214](202609131214-held-out-validation-for-the-td-models.md)            | Held out validation for the TD models                        | Dated analysis                                 |
 | [202609131600](202609131600-pre-refit-sex-mask-gap-vg26-td-variants.md)          | Pre refit sex mask gap VG26 TD variants                      | Dated analysis                                 |
 | [202609141600](202609141600-total-spread-estimand.md)                            | Total spread estimand                                        | Dated analysis                                 |
-| [202609151930](202609151930-vg25-lag-out-of-the-cells.md)                        | VG25 lag out of the cells                                    | Dated analysis                                 |
+| [202609151930](202609151930-vg25-lag-out-of-the-cells.md)                        | VG25 lag out of the cells                                    | Decision record                                |
 | [202609160500](202609160500-vg11-length-scale-exception.md)                      | VG11 length scale exception                                  | Dated analysis                                 |
 | [202609161440](202609161440-vg11-eta-sigma-0.4.md)                               | VG11 eta sigma 0.4                                           | Decision record                                |
 | [202609231200](202609231200-statistical-review-corrections.md)                   | Statistical review and corrections                           | Methodological correction record               |
@@ -180,6 +180,6 @@ Keep data decisions, analysis evidence and completed run records when later work
 | [202611111800](202611111800-fast-math-and-separately-compiled-fits.md)           | Fast-math and separately compiled fits                       | Dated analysis                                 |
 | [202612021536](202612021536-ty-type-checking.md)                                 | Type checking with ty                                        | Implementation record                          |
 | [202612081100](202612081100-repository-review.md)                                | Review of fit handling, statistical comparisons and reports  | Methodological correction record               |
-| [202612131500](202612131500-refit-campaign-fits-2026-12-12.md)                   | Refit campaign `fits/2026-12-12` (draft, in progress)        | Run record                                     |
+| [202612131500](202612131500-refit-campaign-fits-2026-12-12.md)                   | Refit campaign `fits/2026-12-12`                             | Run record                                     |
 | [202612171430](202612171430-gompertz-mean-test-results.md)                       | Gompertz mean function at `test` (#330)                      | Dated analysis; indicative result              |
 | [202612231600](202612231600-environment-lock-history.md)                         | Environment lock history, October to December 2026           | Dependency change record                       |

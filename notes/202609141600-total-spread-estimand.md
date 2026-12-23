@@ -3,6 +3,9 @@
 > [!NOTE]
 > Drafted by an LLM-based AI tool (Claude Code/Opus 5).
 
+> [!NOTE]
+> Added on 23 December 2026 with assistance from Claude Code/Opus 5.6. The study owner has since chosen matched age as the main basis for this contrast. The [decision of 22 December](../docs/models/reporting-plan.md#1-lead-with-matched-age-when-comparing-total-spread) also states the biases that the recovery tests found. It answers the question left to task 4.13 below.
+
 **Date:** 2026-09-14. **Decisions, by the study owner, the same day:** adopt [#229](https://github.com/dseinternational/vocabulary-growth/issues/229) option 4, so that the Down syndrome / typically developing between-child contrast is the total spread of children's counts rather than the child scale τ ([decision](https://github.com/dseinternational/vocabulary-growth/issues/229#issuecomment-5662636576)); report it **in words**, on no transformed scale; and compare the two populations **at matched age and at matched level of the same outcome**. **What this note is:** the measurements behind the second and third decisions, and the record of what [#289](https://github.com/dseinternational/vocabulary-growth/issues/289) task 4.12 built. **Nothing here is fitted for record.** Every number is read from the 2026-09-08 fits, which predate the sex covariate and the `uk_02` mask change, so the numbers show direction and size only.
 
 ## 1. The estimand

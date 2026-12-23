@@ -3,6 +3,9 @@
 
 # Shared library 0.18.0 upgrade
 
+> [!NOTE]
+> Added on 23 December 2026 with assistance from Claude Code/Opus 5.6. The colour order below has since changed. From version 0.19 of the shared library, `CHART_COLOURS[1]` is orange and `CHART_COLOURS[2]` is green.
+
 On 7 October 2026 the project moved `dse-research-utils` from `v0.17.0` to `v0.18.0`, which takes its plot colours from the DSE design tokens ([research#121](https://github.com/dseinternational/research/pull/121), pinned to released tokens in [research#122](https://github.com/dseinternational/research/pull/122)). `[tool.uv.sources]` selects tag `v0.18.0`, release commit `cb35ffb3b6fef8f940447b6b94a3e68b218912ae`.
 
 ## The lock
