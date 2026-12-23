@@ -16,8 +16,8 @@
     fit, comparison, render and upload flags allow checked output to be reused.
     Logs include a run log, per-model stdout/stderr and a status TSV.
 
-    -Detach starts a child process independent of this terminal. System shutdown,
-    process termination and host session policy can still stop it.
+    -Detach starts a child process independent of this terminal, on Windows only.
+    System shutdown, process termination and host session policy can still stop it.
 
     The driver defaults AZURE_TOKEN_CREDENTIALS to dev and respects an existing
     value. This restricts credential discovery to developer credentials; it does
@@ -92,12 +92,45 @@ param(
     # refit cycle passes it deliberately; without it such a fit is refused at
     # launch, so a stray run cannot overwrite the published set (issue #362).
     [switch]   $ReplaceModelOfRecord,
-    # Re-launch disowned and return immediately.
+    # Re-launch disowned and return immediately. Windows only.
     [switch]   $Detach
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Continue'
+
+# ---------------------------------------------------------------------------
+# Child process arguments
+# ---------------------------------------------------------------------------
+# Start-Process joins -ArgumentList with spaces and adds no quotes, so quote each
+# argument here. Backslashes need doubling only before a quote.
+function Join-ProcessArguments([object[]] $Arguments) {
+    $quoted = foreach ($argument in $Arguments) {
+        '"' + ([string]$argument -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
+    }
+    return $quoted -join ' '
+}
+
+# The arguments that repeat this run in a detached child: everything the caller
+# passed except -Detach, with the checkout as resolved.
+function Get-DetachedArguments([System.Collections.IDictionary] $Bound, [string] $Checkout) {
+    $arguments = @('-RepoRoot', $Checkout)
+    foreach ($name in $Bound.Keys) {
+        if ($name -in 'Detach', 'RepoRoot') { continue }
+        $value = $Bound[$name]
+        if ($value -is [switch]) {
+            if ($value) { $arguments += "-$name" }
+        }
+        else { $arguments += @("-$name", ($value -join ',')) }
+    }
+    return $arguments
+}
+
+if ($Detach -and -not $IsWindows) {
+    Write-Error ('-Detach works only on Windows. On a campaign VM use scripts/vm/campaign.sh launch; ' +
+        'elsewhere start this script with nohup and a trailing &.')
+    exit 1
+}
 
 # ---------------------------------------------------------------------------
 # Config validation
@@ -196,19 +229,11 @@ $RunTs = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
 # per-run dir is created so the parent leaves no orphan run dir.
 # ---------------------------------------------------------------------------
 if ($Detach -and -not $env:_REPL_DETACHED) {
-    $childArgs = @('-NoProfile', '-File', $PSCommandPath, '-Config', $Config, '-LogDir', $LogDir,
-                   '-MaxParallel', $MaxParallel, '-MinFreeGB', $MinFreeGB)
-    if ($Models)           { $childArgs += @('-Models', ($Models -join ',')) }
-    if ($Scope)            { $childArgs += @('-Scope', $Scope) }
-    if ($OutputDir)        { $childArgs += @('-OutputDir', $OutputDir) }
-    if ($TracePersistence) { $childArgs += @('-TracePersistence', $TracePersistence) }
-    foreach ($s in 'RenderOnFit', 'NoSync', 'Fresh', 'FreshReports', 'IncludeKfold', 'HistoricalCompare', 'NoDescriptives',
-                   'NoFit', 'NoCompare', 'NoRender', 'NoUpload', 'AllowDirty', 'ReplaceModelOfRecord') {
-        if ((Get-Variable $s -ValueOnly)) { $childArgs += "-$s" }
-    }
+    $childArgs = @('-NoProfile', '-File', $PSCommandPath) + (Get-DetachedArguments $PSBoundParameters $Repo)
     $env:_REPL_DETACHED = '1'
     $outFile = Join-Path $LogDir "detached-$RunTs.out"
-    $child = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $childArgs -RedirectStandardOutput $outFile -RedirectStandardError "$outFile.err" -PassThru -WindowStyle Hidden
+    $child = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-ProcessArguments $childArgs) -RedirectStandardOutput $outFile -RedirectStandardError "$outFile.err" -PassThru -WindowStyle Hidden
+    if (-not $child) { Write-Error 'Could not start the detached replication run.'; exit 1 }
     Write-Host "Detached replication run started (pid $($child.Id))."
     Write-Host "  Follow: Get-Content -Wait '$LogDir/latest/run.log'"
     exit 0
@@ -420,7 +445,7 @@ if (-not $NoFit) {
             $outFile = Join-Path $RunDir "fit_$model.out"
             $errFile = Join-Path $RunDir "fit_$model.err"
             Write-Log ">>> START fit_$model :: uv $($fitArgs -join ' ')"
-            $proc = Start-Process -FilePath 'uv' -ArgumentList $fitArgs -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+            $proc = Start-Process -FilePath 'uv' -ArgumentList (Join-ProcessArguments $fitArgs) -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
             [void]$running.Add([pscustomobject]@{
                     Model   = $model
                     Process = $proc
