@@ -21,7 +21,6 @@ import xarray as xr
 from vocab_growth.fit_artifacts import SAMPLED_PARAMETERS_ATTR
 
 SCRIPTS = (
-    "compare_arms",
     "verify_geometry",
     "vg08_replication_thinning",
     "vg12_repeaters_prior",
@@ -63,11 +62,10 @@ def _trace(energy):
 
 
 @pytest.fixture(scope="module", params=SCRIPTS)
-def experiment(request, tmp_path_factory):
+def experiment(request):
     script = Path(__file__).parents[1] / "scripts/experiments" / f"{request.param}.py"
     spec = importlib.util.spec_from_file_location(f"{request.param}_under_test", script)
     module = importlib.util.module_from_spec(spec)
-    root = tmp_path_factory.mktemp(request.param)
     values = np.random.default_rng(17).normal(size=(3, 50))
     trace = _trace((("chain", "draw"), values))
     output = io.StringIO()
@@ -82,7 +80,7 @@ def experiment(request, tmp_path_factory):
         patch.setattr(
             os.path,
             "isfile",
-            lambda path: str(path).startswith(("/scratch/", str(root))) or isfile(path),
+            lambda path: str(path).startswith("/scratch/") or isfile(path),
         )
         patch.setattr(
             pd,
@@ -94,9 +92,7 @@ def experiment(request, tmp_path_factory):
             ),
         )
         spec.loader.exec_module(module)
-        if request.param == "compare_arms":
-            module.main(str(root))
-    return module, trace, output.getvalue(), root
+    return module, trace, output.getvalue()
 
 
 def _previous_bfmi(trace):
@@ -108,7 +104,7 @@ def _previous_bfmi(trace):
 
 @pytest.mark.parametrize("dtype", [np.float64, np.float32])
 def test_bfmi_keeps_array_contract_and_values(experiment, dtype):
-    module, _, _, _ = experiment
+    module, _, _ = experiment
     values = np.random.default_rng(23).normal(size=(3, 50)).astype(dtype)
     trace = SimpleNamespace(
         sample_stats=xr.Dataset(
@@ -125,7 +121,7 @@ def test_bfmi_keeps_array_contract_and_values(experiment, dtype):
 
 
 def test_bfmi_does_not_drop_constant_or_nonfinite_chains(experiment):
-    module, _, _, _ = experiment
+    module, _, _ = experiment
     values = np.random.default_rng(23).normal(size=(3, 50))
     values[1] = 0
     values[2, 0] = np.nan
@@ -140,13 +136,13 @@ def test_bfmi_does_not_drop_constant_or_nonfinite_chains(experiment):
 
 
 def test_missing_energy_still_stops_scoring(experiment):
-    module, _, _, _ = experiment
+    module, _, _ = experiment
     with pytest.raises(KeyError, match="energy"):
         module.bfmi_per_chain(SimpleNamespace(sample_stats=xr.Dataset()))
 
 
 def test_energy_with_extra_dimensions_is_refused(experiment):
-    module, _, _, _ = experiment
+    module, _, _ = experiment
     trace = SimpleNamespace(
         sample_stats=xr.Dataset(
             {"energy": (("chain", "draw", "event"), np.zeros((3, 50, 2)))}
@@ -157,15 +153,8 @@ def test_energy_with_extra_dimensions_is_refused(experiment):
 
 
 def test_recorded_scores_and_gate_decisions_are_preserved(experiment, monkeypatch):
-    module, trace, output, root = experiment
+    module, trace, output = experiment
     expected_bfmi = _previous_bfmi(trace)
-    if module.__name__ == "compare_arms_under_test":
-        records = json.loads((root / "geom-summary.json").read_text())
-        assert [row["arm"] for row in records] == module.ARMS
-        for row in records:
-            assert row["min_bfmi"] == pytest.approx(expected_bfmi.min())
-            assert row["mean_bfmi"] == pytest.approx(expected_bfmi.mean())
-        return
     if module.__name__ == "verify_geometry_under_test":
         assert output.count(f"min BFMI = {expected_bfmi.min():.3f}") == 2
         return

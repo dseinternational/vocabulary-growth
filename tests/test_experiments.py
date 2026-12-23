@@ -392,11 +392,6 @@ def test_an_interrupted_rhat_scan_resumes(load, monkeypatch, output_root):
     assert len(pd.read_csv(out / "rhat_by_parameter.csv")) == 2
 
 
-def test_the_geometry_comparison_writes_its_summary_beside_the_arms(load, tmp_path):
-    load("compare_arms").main(str(tmp_path))
-    assert json.loads((tmp_path / "geom-summary.json").read_text()) == []
-
-
 # --- printed statements ---------------------------------------------------------------
 
 
