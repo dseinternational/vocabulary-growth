@@ -452,7 +452,6 @@ class ModelFitContext(Generic[C, S]):
     sampling: sampling.SamplingConfiguration
     sampling_config_name: str = "unknown"
     report_build: bool = field(default=True, kw_only=True)
-    execution_context: str = field(default_factory=env_info.get_execution_context)
     plots: dict[str, Figure] = field(default_factory=dict)
     dataframes: dict[str, pd.DataFrame] = field(default_factory=dict)
     timings: dict[str, float] = field(default_factory=dict)
@@ -465,14 +464,6 @@ class ModelFitContext(Generic[C, S]):
     _trace: xr.DataTree | None = None
     _loocv: ELPDData | dict[str, ELPDData] | None = None
     _model_samples: S | None = None
-
-    def is_script(self) -> bool:
-        """Check if the execution context is a script."""
-        return self.execution_context == "script"
-
-    def is_interactive(self) -> bool:
-        """Check if the execution context is interactive (e.g., Jupyter notebook)."""
-        return self.execution_context in ("jupyter", "ipython", "interactive-other")
 
     def _require[T](self, value: T | None, label: str) -> T:
         """``value`` if the stage that sets it has run, else a ValueError naming both.

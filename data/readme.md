@@ -1,7 +1,7 @@
 # Data
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6.
+> Revised with assistance from OpenAI Codex/GPT-6 and Claude Code/Opus 5.6.
 
 Run `uv run python scripts/prepare_data.py` to rebuild `data/vocab_data_merged.csv` and `data/vocabulary.duckdb`. The source records describe the original checklists and preparation. The model loaders in `vocab_growth.data_utils` apply model-specific exclusions.
 
@@ -21,6 +21,8 @@ Run `uv run python scripts/prepare_data.py` to rebuild `data/vocab_data_merged.c
 - [`us_01`: US 01](vocab_data_us_01.md)
 - [`us_02`: US 02](vocab_data_us_02.md)
 - [`us_03`: US 03](vocab_data_us_03.md)
+
+Published sample sizes and scores from other Down syndrome checklist studies are in a separate [literature record](literature/laudanska_2026_cdi_ds_table_s2.md). Data preparation and the models do not use it.
 
 ## Measures and model restrictions
 

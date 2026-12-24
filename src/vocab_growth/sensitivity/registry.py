@@ -559,7 +559,8 @@ VARIANTS: dict[tuple[str, str], dict] = {
     # field lives on the correlated subclass. Once it is fitted, the designed
     # (beta, rho) cells run on it through `fit_recovery.py vg16 --variant corr`
     # with `--set-truth beta_lag=0` or `--set-truth rho_uq_raw=0.5`
-    # (rho_uq = 2 * rho_uq_raw - 1); scripts/vm/campaign.sh schedules all three.
+    # (rho_uq = 2 * rho_uq_raw - 1). scripts/vm/campaign.sh defers VG16, so
+    # none of the three is scheduled.
     ("vg16", "corr"): {"suffix": "corr", "promote": (
         BivariateCorrelatedSubjectREModelDefinition,
         {"subject_re_correlation_eta": 2.0})},

@@ -17,7 +17,6 @@ wrappers.
 
 import os
 
-from dse_research_utils.environment.disk import free_space_gb as _shared_free_space_gb
 from dse_research_utils.environment.disk import preflight_disk as _shared_preflight_disk
 from dse_research_utils.environment.paths import OutputRoot
 
@@ -65,11 +64,6 @@ def output_root() -> str:
     return str(_OUTPUT_ROOT.resolve())
 
 
-def describe_output_root() -> str:
-    """One-line description of the resolved root and its source, for run logs."""
-    return _OUTPUT_ROOT.describe()
-
-
 def models_output_dir() -> str:
     """Return ``<output root>/models``, with one subdirectory per fitted model."""
     return os.path.join(output_root(), "models")
@@ -78,11 +72,6 @@ def models_output_dir() -> str:
 def comparisons_output_dir() -> str:
     """Return ``<output root>/comparisons`` for model and population comparisons."""
     return os.path.join(output_root(), "comparisons")
-
-
-def free_space_gb(path: str | None = None) -> float:
-    """Free space (GiB) on the volume backing ``path`` (default: the output root)."""
-    return _shared_free_space_gb(path or output_root())
 
 
 def preflight_disk(

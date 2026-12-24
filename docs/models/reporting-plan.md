@@ -1,7 +1,7 @@
 # Reporting plan for the vocabulary study
 
 > [!NOTE]
-> Drafted with assistance from OpenAI Codex/GPT-6. Revised with assistance from Claude Code/Opus 5.6 on 22 December 2026.
+> Drafted with assistance from OpenAI Codex/GPT-6. Revised with assistance from Claude Code/Opus 5.6 on 22 and 23 December 2026.
 
 The study owner's decision of 12 December 2026 is to organise the paper by research question. Seven models supply estimates. Two further models require full validation while their roles are undecided. The [decisions of 22 December](#decisions-of-22-december-2026) settle how the paper uses the refit. We keep the definitions and history of all 23 registered models so that readers can reconstruct the analysis. The [inventory](README.md#model-roles) and [catalogue](../../src/vocab_growth/models/catalogue.py) retain their existing roles. A role identifies the intended source of an estimate. Each fit still needs to pass the [publication checks](../runbooks/full-refit.md#3-render-and-compare).
 
@@ -67,7 +67,7 @@ Both estimates compare populations. Neither shows a difference between individua
 
 The review covers VG11, VG12, VG21, VG23 and VG26 (checklist item 5.1). All five pass the R-hat and effective sample size checks. VG11 and VG21 each had 12 divergent transitions in 36,000 draws and VG12 had three. The energy diagnostic, BFMI, was low in every model except VG11, at 0.20–0.26.
 
-The study owner accepted these warnings for publication on 17 December, but the review itself is still to be done. Until then, the comparison book is wrong to say that the warnings for VG11, VG12 and VG21 were "reviewed and accepted".
+The study owner accepted these warnings for publication on 17 December, but the review itself is still to be done. The source of the comparison book has said so since 23 December. The copy published on 17 December says that the warnings for VG11, VG12 and VG21 were "reviewed and accepted", and that stays wrong until the book is published again.
 
 ### 4. Keep VG25 and VG26 out of the paper
 

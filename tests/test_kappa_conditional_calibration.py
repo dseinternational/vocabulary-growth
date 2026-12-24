@@ -218,27 +218,7 @@ def test_loading_and_a_pinned_tau_are_rejected_together():
         )
 
 
-# --- the anchored curve --------------------------------------------------------
-
-
-def test_kappa_at_hits_the_anchors():
-    design = _synthetic_design()
-    res = _refit(design, _SUBJECT_HEAVY, seed=3)
-
-    assert res.kappa_at(ANCHORS[0]) == pytest.approx(res.kappa_young)
-    assert res.kappa_at(ANCHORS[1]) == pytest.approx(res.kappa_old)
-
-
-def test_kappa_at_is_log_linear_above_the_floor_in_months():
-    """The interpolation is in months, matching the model-side builder."""
-    design = _synthetic_design()
-    res = _refit(design, _SUBJECT_HEAVY, seed=3)
-
-    midpoint = 0.5 * (ANCHORS[0] + ANCHORS[1])
-    above_floor = res.kappa_at(midpoint) - res.kappa_min
-    assert above_floor == pytest.approx(
-        np.sqrt(res.excess_young * res.excess_old), rel=1e-9
-    )
+# --- the anchor ages -----------------------------------------------------------
 
 
 def test_unordered_anchors_are_rejected():

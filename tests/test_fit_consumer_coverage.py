@@ -54,9 +54,8 @@ def test_every_trace_reader_validates_or_is_exempt():
         "These scripts open a fitted trace without checking it against the "
         "registered definition and the current prepared frame: "
         f"{', '.join(sorted(unguarded))}. Use "
-        "vocab_growth.fit_consumers.require_current_fit (or "
-        "load_validated_trace), or record an exemption with its reason in "
-        "fit_consumers.EXEMPT_CONSUMERS."
+        "vocab_growth.fit_consumers.require_current_fit, or record an "
+        "exemption with its reason in fit_consumers.EXEMPT_CONSUMERS."
     )
 
 

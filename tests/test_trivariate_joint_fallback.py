@@ -66,15 +66,6 @@ def _frame_with_marginal_rows(definition, *, n_marginal=8):
     return frame
 
 
-def _logp(definition, frame, tmp_path, monkeypatch):
-    engine = get(definition.model_id.lower()).engine
-    context = build_synthetic_model(
-        definition, engine, output_dir=str(tmp_path), monkeypatch=monkeypatch
-    )
-    # The frame is injected by rebuilding with it in place of the default.
-    return context, fixed_point_logp(context.model)
-
-
 @pytest.mark.parametrize("base", _MODELS, ids=lambda d: d.model_id)
 def test_the_definition_carries_the_choice(base):
     assert base.spoken_fallback == SPOKEN_FALLBACK_PRODUCT

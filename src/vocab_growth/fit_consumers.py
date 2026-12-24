@@ -22,7 +22,6 @@ from __future__ import annotations
 import argparse
 import os
 from dataclasses import asdict
-from typing import Any
 
 from vocab_growth import environment as env
 from vocab_growth.analysis_frames import expected_analysis_frame_hash
@@ -205,28 +204,6 @@ def require_current_fit_dir(
     return require_current_fit(
         key, fit_dir, consumer=consumer, allow_stale=allow_stale
     )
-
-
-def load_validated_trace(
-    model_key: str,
-    fit_dir: str | None = None,
-    *,
-    consumer: str,
-    allow_stale: bool = False,
-    definition: ModelDefinition | None = None,
-) -> Any:
-    """The trace at ``fit_dir``, after :func:`require_current_fit` accepts it."""
-    import arviz as az
-
-    require_current_fit(
-        model_key,
-        fit_dir,
-        consumer=consumer,
-        allow_stale=allow_stale,
-        definition=definition,
-    )
-    directory = model_fit_dir(model_key) if fit_dir is None else fit_dir
-    return az.from_netcdf(os.path.join(directory, "trace.nc"))
 
 
 def contributing_fits(
