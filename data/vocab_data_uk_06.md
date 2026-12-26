@@ -1,7 +1,7 @@
 # Vocabulary data - UK (6)
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and Claude Code/Opus 5.6 on 2026-12-23.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-12-26, and from Claude Code/Opus 5.6 on 2026-12-23.
 
 > [!NOTE]
 > Column semantics drafted by an LLM-based AI tool (Claude Code/Opus 5), from the checklist completion instructions supplied by the study owner and a check against the data (2026-08-12).
@@ -57,7 +57,7 @@ uk_06's signing was included in the primary signing analyses from 15 June 2026, 
 
 - **`imitated` is internally inconsistent, and is not used.** Column 3 is "understands and imitates", so it must be nested within `understood` — but it exceeds it on **4 of 11** rows. The `vocab_combined` view selects only `understood`, `spoken`, `signed` and `produced`, so this column reaches no model and affects no estimate. The nesting violation is a live data-quality question for the source. **The second half of this flag is withdrawn (2026-08-25):** one row reaching **822** was read as above the instrument's 810-item ceiling and so as possible evidence of a transcription or column-alignment problem touching neighbouring columns. With proper-noun slots the achievable maximum is 829, so 822 is a legitimate count and carries no such implication. It is the only value above 810 anywhere in the data.
 - **Small and age-shifted.** 11 children, all 60–115 months, all from one area. Every estimate uk_06 influences is at the old end of the age range, where the pool is thinnest — which is exactly why the source matters and also why it carries weight disproportionate to its size. Note [202606151700](../notes/202606151700-vg14-signed-ratio-shape-and-p-any-bias.md) §3 records them as heavy older-age signers who raise the old-age signed ratio.
-- **`produced` is `spoken`.** No signed/spoken union is derivable from these aggregates, so uk_06 is one of the signs-excluded sources for VG18's total-expressive outcome (see the `model_vg18` docstring).
+- **`produced` is `spoken`.** The aggregates do not identify how many words the child both signs and says. For this source the [exploratory VG18 model](../src/vocab_growth/models/exploratory/vg18.py) therefore counts only spoken words in its production outcome.
 - **Speech clarity not supplied.** Column 5 is collected on the instrument but is not in this file.
 
 ## License
