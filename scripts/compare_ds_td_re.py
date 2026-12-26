@@ -63,6 +63,7 @@ Usage::
 
     python scripts/compare_ds_td_re.py                 # spoken + understood
     python scripts/compare_ds_td_re.py spoken          # one outcome
+    python scripts/compare_ds_td_re.py comprehension   # matched comprehension
     python scripts/compare_ds_td_re.py --verify        # self-checks then run
 """
 
@@ -84,14 +85,8 @@ from vocab_growth.comparisons_provenance import (
 from vocab_growth.fit_consumers import add_allow_stale_argument, contributing_fits
 from vocab_growth.models.definitions import MODEL_REGISTRY, ModelType
 
-# Reference curves use zero study and child effects in VG20.
+# VG20 supplies the DS reference curves, dispersion and matched comprehension.
 DS_KEY = "vg20"
-# Compare dispersion on the same count scale and denominator. Both models
-# include child effects, which distinguish persistent differences from noise.
-# VG20's conditional spoken kappa uses the observed understood count. Convert
-# it to a marginal spoken concentration on n_trials before comparison with VG11.
-# See notes/202609021620-dispersion-kappa-comparability.md.
-DISP_DS_KEY = "vg20"
 # TD comparator per outcome: the univariate models, which since #164 carry both
 # study and subject random effects.
 TD_KEYS = {"spoken": "vg11", "understood": "vg12"}
@@ -115,7 +110,6 @@ LEVEL_GRID_STEP = 1.0
 KEY_LEVELS = [25, 50, 100, 200, 400]
 
 # Joint models keep each population's understood and spoken draws paired.
-JOINT_DS_KEY = "vg20"
 JOINT_TD_KEY = "vg21"
 # Limit matched comprehension to 320 words under the selected TD window.
 # The wider window includes more observations near the form ceiling; see
@@ -183,7 +177,7 @@ def run_outcome(outcome: str, *, allow_stale: bool = False) -> None:
     # unclaim the other outcome's files on every partial run.
     os.makedirs(OUT_DIR, exist_ok=True)
     contributing = contributing_fits(
-        (DS_KEY, td_key, DISP_DS_KEY),
+        (DS_KEY, td_key),
         consumer="compare_ds_td_re.py",
         allow_stale=allow_stale,
     )
@@ -194,20 +188,19 @@ def run_outcome(outcome: str, *, allow_stale: bool = False) -> None:
     if n_ds != n_td:
         raise ValueError(f"n_trials mismatch: DS={n_ds}, TD={n_td}.")
     n = n_ds
-    w_ds, w_td = p_ds * n, p_td * n
 
     # Empirical overlap window and shared grid.
     lo = max(ages_ds.min(), ages_td.min())
     hi = min(ages_ds.max(), ages_td.max())
     grid = np.arange(np.ceil(lo / GRID_STEP) * GRID_STEP, hi + 1e-9, GRID_STEP)
-    print(f"  DS draws={w_ds.shape[0]} ages {ages_ds.min():.0f}-{ages_ds.max():.0f} | "
-          f"TD draws={w_td.shape[0]} ages {ages_td.min():.0f}-{ages_td.max():.0f} | "
+    print(f"  DS draws={p_ds.shape[0]} ages {ages_ds.min():.0f}-{ages_ds.max():.0f} | "
+          f"TD draws={p_td.shape[0]} ages {ages_td.min():.0f}-{ages_td.max():.0f} | "
           f"overlap {lo:.0f}-{hi:.0f} mo, n_trials={n}", flush=True)
 
-    # Pair the two independent posteriors (valid under disjointness).
-    ia, ib = C.align_draws(w_ds.shape[0], w_td.shape[0], seed=SEED)
-    w_ds, p_ds, k_ds = w_ds[ia], p_ds[ia], k_ds[ia]
-    w_td, p_td, k_td = w_td[ib], p_td[ib], k_td[ib]
+    # Keep the original DS draw order for the separate dispersion pairing below.
+    ia, ib = C.align_draws(p_ds.shape[0], p_td.shape[0], seed=SEED)
+    p_td, k_td = p_td[ib], k_td[ib]
+    w_ds, w_td = p_ds[ia] * n, p_td * n
 
     # ---- 1. Expected words: levels + difference + ratio ----
     W_ds = C.interp_draws(ages_ds, w_ds, grid)
@@ -237,16 +230,13 @@ def run_outcome(outcome: str, *, allow_stale: bool = False) -> None:
     _write_weighted_attainment(outcome, td_key)
 
     # ---- 4. Dispersion: kappa, implied SD, overdispersion factor ----
-    # DS side uses the model whose kappa means the same thing as the TD models'
-    # — i.e. one that also carries subject REs, so neither side's kappa absorbs
-    # between-child variance (see DISP_DS_KEY note). Pair its draws with the same
-    # TD subset; independence makes any pairing valid.
+    # VG20's spoken kappa is conditional on the understood count. Compare
+    # marginal spoken concentrations on the full inventory with VG11.
+    # See notes/202609021620-dispersion-kappa-comparability.md.
     if outcome == "spoken":
-        # Conditional kappa_s is not the object a marginal contrast needs; see
-        # the DISP_DS_KEY note (third correction).
-        a_disp, p_disp, k_disp, _ = C.load_marginal_spoken_trajectory(DISP_DS_KEY)
+        a_disp, p_disp, k_disp, _ = C.load_marginal_spoken_trajectory(DS_KEY)
     else:
-        a_disp, p_disp, k_disp, _ = C.load_outcome_trajectory(DISP_DS_KEY, outcome)
+        a_disp, p_disp, k_disp = ages_ds, p_ds, k_ds
     i_disp = C.align_draws(p_disp.shape[0], p_td.shape[0], seed=SEED + 1)[0]
     P_ds = C.interp_draws(a_disp, p_disp[i_disp], grid)
     K_ds = C.interp_draws(a_disp, k_disp[i_disp], grid)
@@ -273,7 +263,7 @@ def run_outcome(outcome: str, *, allow_stale: bool = False) -> None:
     # parameterisations even though VG20 reaches it through p_u and q rather than
     # through a single spoken intercept (comparison.subject_heterogeneity).
     _, TAU_ds, SDC_ds, _ = C.subject_heterogeneity(
-        DISP_DS_KEY, outcome, ages=grid, draws=i_disp)
+        DS_KEY, outcome, ages=grid, draws=i_disp)
     _, TAU_td, SDC_td, _ = C.subject_heterogeneity(
         td_key, outcome, ages=grid, draws=ib)
     het = _merge(
@@ -291,7 +281,7 @@ def run_outcome(outcome: str, *, allow_stale: bool = False) -> None:
     # a child scale and a dispersion: the typically developing models identify
     # that split by functional form rather than by repeat visits, so its halves
     # are not contrasted across populations. Same draws as block 5.
-    ts_ds = C.total_spread(DISP_DS_KEY, outcome, ages=grid, draws=i_disp)
+    ts_ds = C.total_spread(DS_KEY, outcome, ages=grid, draws=i_disp)
     ts_td = C.total_spread(td_key, outcome, ages=grid, draws=ib)
     SDT_ds, SDT_td = ts_ds.sd_words, ts_td.sd_words
     total = _merge(
@@ -305,7 +295,7 @@ def run_outcome(outcome: str, *, allow_stale: bool = False) -> None:
     # At matched level: each population's SD read at the age its own curve
     # reaches v words, so the Down syndrome delay does not turn the contrast into
     # one of means.
-    LV_ds = _total_spread_at_level(DISP_DS_KEY, outcome, i_disp)
+    LV_ds = _total_spread_at_level(DS_KEY, outcome, i_disp)
     LV_td = _total_spread_at_level(td_key, outcome, ib)
     at_level = _merge(
         N_GRID, "words",
@@ -316,7 +306,6 @@ def run_outcome(outcome: str, *, allow_stale: bool = False) -> None:
     )
 
     # ---- Write CSVs ----
-    os.makedirs(OUT_DIR, exist_ok=True)
     prefix = os.path.join(OUT_DIR, f"ds_td_{outcome}_re_")
     ew.to_csv(prefix + "expected_words.csv", index=False)
     lr.to_csv(prefix + "learning_rate.csv", index=False)
@@ -327,18 +316,8 @@ def run_outcome(outcome: str, *, allow_stale: bool = False) -> None:
     at_level.to_csv(prefix + "total_spread_at_level.csv", index=False)
     _plot_total_spread(outcome, td_key, total, at_level)
 
-    _plot_outcome(outcome, td_key, grid,
-                  C.summarise_draws(W_td, grid), C.summarise_draws(W_ds, grid),
-                  C.summarise_draws(R_td, grid), C.summarise_draws(R_ds, grid),
-                  ad,
-                  C.summarise_draws(SD_td, grid), C.summarise_draws(SD_ds, grid),
-                  C.summarise_draws(SD_td - SD_ds, grid),
-                  C.summarise_draws(PHI_td, grid), C.summarise_draws(PHI_ds, grid),
-                  C.summarise_draws(TAU_td, grid), C.summarise_draws(TAU_ds, grid),
-                  C.summarise_draws(SDC_td, grid), C.summarise_draws(SDC_ds, grid),
-                  C.model_label(DISP_DS_KEY))
-
-    _print_summary(outcome, ew, lr, ad, disp, het, C.model_label(DISP_DS_KEY))
+    _plot_outcome(outcome, td_key, ew, lr, ad, disp, het)
+    _print_summary(outcome, ew, lr, ad, disp, het)
     _print_total_spread(outcome, total, at_level)
 
     write_comparison_manifest(
@@ -363,32 +342,31 @@ def _save_single(filename: str, ax_setup: dict, draw) -> None:
     C.save_panel(OUT_DIR, filename, ax_setup, draw)
 
 
-def _plot_outcome(outcome, td_key, grid, W_td, W_ds, R_td, R_ds, ad,
-                  SD_td, SD_ds, dSD, PHI_td, PHI_ds,
-                  TAU_td, TAU_ds, SDC_td, SDC_ds, disp_ds_lab) -> None:
+def _plot_outcome(outcome, td_key, ew, lr, ad, disp, het) -> None:
+    """Plot the same population summaries that were written to the CSVs."""
     td_lab, ds_lab = C.model_label(td_key), C.model_label(DS_KEY)
     pre = f"ds_td_{outcome}_re_"
 
-    def expected(ax):
-        _band(ax, W_td, "age_months", td_lab, COL_TD)
-        _band(ax, W_ds, "age_months", ds_lab, COL_DS)
+    def population_panel(frame, prefix=""):
+        def draw(ax):
+            for group, label, colour in (("TD", td_lab, COL_TD), ("DS", ds_lab, COL_DS)):
+                series = _unprefix(frame, prefix + group, "age_months")
+                _band(ax, series, "age_months", label, colour)
+
+        return draw
 
     _save_single(
         pre + "expected_words",
         dict(xlabel="Age (months)", ylabel=f"Expected words {outcome}",
              title=f"Expected vocabulary — words {outcome} (TD vs DS)"),
-        expected,
+        population_panel(ew),
     )
-
-    def rate(ax):
-        _band(ax, R_td, "age_months", td_lab, COL_TD)
-        _band(ax, R_ds, "age_months", ds_lab, COL_DS)
 
     _save_single(
         pre + "learning_rate",
         dict(xlabel="Age (months)", ylabel="Words / month",
              title=f"Learning rate — words {outcome} (TD vs DS)"),
-        rate,
+        population_panel(lr),
     )
 
     def delay(ax):
@@ -403,19 +381,16 @@ def _plot_outcome(outcome, td_key, grid, W_td, W_ds, R_td, R_ds, ad,
         delay,
     )
 
-    def spread(ax):
-        _band(ax, SD_td, "age_months", td_lab, COL_TD)
-        _band(ax, SD_ds, "age_months", disp_ds_lab, COL_DS)
-
     _save_single(
         pre + "spread",
         dict(xlabel="Age (months)", ylabel=r"Implied $\sigma_Y$ (words)",
              title=f"Residual count SD — words {outcome}"),
-        spread,
+        population_panel(disp, "sdY_"),
     )
 
     def spread_contrast(ax):
-        _band(ax, dSD, "age_months", f"{td_lab} - {disp_ds_lab}", COL_D)
+        contrast = _unprefix(disp, "dsdY", "age_months")
+        _band(ax, contrast, "age_months", f"{td_lab} - {ds_lab}", COL_D)
         ax.axhline(0, color=plot_styles.MUTED_TEXT_COLOUR, lw=0.6)
 
     _save_single(
@@ -425,46 +400,34 @@ def _plot_outcome(outcome, td_key, grid, W_td, W_ds, R_td, R_ds, ad,
         spread_contrast,
     )
 
-    def overdispersion(ax):
-        _band(ax, PHI_td, "age_months", td_lab, COL_TD)
-        _band(ax, PHI_ds, "age_months", disp_ds_lab, COL_DS)
-
     _save_single(
         pre + "overdispersion",
         # The factor removes explicit p(1-p), but kappa may still vary with level.
         # It is not independent of the mean across populations.
         dict(xlabel="Age (months)", ylabel=r"Overdispersion $\varphi$",
              title=f"Overdispersion vs Binomial — words {outcome}"),
-        overdispersion,
+        population_panel(disp, "phi_"),
     )
-
-    def subject_tau(ax):
-        _band(ax, TAU_td, "age_months", td_lab, COL_TD)
-        _band(ax, TAU_ds, "age_months", disp_ds_lab, COL_DS)
 
     _save_single(
         pre + "subject_tau",
         dict(xlabel="Age (months)", ylabel=r"Between-child SD $\tau$ (logit)",
              title=f"Between-child heterogeneity — words {outcome}"),
-        subject_tau,
+        population_panel(het, "tau_"),
     )
-
-    def subject_spread(ax):
-        _band(ax, SDC_td, "age_months", td_lab, COL_TD)
-        _band(ax, SDC_ds, "age_months", disp_ds_lab, COL_DS)
 
     _save_single(
         pre + "subject_spread",
         dict(xlabel="Age (months)",
              ylabel=r"Between-child SD $\sigma_{child}$ (words)",
              title=f"Between-child spread in expected words — {outcome}"),
-        subject_spread,
+        population_panel(het, "sdchild_"),
     )
 
 
 def _plot_total_spread(outcome, td_key, total, at_level) -> None:
     """The two total-spread panels: at matched age, and at matched level."""
-    td_lab, ds_lab = C.model_label(td_key), C.model_label(DISP_DS_KEY)
+    td_lab, ds_lab = C.model_label(td_key), C.model_label(DS_KEY)
     pre = f"ds_td_{outcome}_re_"
 
     def by_age(ax):
@@ -551,7 +514,7 @@ def _plot_comprehension(ds_key, td_key, q_td_s, q_ds_s, dq_s,
     )
 
 
-def _print_summary(outcome, ew, lr, ad, disp, het, disp_ds_lab) -> None:
+def _print_summary(outcome, ew, lr, ad, disp, het) -> None:
     print(f"  Expected words & learning rate at key ages ({outcome}):")
     for a in KEY_AGES:
         shown = _grid_age(ew, a)
@@ -566,7 +529,7 @@ def _print_summary(outcome, ew, lr, ad, disp, het, disp_ds_lab) -> None:
         print(f"    {int(r['words']):>3} words: {r['median']:5.1f} "
               f"[{r['ci_lo']:.1f}, {r['ci_hi']:.1f}]")
     print(f"  Residual (observation-level) dispersion at key ages "
-          f"(DS={disp_ds_lab}, study + subject REs):")
+          f"(DS={C.model_label(DS_KEY)}, study + subject REs):")
     for a in KEY_AGES:
         shown = _grid_age(disp, a)
         print(f"    {shown:>4g} mo: kappa TD={_at_age(disp,a,'kappa_TD_median'):4.1f} "
@@ -628,7 +591,7 @@ def _total_spread_at_level(key: str, outcome: str, draws: np.ndarray) -> np.ndar
 # ----------------------------------------------------------------------------
 # Comprehension-matched analysis (joint models only)
 # ----------------------------------------------------------------------------
-def run_comprehension_matched(ds_key: str = JOINT_DS_KEY,
+def run_comprehension_matched(ds_key: str = DS_KEY,
                               td_key: str = JOINT_TD_KEY,
                               *, allow_stale: bool = False) -> None:
     """Contrast the population production ratio q = S/U at matched comprehension.
@@ -680,16 +643,14 @@ def run_comprehension_matched(ds_key: str = JOINT_DS_KEY,
     qa_ds = C.summarise_draws(C.compute_q_at_age(ages_ds, U_ds[ia], S_ds[ia], age_grid), age_grid)
     qa_td = C.summarise_draws(C.compute_q_at_age(ages_td, U_td[ib], S_td[ib], age_grid), age_grid)
 
-    os.makedirs(OUT_DIR, exist_ok=True)
-    _merge(N_GRID_Q, "words", q_TD=q_td_s, q_DS=q_ds_s, dq=dq_s).to_csv(
-        os.path.join(OUT_DIR, "ds_td_comprehension_q_at_U.csv"), index=False)
+    qtab = _merge(N_GRID_Q, "words", q_TD=q_td_s, q_DS=q_ds_s, dq=dq_s)
+    qtab.to_csv(os.path.join(OUT_DIR, "ds_td_comprehension_q_at_U.csv"), index=False)
     _write_observed_children(ds_key, td_key)
 
     _plot_comprehension(ds_key, td_key, q_td_s, q_ds_s, dq_s, da_td, da_ds, qa_td, qa_ds)
 
     print("  Population production ratio at matched comprehension q(U=N) "
           "(coverage-filtered):")
-    qtab = _merge(N_GRID_Q, "words", q_TD=q_td_s, q_DS=q_ds_s, dq=dq_s)
     for _, r in qtab[qtab["dq_coverage"] >= MIN_COVERAGE].iterrows():
         print(f"    U={int(r['words']):>3}: TD q={r['q_TD_median']:.2f}  "
               f"DS q={r['q_DS_median']:.2f}  "
@@ -749,11 +710,13 @@ def _write_weighted_comprehension(ds_key, td_key, ds_trace, td_trace, ds_n, td_n
     ia, ib = C.align_draws(U_ds.shape[0], U_td.shape[0], seed=SEED)
     q_ds = C.compute_q_at_U(a_ds, U_ds, S_ds, N_GRID_Q)[ia]
     q_td = C.compute_q_at_U(a_td, U_td, S_td, N_GRID_Q)[ib]
-    _merge(N_GRID_Q, "words",
-           q_TD=C.summarise_draws(q_td, N_GRID_Q, "words"),
-           q_DS=C.summarise_draws(q_ds, N_GRID_Q, "words"),
-           dq=C.summarise_draws(q_td - q_ds, N_GRID_Q, "words", with_p_gt0=True)).to_csv(
-        os.path.join(OUT_DIR, "ds_td_comprehension_q_at_U_weighted.csv"), index=False)
+    qt = _merge(
+        N_GRID_Q, "words",
+        q_TD=C.summarise_draws(q_td, N_GRID_Q, "words"),
+        q_DS=C.summarise_draws(q_ds, N_GRID_Q, "words"),
+        dq=C.summarise_draws(q_td - q_ds, N_GRID_Q, "words", with_p_gt0=True),
+    )
+    qt.to_csv(os.path.join(OUT_DIR, "ds_td_comprehension_q_at_U_weighted.csv"), index=False)
     da_ds, _ = C.compute_latency(a_ds, U_ds[ia], S_ds[ia], N_GRID_Q)
     da_td, _ = C.compute_latency(a_td, U_td[ib], S_td[ib], N_GRID_Q)
     # compute_latency returns summarise_per_N frames, whose grid column is not
@@ -762,8 +725,6 @@ def _write_weighted_comprehension(ds_key, td_key, ds_trace, td_trace, ds_n, td_n
               ignore_index=True).to_csv(
         os.path.join(OUT_DIR, "ds_td_comprehension_latency_weighted.csv"), index=False)
     print("  Weighted child, q(U=N) and learn-to-say latency (months):", flush=True)
-    qt = _merge(N_GRID_Q, "words", q_TD=C.summarise_draws(q_td, N_GRID_Q, "words"),
-                q_DS=C.summarise_draws(q_ds, N_GRID_Q, "words"))
     for _, r in qt[qt["words"].isin([100, 200, 300])].iterrows():
         print(f"    U={int(r['words']):>3}: TD q={r['q_TD_median']:.2f}  DS q={r['q_DS_median']:.2f}", flush=True)
 
@@ -926,7 +887,7 @@ def main() -> None:
     for name in args.comparisons:
         if name == "comprehension":
             run_comprehension_matched(
-                JOINT_DS_KEY, args.td_joint, allow_stale=args.allow_stale_fit
+                DS_KEY, args.td_joint, allow_stale=args.allow_stale_fit
             )
         else:
             run_outcome(name, allow_stale=args.allow_stale_fit)

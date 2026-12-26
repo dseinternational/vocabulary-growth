@@ -1,16 +1,10 @@
 ::: {.callout-note}
-Revised with assistance from OpenAI Codex/GPT-6 on 2026-10-04 and 2026-12-08, and from Claude Code/Opus 5.6 on 2026-12-23.
+Revised with assistance from OpenAI Codex/GPT-6 on 2026-10-04, 2026-12-08 and 2026-12-26, and from Claude Code/Opus 5.6 on 2026-12-23.
 :::
 
 <!--
 Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17.
-Data-access helpers for the paper, mirroring the report's `_report_data.qmd`
-over the same curated figure + summary store (docs/report/figures/, synced by
-scripts/sync_report_figures.py). Included via {{< include _paper_data.qmd >}}
-to keep these data readers shared within the manuscript.
-
-The paper and technical report share the count-table formatter in
-`vocab_growth.report_tables` and the file readers in `dse_research_utils`.
+The manuscript reads the model summaries that scripts/sync_report_figures.py copies to docs/report/figures/.
 -->
 
 ```{python}
@@ -18,52 +12,15 @@ The paper and technical report share the count-table formatter in
 #| echo: false
 from pathlib import Path
 
-import pandas as pd
-from vocab_growth.comparison import nearest_supported_row
 from dse_research_utils.report.data import ReportData
-from dse_research_utils.report.data import num as _num
 from dse_research_utils.report.data import show_or_pending as _show_or_pending
 from vocab_growth.models.definitions import MODEL_REGISTRY
-from vocab_growth.report_tables import format_counts, summary_value_at_age
+from vocab_growth.report_tables import format_counts
 
-# The paper reads the SAME store as the report — docs/report/figures/ — so the
-# documents use the same cached sources when rendered together. Paths are keyed by
-# <MODEL_ID>-<config_name> derived from definitions.py so they cannot drift.
 FIG_ROOT = Path("../report/figures")
 _DIR_BY_ID = {m.model_id: f"{m.model_id}-{m.config_name}" for m in MODEL_REGISTRY.values()}
 
 _report = ReportData(lambda model_id, _config: FIG_ROOT / _DIR_BY_ID[model_id])
-
-
-def load_summary(model_id, name):
-    """Posterior-summary / data CSV for a model, or None if not present."""
-    return _report.load_summary(model_id, name)
-
-
-def load_json(model_id, name):
-    """Parsed JSON artefact for a model (e.g. the convergence gate), or None."""
-    return _report.load_json(model_id, name)
-
-
-def fig(model_id, filename):
-    """Relative path to a figure for embedding."""
-    return _report.fig(model_id, filename)
-
-
-def val(model_id, summary, age_months, column):
-    """Value at a tabulated age, or None."""
-    return summary_value_at_age(load_summary(model_id, summary), age_months, column)
-
-
-def words(model_id, summary, age_months, column="Ey_median"):
-    """Expected word count at an age, rounded to a whole word (str for prose)."""
-    v = val(model_id, summary, age_months, column)
-    return "—" if v is None else f"{round(v):d}"
-
-
-def num(value, fmt="{:.0f}"):
-    """Format a value for prose, or an em dash when it is missing."""
-    return _num(value, fmt)
 
 
 def show_or_pending(df, what):
@@ -72,41 +29,9 @@ def show_or_pending(df, what):
     )
 
 
-# Cross-model DS/TD comparison artefacts (docs/report/figures/comparisons/,
-# synced from output/comparisons/). Schemas vary per file.
-COMP_ROOT = FIG_ROOT / "comparisons"
-
-
-def comp_load(name):
-    p = COMP_ROOT / f"{name}.csv"
-    return pd.read_csv(p) if p.exists() else None
-
-
-def comp_row(name, grid_col, grid_val):
-    """Row of a comparison table nearest a grid value, or None."""
-    return nearest_supported_row(comp_load(name), grid_col, grid_val)
-
-
-def band(row, prefix="d", fmt="{:.1f}", unit=""):
-    """A median with its 89% interval, for prose: `13.2 months (89% 12.2 to 14.2)`."""
-    if row is None:
-        return "—"
-    keys = [f"{prefix}_median", f"{prefix}_ci_lo", f"{prefix}_ci_hi"]
-    if any(k not in row or pd.isna(row[k]) for k in keys):
-        return "—"
-    mid, lo, hi = (float(row[k]) for k in keys)
-    tail = f" {unit}" if unit else ""
-    return f"{fmt.format(mid)}{tail} (89% interval {fmt.format(lo)} to {fmt.format(hi)})"
-
-
-def comp_band(name, grid_col, grid_val, prefix="d", fmt="{:.1f}", unit=""):
-    """`band` for the row of a comparison table nearest a grid value."""
-    return band(comp_row(name, grid_col, grid_val), prefix, fmt, unit)
-
-
 def counts_at(model_id, summary, ages, key="age_months"):
     """A posterior summary reduced to selected ages, with reporting column names."""
-    df = load_summary(model_id, summary)
+    df = _report.load_summary(model_id, summary)
     if df is None or key not in df.columns:
         return None
     return format_counts(df.loc[df[key].isin(ages)])

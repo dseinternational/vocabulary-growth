@@ -566,7 +566,7 @@ def marginal_ppc_by_sex_table(arms: dict[str, Arm], n_draws: int = 400, seed: in
         # `predict_new_study.py` uses, which mirrors the engine's own
         # unseen-child construction; indices 0 and 2 are the two intercepts.
         child = pns.draw_child_params(
-            posterior, arm.definition, "constant", pick, rng, (n_draws, subject.max() + 1)
+            posterior, "constant", pick, rng, (n_draws, subject.max() + 1)
         )
         eta_u = eta_u + child[..., 0][:, subject]
         eta_q = eta_q + child[..., 2][:, subject]

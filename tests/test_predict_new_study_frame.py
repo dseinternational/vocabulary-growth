@@ -137,9 +137,8 @@ def test_external_prediction_stays_within_implemented_likelihoods_and_age_grid()
 
 def test_single_outcome_child_variation_is_kept():
     post = xr.Dataset({"tau_subject": (("chain", "draw"), [[2.]])})
-    kind = pns.child_structure(post, pns.MODEL_REGISTRY["vg12"])
-    draws = pns.draw_child_params(post, pns.MODEL_REGISTRY["vg12"], kind, [0],
-                                  np.random.default_rng(30), (1, 10000))
+    kind = pns.child_structure(post)
+    draws = pns.draw_child_params(post, kind, [0], np.random.default_rng(30), (1, 10000))
     assert draws[0, :, 0].std() == pytest.approx(2, abs=.05)
 
 def test_visit_pairs_need_distinct_timepoints_in_chronological_order():

@@ -112,23 +112,23 @@ def _flat(posterior, name: str) -> np.ndarray:
 def _rho(posterior, draws) -> np.ndarray:
     """Child-effect correlation, or zero for a model that does not carry one.
 
-    VG09, VG10 and VG16 give a child independent comprehension and conversion
-    effects; VG20 and VG22 estimate the correlation between them. Treating an
-    absent ``rho_uq`` as zero is what those models assume, not a convenience.
+    For constant child effects, VG20, VG23 and VG26 estimate ``rho_uq``.
+    Models such as VG09 and VG10 assume independent intercepts. VG22 draws
+    its correlated effects directly from the factor loadings.
     """
     if "rho_uq" in posterior.data_vars:
         return np.clip(_flat(posterior, "rho_uq")[draws], -0.999, 0.999)
     return np.zeros(len(draws))
 
 
-def child_structure(posterior, definition) -> str:
+def child_structure(posterior) -> str:
     """Which child-effect form the fitted model carries.
 
     ``factor``  -- VG22: one rank-r draw supplies an intercept and a slope for
                    both outcomes, coupled through the fitted loading matrix.
     ``slope``   -- VG19: an independent 2x2 (intercept, slope) block per outcome.
-    ``constant``-- VG09/VG10/VG16/VG20: a time-constant pair, correlated only if
-                   the model estimates ``rho_uq``.
+    ``constant``-- a comprehension intercept and, where fitted, a spoken-share
+                   intercept. The pair is correlated if the model estimates ``rho_uq``.
     ``univariate`` -- one time-constant child effect on the outcome.
     ``none``    -- no child effects.
 
@@ -156,7 +156,7 @@ def child_ref_age(structure: str, definition) -> float:
     return 0.0
 
 
-def draw_child_params(posterior, definition, structure, draws, rng, shape):
+def draw_child_params(posterior, structure, draws, rng, shape):
     """Draw unseen children as ``(b0_u, b1_u, b0_q, b1_q)``, trailing axis 4.
 
     A time-constant child is the same object with both slopes at zero, so every
@@ -243,10 +243,10 @@ def _coverage_table(df: pd.DataFrame, group: str) -> pd.DataFrame:
 def engine_profile(posterior) -> dict:
     """Variable names for the engine that produced this trace.
 
-    The bivariate engines name the comprehension logit ``f_u_plot`` and carry a
-    conditional-ratio logit ``h_plot`` and two between-study scales. The
-    univariate engines (VG01-VG04, VG11, VG12) name theirs ``f_plot``, have one
-    outcome and, for the non-RE ones, no random effects at all.
+    Bivariate models use ``f_u_plot`` for comprehension and ``h_plot`` for
+    the spoken share. The supported univariate models (VG02, VG04 and VG12)
+    use ``f_plot`` for comprehension. Study scales are present only in
+    models with study effects.
     """
     v = set(posterior.data_vars)
     if "f_u_plot" in v:
@@ -296,7 +296,7 @@ def _study_draw(posterior, name, draws, rng, shape):
 def marginal_prediction(post, x_plot, frame, draws, rng, n_trials, definition):
     """Item 1: predict every row for an unseen child in an unseen study."""
     prof = engine_profile(post)
-    structure = child_structure(post, definition)
+    structure = child_structure(post)
     ref = child_ref_age(structure, definition)
     ages = frame["age"].to_numpy(dtype=float)
     f_u = _curve_draws(post, x_plot, frame, draws, prof, "f")
@@ -306,7 +306,7 @@ def marginal_prediction(post, x_plot, frame, draws, rng, n_trials, definition):
     n_child = int(codes.max()) + 1
 
     params = draw_child_params(
-        post, definition, structure, draws, rng, (n_draw, n_child)
+        post, structure, draws, rng, (n_draw, n_child)
     )
     du_child, dq_child = child_deltas(params[:, codes, :], ages, ref)
     du_study = _study_draw(post, prof["tau_u"], draws, rng, (n_draw, 1))
@@ -398,7 +398,7 @@ def study_offset(post, x_plot, frame, draws, n_trials, definition, n_nodes=25):
     frame's own visit structure, not the interval reported here.
     """
     prof = engine_profile(post)
-    structure = child_structure(post, definition)
+    structure = child_structure(post)
     ref = child_ref_age(structure, definition)
     ages = frame["age"].to_numpy(dtype=float)
     f_u = _curve_draws(post, x_plot, frame, draws, prof, "f").mean(axis=0)
@@ -406,7 +406,7 @@ def study_offset(post, x_plot, frame, draws, n_trials, definition, n_nodes=25):
 
     rng0 = np.random.default_rng(0)
     probe = draw_child_params(
-        post, definition, structure, draws, rng0, (len(draws), 400)
+        post, structure, draws, rng0, (len(draws), 400)
     )
     du_probe, dq_probe = child_deltas(probe, np.full(400, float(np.median(ages))), ref)
     t_su = float(du_probe.std()) if structure != "none" else 0.0
@@ -517,7 +517,7 @@ def within_child(
     prof = engine_profile(post)
     if not prof["bivariate"]:
         return pd.DataFrame(), pd.DataFrame()
-    structure = child_structure(post, definition)
+    structure = child_structure(post)
     if structure == "none":
         return pd.DataFrame(), pd.DataFrame()
     ref = child_ref_age(structure, definition)
@@ -561,7 +561,7 @@ def within_child(
             h1, h2 = at("h", 1), at("h", 2)
             ku1, ku2 = at("ku", 1), at("ku", 2)
             ks1, ks2 = at("ks", 1), at("ks", 2)
-            params = draw_child_params(post, definition, structure, d, rng, (m, nk))
+            params = draw_child_params(post, structure, d, rng, (m, nk))
             params[..., 0] += _study_draw(post, prof["tau_u"], d, rng, (m, nk))
             params[..., 2] += _study_draw(post, prof["tau_q"], d, rng, (m, nk))
             cu1, cq1 = child_deltas(params, a1[child], ref)

@@ -123,7 +123,7 @@ def offset_profile(post, x_plot, frame, draws, n_trials, definition, schemes, ma
     # same in every band, so the band likelihoods nest in the whole-frame one
     # and the ratio is a proper statistic; for a slope or factor structure it
     # is not, and the ratio is withheld rather than reported as if it were.
-    nested = pns.child_structure(post, definition) in ("constant", "univariate", "none")
+    nested = pns.child_structure(post) in ("constant", "univariate", "none")
     est, lo, hi, ll_whole = _offset(post, x_plot, frame, draws, n_trials, definition)
     out.update({"whole": est, "whole_lo": lo, "whole_hi": hi})
     for scheme in schemes:
@@ -365,7 +365,7 @@ def run_profile(args, root):
         )
         rec = {
             "model": key.upper(),
-            "structure": pns.child_structure(post, definition),
+            "structure": pns.child_structure(post),
             **rec,
         }
         records.append(rec)
@@ -397,7 +397,7 @@ def run_profile(args, root):
 def simulate_study(post, x_plot, frame, definition, truth_draw, rng, n_trials):
     """One study drawn from the model with ``frame``'s ages, children and visits."""
     prof = pns.engine_profile(post)
-    structure = pns.child_structure(post, definition)
+    structure = pns.child_structure(post)
     ref = pns.child_ref_age(structure, definition)
     ages = frame["age"].to_numpy(dtype=float)
     codes, _ = pd.factorize(frame["subject_id"])
@@ -409,7 +409,7 @@ def simulate_study(post, x_plot, frame, definition, truth_draw, rng, n_trials):
     }
     offset_u, offset_q = (float(pns._study_draw(post, prof[name], d, rng, (1,))[0])
                           for name in ("tau_u", "tau_q"))
-    params = pns.draw_child_params(post, definition, structure, d, rng, (1, n_child))[0]
+    params = pns.draw_child_params(post, structure, d, rng, (1, n_child))[0]
     du, dq = pns.child_deltas(params[codes], ages, ref)
     p = expit(curve["f"] + offset_u + du)
     q = expit(curve["h"] + offset_q + dq)

@@ -352,7 +352,7 @@ def to_marginal_idata(
     ll = marginal_subject_loglik(
         idata, analysis_df, spec, n_re_samples=n_re_samples, thin=thin, model=model
     )
-    n_chain, n_draw, n_subjects = ll.shape
+    n_subjects = ll.shape[2]
     post_thin = idata.posterior.isel(draw=slice(0, None, thin))
     return xr.DataTree.from_dict({
         "posterior": post_thin,

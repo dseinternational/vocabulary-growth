@@ -1,7 +1,7 @@
 # Vocabulary data - Spain
 
 > [!NOTE]
-> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and Claude Code/Opus 5.6 on 2026-12-23.
+> Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-12-26, and from Claude Code/Opus 5.6 on 2026-12-23.
 
 > [!NOTE]
 > Drafted by an LLM-based AI tool (Claude Code/Opus 5), from the source document and the data (2026-08-03).
@@ -71,12 +71,12 @@ First, **`gestured` is a total**, counting words gestured whether or not they ar
 
 Second, **`spoken_or_gestured` is a union, not an intersection.** "WORD PRODUCED + GESTURES ONLY" could be misread as "words produced by word *and* gesture only". The data rule that out: the column exceeds `min(spoken, gestured)` on all 186 Down syndrome rows, and is at least `spoken` on 186 of 186.
 
-The reading is also forced arithmetically, independently of the labels. If `spoken` and `gestured` were disjoint cells — the `nz_01`/`uk_07` convention — then `spoken_or_gestured = spoken + gestured` would hold identically on every row. It holds on only 52 of 186 (and 56 of 186 TD rows); the other 134 have a union strictly smaller than the sum, by a median of 7 words and up to 212. Those 52 are not a rival explanation: 17 have zero spoken words, so their overlap is arithmetically forced to zero, and the median spoken vocabulary among them is 2 words against 58 among the rest — the overlap appears exactly where a child says enough words for some to also be gestured.
+If `spoken` and `gestured` counted disjoint sets of words, `spoken_or_gestured = spoken + gestured` would hold on every row. It holds for 52 of the 186 children with Down syndrome and 56 of the 186 typically developing children. For the other 134 children with Down syndrome, the union is smaller than the sum by a median of 7 words and up to 212. Among the 52 children with Down syndrome and no recorded overlap, 17 have zero spoken words. The median spoken count is 2 words for the 52 children and 57.5 for the 134 with recorded overlap.
 
 The number of words expressed in _both_ modalities is therefore `spoken + gestured − spoken_or_gestured`. Among the Down syndrome children it is 0 for 52 and up to 212; for 6 of them every gestured word is also spoken. All 186 carry a non-zero gestural total.
 
 > [!NOTE]
-> Contrast `uk_07` and `nz_01`, where `spoken` and `signed` **are** disjoint cells and the additive identity does hold exactly (83 of 83 rows for uk_07). The same arithmetic test separates the two conventions, so it is worth running on any new source rather than reading the column names.
+> The [UK 07](vocab_data_uk_07.md) and [New Zealand](vocab_data_nz_01.md) source files record three separate counts. Their union is `spoken + signed + spoken_signed`, where the last term counts words expressed in both modalities. The pooled view adds that term to each modality to obtain the two totals.
 
 ### The matched-pair design
 
@@ -86,7 +86,9 @@ The number of words expressed in _both_ modalities is therefore `spoken + gestur
 
 The `vocab_combined` view admits the **Down syndrome children only** (`group = 'DS'`, 186 rows). The typically developing children are a Spanish-normed comparison sample on a different instrument from the Wordbank forms the TD reference pool draws on, so pooling them would change the defined Wordbank reference sample. The matched design is analysed separately. They remain in the `vocab_es_01` table for a matched-pair analysis.
 
-`gestured` becomes the view's **`signed`** column and `spoken_or_gestured` becomes **`produced`**. The symbolic gestures are a non-vocal expressive lexicon scored per word — the same **coding** the signing models (VG14, VG15 and the registered descendants of VG15) consume; its study terms (`delta_sign`, `delta_psi`) allow systematic level differences. They do not establish measurement equivalence or remove every effect of pooling ([`notes/202608281147`](../notes/202608281147-study-term-pooling-licence.md)). Like `uk_02` and `nz_01`, and unlike `uk_01` (see `SIGNED_ONLY_STUDIES`), the count is a **total**, covering words gestured whether or not they are also spoken, so it needs no item-level re-derivation to enter the pool on the same total-count footing. This makes es_01 the second-largest signing source in the pool at 185 usable signed observations, and its `produced` is a de-duplicated union recorded by the source itself rather than reconstructed (see the `model_vg18` docstring for how `produced` varies across sources). `produced` exceeds `spoken` by a mean of 28 words.
+`gestured` becomes the view's **`signed`** column. It already counts all words gestured, including those also spoken. The view retains 185 signed observations. The signing models use these per-word counts of symbolic gestures. Study terms such as `delta_sign` and `delta_psi` allow systematic level differences. They do not establish measurement equivalence or remove every effect of pooling ([pooling note](../notes/202608281147-study-term-pooling-licence.md)).
+
+`spoken_or_gestured` becomes **`produced`**. The source records this union directly. Across the 186 children with Down syndrome, `produced` exceeds `spoken` by a mean of 28 words. The [exploratory VG18 model](../src/vocab_growth/models/exploratory/vg18.py) explains how the definition of `produced` varies across sources.
 
 One caveat sits behind that mapping: the view masks the `signed` value of any row whose gestural total exceeds its own union, which is impossible (one row, see Known issues).
 

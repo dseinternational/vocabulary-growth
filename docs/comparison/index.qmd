@@ -32,7 +32,7 @@ format:
 ---
 
 ::: {.callout-note}
-Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-04, 2026-10-22 and 2026-12-12.
+Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-04, 2026-10-22, 2026-12-12 and 2026-12-26.
 
 Revised with assistance from Claude Code/Opus 5.5 on 2026-12-17 and Claude Code/Opus 5.6 on 2026-12-23.
 :::
@@ -54,7 +54,6 @@ Divergent transitions mean the sampler failed to traverse part of the posterior,
 This report compares the fitted Down syndrome (DS) and typically developing (TD) samples. It pairs draws from separately fitted posteriors to calculate differences and ratios. This assumes independent population-specific parameter distributions; separate datasets alone would not imply independence under every possible joint model. The resulting intervals are Monte Carlo estimates and retain the assumptions and limitations of both fits.
 
 ```{python}
-import numpy as np
 import pandas as pd
 from vocab_growth.comparison import nearest_supported_row
 
@@ -68,7 +67,7 @@ def _number(value, spec=".0f"):
     return "—" if pd.isna(value) else format(value, spec)
 
 
-def _hdi(m, lo, hi, dec=0):
+def _interval(m, lo, hi, dec=0):
     if any(pd.isna(value) for value in (m, lo, hi)):
         return "—"
     return f"{m:.{dec}f} [{lo:.{dec}f}, {hi:.{dec}f}]"
@@ -80,7 +79,7 @@ def band_at(df, idxcol, idxval, prefix, dec=0, cov_col=None, cov_min=0.80):
     if cov_col is not None and not r.get(cov_col, float("nan")) >= cov_min:
         return "—"
     m = r[f"{prefix}_median"]
-    return _hdi(m, r[f"{prefix}_ci_lo"], r[f"{prefix}_ci_hi"], dec)
+    return _interval(m, r[f"{prefix}_ci_lo"], r[f"{prefix}_ci_hi"], dec)
 
 
 def plain_at(df, idxcol, idxval, dec=0, cov_min=0.80):
@@ -88,7 +87,7 @@ def plain_at(df, idxcol, idxval, dec=0, cov_min=0.80):
     r = _nearest(df, idxcol, idxval)
     if not r.get("coverage", float("nan")) >= cov_min:
         return "—"
-    return _hdi(r["median"], r["ci_lo"], r["ci_hi"], dec)
+    return _interval(r["median"], r["ci_lo"], r["ci_hi"], dec)
 ```
 
 ## Method and scope
@@ -106,8 +105,10 @@ The [model inventory](https://github.com/dseinternational/vocabulary-growth/blob
 
 Each section states its target. Reference curves set study and child effects to zero; predictive distributions and child-variation summaries include the effects specified in their calculations. Restrict comparisons to the age or vocabulary range supported by both sides.
 
+Where a table gives a posterior median followed by square brackets, the brackets show an 89% interval. Peak learning-rate ages and signing milestones use highest-density intervals. Other comparisons use equal-tailed intervals.
+
 ::: {.callout-important}
-TD spoken estimates extend to 30 months and comprehension to 25 months. The joint comparator VG21 spans 8–22 months. A vocabulary level must also be reached within the supported range in enough posterior draws. Tables leave a cell blank where that coverage is below 0.80. Do not read a blank as a zero effect.
+TD spoken estimates extend to 30 months and comprehension to 25 months. The joint comparator VG21 spans 8–22 months. For comparisons at a given vocabulary level, at least 80% of posterior draws must reach that level within the supported range. A dash (—) marks an unavailable estimate, including insufficient or unknown coverage. It does not mean the difference is zero.
 :::
 
 ## Expected word counts
@@ -180,9 +181,9 @@ for outcome in ("understood", "spoken"):
     r = pk.loc[outcome]
     rows.append({
         "Outcome": outcome,
-        "DS peak (mo)": _hdi(r['peak_age_DS_median'], r['peak_age_DS_ci_lo'], r['peak_age_DS_ci_hi']),
+        "DS peak (mo)": _interval(r['peak_age_DS_median'], r['peak_age_DS_ci_lo'], r['peak_age_DS_ci_hi']),
         "DS censored": _number(r['peak_age_DS_boundary_frac'], ".0%"),
-        "TD peak (mo)": _hdi(r['peak_age_TD_median'], r['peak_age_TD_ci_lo'], r['peak_age_TD_ci_hi']),
+        "TD peak (mo)": _interval(r['peak_age_TD_median'], r['peak_age_TD_ci_lo'], r['peak_age_TD_ci_hi']),
         "TD censored": _number(r['peak_age_TD_boundary_frac'], ".0%"),
     })
 pd.DataFrame(rows).set_index("Outcome")
@@ -304,9 +305,9 @@ This is the predicted fraction of DS counts at or below the TD 10th-percentile c
 
 The distributions include new-child effects and count noise at the reference sex and zero study effect. Speech is drawn conditional on simulated comprehension. Each of up to 2,000 paired posterior draws uses 4,096 simulated children per population. These estimates have Monte Carlo error. At a fixed threshold the fraction's simulation standard error is at most 0.8 percentage points; estimating the TD threshold adds uncertainty. Discrete ties can put more than 10% of TD counts at or below that percentile. Check stability with larger simulation sizes before interpreting a small difference.
 
-![Fraction of DS below TD 10th centile, spoken](ds_td_below_td_p10_spoken.png){#fig-bp-s .lightbox fig-align="left"}
+![Fraction of DS spoken counts at or below the TD 10th centile](ds_td_below_td_p10_spoken.png){#fig-bp-s .lightbox fig-align="left"}
 
-![Fraction of DS below TD 10th centile, understood](ds_td_below_td_p10_understood.png){#fig-bp-u .lightbox fig-align="left"}
+![Fraction of DS understood counts at or below the TD 10th centile](ds_td_below_td_p10_understood.png){#fig-bp-u .lightbox fig-align="left"}
 
 ## Residual count variation
 
@@ -465,7 +466,7 @@ labels = {
 }
 pd.DataFrame([
     {"Milestone": lab,
-     "Estimate": _hdi(ms.loc[k, "median"], ms.loc[k, "ci_lo"], ms.loc[k, "ci_hi"], 1),
+     "Estimate": _interval(ms.loc[k, "median"], ms.loc[k, "ci_lo"], ms.loc[k, "ci_hi"], 1),
      "Draws reaching it": f"{ms.loc[k, 'draws_reaching']:.0%}",
      **({"Draws censored": f"{ms.loc[k, 'draws_censored']:.0%}"}
         if "draws_censored" in ms.columns else {})}
@@ -479,7 +480,7 @@ Counts and shares can peak at different ages. The sign-only count is the underst
 
 ![How DS expressive vocabulary is expressed](ds_signing_composition.png){#fig-ds-sign-comp .lightbox fig-align="left"}
 
-![Signed share and spoken share across age](ds_signing_share.png){#fig-ds-sign-share .lightbox fig-align="left"}
+![Share of expressive words signed only and share of understood words signed, by age](ds_signing_share.png){#fig-ds-sign-share .lightbox fig-align="left"}
 
 ![What counting sign adds to a child's own expressive vocabulary](ds_signing_uplift.png){#fig-ds-sign-uplift .lightbox fig-align="left"}
 
