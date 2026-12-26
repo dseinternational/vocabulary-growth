@@ -33,7 +33,11 @@ Sign-inclusive expressive gap (DS total expressive p_any via VG15)
     credit from non-speech modalities).
   * ``ds_td_sign_inclusive.csv``
 
-Distributional "how atypical" (not just the mean)
+Signing profile within DS (VG15)
+  * ``ds_signing_{composition,share,uplift}.{png,svg}``
+  * ``ds_signing_profile.csv`` and ``ds_signing_milestones.csv``
+
+Comparison with a reference percentile
   * ``ds_td_below_td_p10_{spoken,understood}.{png,svg}`` — fraction of DS
     children at/below the TD 10th centile word count vs age.
   * ``ds_td_below_td_p10.csv``
@@ -44,7 +48,7 @@ Peak learning-rate age (shift-vs-stretch diagnostic; CSV + console only)
 Usage::
 
     python scripts/compare_ds_td_expressive.py            # all sections
-    python scripts/compare_ds_td_expressive.py --verify   # self-checks then run
+    python scripts/compare_ds_td_expressive.py --verify   # self-checks only
 """
 
 from __future__ import annotations
@@ -312,8 +316,8 @@ def run_ds_signing_profile() -> None:
     }
     _merge_named(grid, **frames).to_csv(
         os.path.join(OUT_DIR, "ds_signing_profile.csv"), index=False)
-    _signing_milestones(grid, g).to_csv(
-        os.path.join(OUT_DIR, "ds_signing_milestones.csv"), index=False)
+    milestones = _signing_milestones(grid, g)
+    milestones.to_csv(os.path.join(OUT_DIR, "ds_signing_milestones.csv"), index=False)
 
     for a in (18, 24, 36, 48, 72):
         i = int(np.argmin(np.abs(grid - a)))
@@ -322,7 +326,7 @@ def run_ds_signing_profile() -> None:
               f"(x{np.median(uplift[:, i]):.2f}); sign-only share "
               f"{np.median(sign_only_share[:, i]):.0%}", flush=True)
     print("  hand-over milestones:", flush=True)
-    for _, m in _signing_milestones(grid, g).iterrows():
+    for _, m in milestones.iterrows():
         print(f"    {m['quantity']:<38} {m['median']:6.1f} "
               f"[{m['ci_lo']:.1f}, {m['ci_hi']:.1f}]  "
               f"(reached in {m['draws_reaching']:.0%} of draws; "
@@ -355,15 +359,15 @@ def run_ds_signing_profile() -> None:
 
 
 # ----------------------------------------------------------------------------
-# 4. Distributional: fraction of DS children below the TD 10th centile
+# 4. Fraction of DS counts at or below the TD 10th centile
 # ----------------------------------------------------------------------------
 def run_below_percentile() -> None:
-    print(f"\n=== BELOW TD p{PCT:.0f}: DS={C.model_label(DS_DISP_KEY)} (study + subject REs) ===",
+    print(f"\n=== AT OR BELOW TD p{PCT:.0f}: DS={C.model_label(DS_DISP_KEY)} (study + subject REs) ===",
           flush=True)
     rows = {}
     for outcome, td_key in (("spoken", TD_SPOKEN_KEY), ("understood", TD_UNDERSTOOD_KEY)):
-        a_ds, p_ds, k_ds, n = C.load_outcome_trajectory(DS_DISP_KEY, outcome)
-        a_td, p_td, k_td, n_td = C.load_outcome_trajectory(td_key, outcome)
+        a_ds, p_ds, _, n = C.load_outcome_trajectory(DS_DISP_KEY, outcome)
+        a_td, p_td, _, n_td = C.load_outcome_trajectory(td_key, outcome)
         if n != n_td:
             raise ValueError(f"n_trials mismatch {outcome}: {n} vs {n_td}")
         ia, ib = C.align_draws(p_ds.shape[0], p_td.shape[0], seed=SEED)
@@ -383,7 +387,7 @@ def run_below_percentile() -> None:
         fr["prediction_target"] = "new child; reference sex; zero study effect"
         rows[outcome] = fr
 
-        def panel(ax, fr=fr, outcome=outcome):
+        def panel(ax, fr=fr):
             _band(ax, fr, "age_months", f"DS at or below TD p{PCT:.0f}", COL_DS)
             ax.axhline(PCT / 100.0, color=COL_TD, lw=1.0, ls="--",
                        label=f"Nominal TD percentile ({PCT:.0f}%; discrete ties can exceed it)")
