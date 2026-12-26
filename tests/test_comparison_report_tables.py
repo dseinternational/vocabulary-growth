@@ -3,7 +3,6 @@
 
 """Execute the report's table cells to check support and missing-result handling."""
 
-import ast
 import re
 from pathlib import Path
 
@@ -11,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from vocab_growth.comparison import nearest_supported_row, summarise_draws
+from vocab_growth.comparison import summarise_draws
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -140,19 +139,25 @@ def test_total_spread_cell_reads_the_producer_schema(comparison, tmp_path, monke
     assert capsys.readouterr().out.count("Pending.") == 4
 
 
-@pytest.mark.parametrize("age", [7, 30, np.nan])
-@pytest.mark.parametrize("path", ["docs/paper/_paper_data.qmd", "docs/report/_report_data.qmd"])
-def test_prose_does_not_quote_an_endpoint_for_an_unsupported_age(age, path):
-    source = "\n".join(_cells(path))
-    function = next(node for node in ast.parse(source).body
-                    if isinstance(node, ast.FunctionDef) and node.name == "comp_row")
-    namespace = {"pd": pd, "nearest_supported_row": nearest_supported_row,
-                 "comp_load": lambda name: pd.DataFrame(
-        {"age": [8, 18, 25], "d_median": [1, 100, 200]}
-    )}
-    exec(compile(ast.Module(body=[function], type_ignores=[]), "paper-comp-row", "exec"), namespace)
-    assert namespace["comp_row"]("fixture", "age", age) is None
-    assert namespace["comp_row"]("fixture", "age", 25)["d_median"] == 200
+def test_paper_counts_show_only_requested_ages_present_in_the_summary(tmp_path, monkeypatch):
+    from vocab_growth.models.definitions import VG20
+
+    paper = tmp_path / "paper"
+    paper.mkdir()
+    monkeypatch.chdir(paper)
+    namespace = {}
+    exec("\n".join(_cells("docs/paper/_paper_data.qmd")), namespace)
+    counts_at = namespace["counts_at"]
+    assert counts_at("VG20", "posterior_summary_u", [24]) is None
+
+    directory = tmp_path / "report" / "figures" / f"{VG20.model_id}-{VG20.config_name}"
+    directory.mkdir(parents=True)
+    pd.DataFrame({"age_months": [24, 36], "Ey_median": [20.2, 40.1]}).to_csv(
+        directory / "posterior_summary_u.csv", index=False
+    )
+    assert counts_at("VG20", "posterior_summary_u", [7, 30, 48, np.nan]) is None
+    table = counts_at("VG20", "posterior_summary_u", [24, 30, 48])
+    assert table.to_dict("records") == [{"Age (mo)": 24, "Expected": 20}]
 
 
 def test_shared_lookup_retains_support_guard_and_first_row_ties(comparison):
