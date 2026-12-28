@@ -458,52 +458,24 @@ def render_calibration_section(directory: str = ".") -> None:
 
     overall, level = overall_calibration(table)
     has_discrete_reference = "expected_mid_pit_variance" in table.columns
+    print(f"Nominal predictive coverage is **{level:.0%}**. ", end="")
     if has_discrete_reference:
         print(
-            f"Predictive coverage is reported at the **{level:.0%}** nominal level, "
-            "the outer interval this fit tabulated. The outcome is a discrete "
-            "count, so a perfectly calibrated model does *not* show coverage "
-            f"exactly {level:.0%} or a PIT variance of "
-            f"{UNIFORM_PIT_VARIANCE:.3f} (the continuous-uniform value): discrete "
-            "intervals cover at least their nominal mass, and the deterministic "
-            "mid-PIT is under-dispersed wherever the predictive mass concentrates "
-            "on few counts (the young-age bands full of zeros). The **calibrated "
-            "coverage** and **calibrated PIT variance** columns give the values a "
-            "perfectly calibrated model would show for these observations, "
-            "computed from this fit's own predictive draws — read the empirical "
-            "columns against those, not against the nominal level or "
-            f"{UNIFORM_PIT_VARIANCE:.3f}. A PIT mean near 0.5 still indicates "
-            "little systematic bias; coverage above its calibrated reference with "
-            "PIT variance below its calibrated reference means the predictive "
-            "distribution is wider than the data warrant.\n"
+            "For discrete counts, compare observed coverage and PIT variance with the "
+            "calibrated columns computed from this fit’s predictive draws, not against "
+            "the nominal level and the continuous uniform variance. Ties can raise coverage "
+            "and reduce mid-PIT variance, especially when many counts are zero.\n"
         )
     else:
-        # A table written before the discrete reference existed: state the
-        # continuous benchmark, with the discreteness caveat it needs.
         print(
-            f"Predictive coverage is reported at the **{level:.0%}** nominal "
-            "level, the outer interval this fit tabulated. A well-calibrated "
-            f"model has coverage near {level:.0%}, a PIT mean near 0.5, and a "
-            f"PIT variance near {UNIFORM_PIT_VARIANCE:.3f} (the variance of a "
-            "standard uniform) — but the outcome is a discrete count, so even a "
-            "perfectly calibrated model shows some over-coverage and a PIT "
-            "variance below that value, most visibly in bands where the "
-            "predictive mass concentrates on few counts. This fit predates the "
-            "calibrated discrete reference columns (refit to produce them), so "
-            "small departures in that direction are not evidence of "
-            "miscalibration.\n"
+            "This table predates the calibrated discrete reference. Discrete counts can give "
+            "coverage above the nominal level and mid-PIT variance below the continuous "
+            f"uniform value of {UNIFORM_PIT_VARIANCE:.3f}.\n"
         )
-    # The caveat travels with the numbers. Without it a reader of this page alone
-    # would take over-coverage as evidence that the reported intervals are
-    # conservative for a new child, which these in-sample checks cannot support.
     print(
-        "These are **in-sample** checks: the replications condition on parameters "
-        "that these same observations informed, so some over-coverage and an "
-        "under-dispersed PIT are expected even for a well-specified model. That "
-        "direction is therefore *not* evidence that the reported intervals are "
-        "conservative for a new child — read these numbers for comparison across "
-        "outcomes and ages, and for gross misfit. The out-of-sample counterpart is "
-        "the LOO/ELPD comparison.\n"
+        "A PIT mean near 0.5 suggests little systematic bias. These checks use the same "
+        "observations that informed the fit. High in-sample coverage is not evidence that "
+        "intervals for a new child are too wide. The LOO scores below assess held-out terms.\n"
     )
     print(format_calibration(overall).to_markdown(index=False))
     print("\n: Predictive calibration pooled over ages {#tbl-calibration-overall}\n")
