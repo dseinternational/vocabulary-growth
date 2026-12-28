@@ -3,13 +3,15 @@
 > [!NOTE]
 > Revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-08, and from Claude Code/Opus 5.6 on 2026-12-23.
 
-Each `docs/models/vgNN/index.qmd` is copied into a fit's output directory and rendered there. The template explains the model; the fit supplies its numbers. This guide replaces the former template-review checklist, which is retained in Git history.
+Each `docs/models/vgNN/index.qmd` is copied into a fit's output directory and rendered there. Each page reports one fit. Open with the question, the outcomes and the few assumptions that distinguish this model. Keep the explanation to a few sentences.
+
+Keep prose beside the result it helps interpret. A reader needs to know whose count an interval describes, which observations inform an estimate and what a check can reveal. Leave derivations, model history, decisions about the paper and earlier runs in the [model inventory](README.md), [prior guide](PRIORS.md), [reporting plan](reporting-plan.md) or [dated notes](../../notes/README.md). Use absolute repository links from standalone reports.
 
 ## Keep measurements in their source files
 
 Read prior settings, fitted quantities, sample sizes and diagnostics at render time. Do not copy them into template prose. Use the shared report cells or display the exported table beside the explanation.
 
-Prose should explain structure, interpretation and limits. A statement about a fitted direction, such as a positive correlation, also needs current evidence. Generate it from the fit or make it conditional. If a historical result is necessary, name the date and fit so the reader cannot mistake it for a current estimate.
+Generate statements about the direction or size of an association from the fit. Keep warnings, failed checks and gaps in the evidence visible. Put secondary material such as individual parameter prior plots, full tables and smoothed copies of figures behind descriptive, expandable summaries.
 
 ## Shared report cells
 
@@ -34,20 +36,20 @@ Other shared helpers supply convergence caveats and predictive calibration. Foll
 
 Some report cells read files generated after sampling. `scripts/prior_vs_posterior.py --table --model <key>` writes the prior-to-posterior comparison, and `scripts/emit_factor_correlation.py` writes VG22's implied correlation matrix. Generate these before `--render-only`. A missing-file message is a request for an artefact, not evidence that the check passed.
 
-The bivariate models with child effects share `_bivariate_re_body.qmd`. Keep model-specific claims in each model's page. The reporting pipeline copies shared `_*.qmd` includes beside the rendered template.
+The reporting pipeline copies shared `_*.qmd` includes beside the rendered template. Use `_data.qmd`, `_diagnostics.qmd` and `_predictive_assessment.qmd` for the common checks. The univariate, bivariate and signing reports also share sections where their engines supply the same outputs. Keep model-specific estimates and any calls to the sensitivity and recovery matrices in the individual template.
 
 ## Report order
 
-1. AI attribution, sampling banner, purpose, model summary and reading routes.
-2. Model diagram and a short glossary of terms used on the page.
-3. Statistical structure, prior settings, rationale and prior predictive checks.
-4. Data composition and descriptive summaries.
-5. Convergence verdict, diagnostics and prior-to-posterior comparison.
-6. Findings, expected trajectories, predictions and monthly tables.
-7. Sensitivity and recovery evidence, predictive calibration and out-of-sample assessment.
+1. AI attribution, sampling banner, brief model description, fit summary and reading routes. Make the diagram and glossary available here.
+2. Prior settings, any dependence on the sample and prior predictive checks.
+3. Data composition and the observations supporting model-specific estimates.
+4. Convergence verdict and warnings, parameter diagnostics, sampler plots and prior-to-posterior comparison.
+5. Findings, expected trajectories and distributions of possible counts where available.
+6. Posterior predictive checks, monthly estimates and any estimates by sex.
+7. Predictive calibration and out-of-sample assessment, then sensitivity and recovery evidence where available.
 8. Limits on interpretation and use.
 
-Keep these section IDs when changing headings, because reading routes link to them: `sec-priors`, `sec-prior-predictive`, `sec-frame`, `sec-diagnostics`, `sec-findings`, `sec-predictions`, `sec-monthly`, `sec-calibration`, `sec-loo`, `sec-robustness`, `sec-limits` and, on joint pages, `sec-spoken-given-understood`. Put a navigation anchor on a plain wrapping div when a callout cannot carry it.
+Keep the section IDs tested in `tests/test_report_template_pages.py`, including `sec-ppc` for the posterior predictive checks. Put a navigation anchor on a plain wrapping div when a callout cannot carry it.
 
 ## Explain the quantity being shown
 

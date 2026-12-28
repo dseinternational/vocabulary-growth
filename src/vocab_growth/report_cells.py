@@ -130,21 +130,13 @@ def render_sampling_banner(directory: str = ".") -> None:
 
     print('::: {.callout-warning title="Warning: Preliminary model output"}')
     print()
-    print(
-        "This model output is preliminary and likely to change as the model "
-        "evolves and further data are received."
-    )
-    print()
     effort = ""
     if chains is not None and draws is not None:
         effort = f" ({chains:,} chains × {draws:,} draws per chain)"
     print(f"This model was fitted in **{label}** configuration{effort}.")
     if approximate:
         print()
-        print(
-            "It was **not** fitted at reporting quality, so these results are "
-            "more approximate than a full reporting-quality fit."
-        )
+        print("This model was **not** fitted at reporting quality.")
     print(":::")
 
 
@@ -1467,25 +1459,17 @@ HELD_OUT_CHECKS: tuple[HeldOutCheck, ...] = (
                 "vg11", "vg12", "vg21", "vg23", "vg26",
             }
         ),
-        "refits the model with each fold's children removed from the likelihood "
-        "and scores their counts with the unseen children's effects integrated "
-        "over their fitted distribution (for the typically developing reference "
-        "models, `--holdout-unit study` holds out a whole study instead and "
-        "integrates its offset the same way)",
+        "scores held-out children after refitting (or a held-out study for TD references)",
     ),
     HeldOutCheck(
         "scripts/loso_compare.py",
         frozenset({"vg07", "vg08", "vg09"}),
-        "approximates leave-one-child-out from the fitted model's draws by "
-        "importance sampling, without refitting, and so carries Pareto "
-        "diagnostics of its own",
+        "approximates leave-one-child-out by importance sampling",
     ),
     HeldOutCheck(
         "scripts/wave_forward_score.py",
         frozenset({"vg16", "vg25"}),
-        "refits the model with each fold's children's later waves held out and "
-        "scores them, against the same model with its cross-lag removed "
-        "(`--holdout-unit child` holds out the whole child instead)",
+        "compares models with and without the lag on later visits or held-out children",
     ),
 )
 
@@ -1541,11 +1525,7 @@ def _held_out_check_sentence(manifest: dict) -> str:
             else " It scores the registered model, not this sensitivity arm, so its "
             "results do not describe this fit."
         )
-    return (
-        sentence
-        + " Results, where a check has been run, are written to the comparisons "
-        "output rather than to this page."
-    )
+    return sentence
 
 
 def render_loo_section(directory: str = ".") -> None:
@@ -1564,11 +1544,7 @@ def render_loo_section(directory: str = ".") -> None:
 
     read = read_csv(os.path.join(directory, "loo_summary.csv"))
     if read.status == "missing":
-        print(
-            "_No leave-one-out summary for this fit (`loo_summary.csv` absent — "
-            "it was added on 2026-08-16, so fits made before then need a refit "
-            "to produce it)._"
-        )
+        print("_No leave-one-out summary is available for this fit._")
         return
     if read.status == "invalid":
         print(
@@ -1585,110 +1561,50 @@ def render_loo_section(directory: str = ".") -> None:
     # Lagged models and single-outcome models both report one row. Only the
     # latter holds out every observed outcome for that administration.
     labels = set(table.get("outcome", pd.Series(dtype=str)).astype(str))
-    scale_sentences = (
-        "`elpd_loo` is that estimate on the log scale: **higher is better**, "
-        "and it is only meaningful when compared with another model fitted to "
-        "the same observations — it has no absolute interpretation on its own. "
-        "`p_loo` is the effective number of parameters, a measure of how much "
-        "flexibility the fit is using.\n"
-    )
     if len(table) == 1 and not labels:
-        print("This summary does not name its held-out unit. " + scale_sentences)
+        print("This summary does not name its held-out unit.\n")
     elif len(table) == 1 and labels.isdisjoint({"all", ADMINISTRATION_LABEL}):
         label = next(iter(labels))
         print(
-            f"This row scores the **{label}** likelihood term. "
-            "The model retains the other observed outcomes and any observed history "
-            "used as predictors. A score for a complete administration or for a later "
-            "assessment of the same child answers a different question. " + scale_sentences
+            f"This row scores the **{label}** likelihood term conditional on the other "
+            "observed outcomes and the history used as predictors.\n"
         )
     elif len(table) == 1:
         print(
-            "Leave-one-out cross-validation estimates how well this model would "
-            "predict an observation it had not seen. An observation here is a single "
-            "**administration** of a checklist — repeated administrations of the "
-            "same child are separate observations — so this is "
-            "leave-one-administration-out: it scores prediction of another "
-            "administration like those in the frame, possibly from a child or study "
-            "the model has already seen, not generalisation to a new child or "
-            "study. " + scale_sentences
+            "Each checklist is held out separately, so this is leave-one-administration-out. "
+            "Other visits by the same child can still inform the fit.\n"
         )
     else:
-        # `emit_loo_summary` writes the label into an `outcome` column -- the
-        # name predates there being anything in the table that is not one.
         has_administration_row = ADMINISTRATION_LABEL in labels
         print(
-            "Leave-one-out cross-validation estimates how well this model would "
-            "predict an observation it had not seen. This model carries a separate "
-            "likelihood term for each outcome, and the table below reports a "
-            "separate estimate for each of them, so **each per-outcome row is "
-            "leave-one-likelihood-term-out for that outcome, not "
-            "leave-one-administration-out**. The difference is not a technicality "
-            "here, because the expressive outcomes are nested inside "
-            "comprehension: the trial count of the spoken (and, where present, "
-            "signed) likelihood on a row *is* that administration's observed "
-            "words-understood count. Holding out a spoken term therefore scores "
-            "prediction of the spoken count **conditional on the same "
-            "administration's observed comprehension**, which is a conditional "
-            "estimand rather than the prediction of a withheld administration. "
-            "And on a paired row, holding out the understood term leaves that "
-            "same observed comprehension count in the spoken term's denominator, "
-            "so the held-out value has not left the conditioning set and the two "
-            "rows are not independent held-out units. Compare per-outcome scores only "
-            "when both models score the same observations with the same conditioning "
-            "information. " + scale_sentences
+            "For each outcome, leave-one-out holds out one likelihood term. On paired rows "
+            "the spoken score is conditional on the same administration's observed comprehension. "
+            "Holding out comprehension leaves that count in the spoken denominator.\n"
         )
         if has_administration_row:
             print(
-                f"The **{ADMINISTRATION_LABEL}** row is the one that can be: it "
-                "sums every likelihood factor belonging to one administration "
-                "into a single held-out case, so a paired administration is one "
-                "observation with one importance weight rather than two, and "
-                "nothing of the held-out row remains in the conditioning set. "
-                "Repeated administrations of the same child are still separate "
-                "cases, so it scores prediction of another administration like "
-                "those in the frame — not generalisation to a new child, which "
-                "is what grouped leave-one-subject-out answers. It is the row to "
-                "read as this model's predictive accuracy, and the one to compare "
-                "against another model of the same administrations.\n"
+                f"The **{ADMINISTRATION_LABEL}** row combines all likelihood terms for a visit "
+                "under one importance weight. Other visits by the same child can still inform "
+                "the fit, so this score cannot establish accuracy for a new child.\n"
             )
         else:
-            print(
-                "This summary has **no administration-level row**. It reports only the "
-                "conditional outcome scores.\n"
-            )
+            print("There is **no administration-level row** for this fit.\n")
         if {"psi", "conc"} <= parameters:
-            # The joint sign/speech engine is the only one that adds
-            # Dirichlet-Multinomial composition terms, and `psi` (the Plackett
-            # odds ratio) with `conc` (the composition concentration) is the
-            # pair only it samples, so their presence identifies the model
-            # without the report cell having to be told which model it is in.
-            composition = (
-                "Two further likelihood terms — the within-understood four-cell "
-                "composition and the within-produced three-cell composition — are "
-                "excluded from every **per-outcome** row above, because a "
-                "Dirichlet-Multinomial over cells is not the per-observation "
-                "Beta-Binomial the other terms are. Those are precisely the terms "
-                "that identify the sign–speech association $\\psi$."
+            print(
+                "The per-outcome scores exclude the cross-tabulations that inform the "
+                "sign–speech association $\\psi$. "
+                + (
+                    "The administration score includes them and measures joint prediction. "
+                    "It cannot isolate accuracy for $\\psi$.\n"
+                    if has_administration_row
+                    else "No score here assesses $\\psi$.\n"
+                )
             )
-            if has_administration_row:
-                print(
-                    composition
-                    + " They **are** included in the administration row, which is "
-                    "why that row is the only one that scores $\\psi$ at all: a "
-                    "cross-tabulation row's composition factor is summed into the "
-                    "same held-out case as its words-understood factor, rather "
-                    "than left in the conditioning set.\n"
-                )
-            else:
-                print(
-                    composition
-                    + " **$\\psi$ is therefore not scored by leave-one-out at all** in "
-                    "this fit. A cross-tabulation row does still contribute its "
-                    "words-understood term, so the words-understood row holds out "
-                    "one of that row's two factors while leaving its composition "
-                    "factor in the conditioning set.\n"
-                )
+    print(
+        "Higher `elpd_loo` indicates better prediction. Compare scores only for the "
+        "same observations with the same conditioning information. `p_loo` estimates "
+        "the effective number of parameters.\n"
+    )
 
     display = table.copy()
     for column in ("elpd_loo", "se", "p_loo", "good_k_threshold"):
@@ -1710,19 +1626,14 @@ def render_loo_section(directory: str = ".") -> None:
     else:
         unusable = None
     print(
-        "The Pareto $k$ counts say whether that estimate can be trusted. "
-        "Leave-one-out here is approximated by importance sampling rather than "
-        "by refitting the model without each observation in turn, and the "
-        "approximation degrades for observations the model finds surprising. "
-        "Counts are against the threshold in the table, which ArviZ sets from "
-        "the sample size.\n"
+        "Pareto $k$ measures the reliability of the importance-sampling approximation. "
+        "The table gives the threshold for these draws.\n"
     )
     if unusable is None or total == 0:
         print("The Pareto $k$ counts are unavailable or empty; reliability cannot be assessed.")
     elif unusable == 0:
         print(
-            f"For this fit **every one of the {total:,} observations is within "
-            "the threshold**, so the estimate above is reliable."
+            f"For this fit **every one of the {total:,} observations is within the threshold**."
         )
     else:
         share = unusable / total
@@ -1745,12 +1656,9 @@ def render_loo_section(directory: str = ".") -> None:
         }:
             print()
             print(
-                "High Pareto k diagnoses an unreliable importance-sampling approximation; "
-                "it does not by itself invalidate the prediction question or establish model misfit. "
-                "Removing an observation can change a child's estimated effect substantially. "
-                "Exact refits or a suitable alternative are needed to assess the same holdout. "
-                "Holding all of a child's rows out instead asks about a new child. Choose the "
-                "holdout unit from the intended use; child effects alone do not decide it. "
+                "Removing one visit can change the estimated child effect substantially. "
+                "High Pareto $k$ alone cannot establish poor model fit. Exact refits can "
+                "assess the same prediction question. Holding out a child tests a different one. "
                 + _held_out_check_sentence(read_manifest(directory))
             )
 
@@ -1812,13 +1720,6 @@ def render_robustness_matrix(model_id: str, *, directory: str = ".") -> None:
     Reads ``robustness_matrix_<model>.csv`` from ``scripts/compare_sensitivity.py``.
     The guidance follows the verdict rules in ``sensitivity.compare.summarise``.
     """
-    print(
-        "Sensitivity variants refit the model under changed assumptions. The table "
-        "compares their reported quantities with this fit's 89% intervals and records "
-        "missing or unsuitable comparisons. This is a screen for sensitivity to the "
-        "tested choices, not proof that all assumptions are harmless."
-    )
-    print()
     matrix = _read_comparison(
         directory, f"sensitivity/robustness_matrix_{model_id.lower()}"
     )
@@ -1844,25 +1745,13 @@ def render_robustness_matrix(model_id: str, *, directory: str = ".") -> None:
         ],
     )
     print(
-        "Read the `verdict` column first. It asks whether each of a variant's estimates "
-        "falls inside this fit's 89% interval. **Robust** means that every checked "
-        "estimate did and that neither fit carries a sampling caveat. It does not "
-        "establish equivalence or rule out smaller changes that matter for a particular "
-        "use. **Sensitive** means that at least one checked estimate fell outside, so what "
-        "this page says about the quantities it names depends on that assumption. When "
-        "every estimate stayed inside but either fit carries a sampling caveat, the "
-        "verdict says so and does not call the variant robust. `n_within_ci` counts how "
-        "many of the `n_checked` estimates fell inside. `max_abs_delta` is the largest "
-        "change in any estimate, in that quantity's own units."
+        "**Robust** means every checked variant estimate fell inside this fit’s 89% interval "
+        "and neither fit had a sampling caveat. **Sensitive** means at least one checked "
+        "estimate fell outside. The largest change is in the named quantity’s own units.\n"
     )
-    print()
     print(
-        "A row that was not assessed is not evidence either way, and its `status` gives "
-        "the reason. The variant may not have been fitted, may have failed its "
-        "convergence gate, may not be a verified match for this fit, or may lack some of "
-        "the quantities or ages this fit reports (`partial-coverage`). A `stale-baseline` "
-        "row was scored against an earlier fit of this model, dated in "
-        "`baseline_fit_utc`. Recompute it before reading its verdict beside the others."
+        "Check the status before interpreting a verdict. A missing or incomplete comparison "
+        "cannot establish robustness. A `stale-baseline` row refers to an earlier fit."
     )
 
 
@@ -1875,15 +1764,6 @@ def render_recovery_matrix(
     table follows the replicates that matrix scored, so a file an earlier run left
     beside it is never shown as a current result.
     """
-    print(
-        "Parameter recovery simulates a dataset from the model at a known parameter "
-        "draw, refits the model to it through the same pipeline, and asks whether the "
-        "posterior covers the truth it was generated from. A replicate is assessed only "
-        "if its own fit's convergence is confirmed. A handful of replicates is indicative "
-        "only: it can reveal a gross problem, and it cannot certify that the posterior is "
-        "calibrated."
-    )
-    print()
     key = model_id.lower()
     matrix = _read_comparison(directory, f"recovery/recovery_matrix_{key}")
     if matrix is None:
@@ -1905,8 +1785,9 @@ def render_recovery_matrix(
         ],
     )
     print(
-        "The pooled row counts correlated targets from the assessed replicates, so its "
-        "coverage is descriptive and does not estimate long-run interval coverage."
+        "Coverage is the share of simulated values recovered by the fitted intervals. "
+        "Only converged replicates count. The pooled row combines correlated targets, "
+        "so a few replicates give only a spot check."
     )
     if not quantities:
         return
@@ -2013,8 +1894,7 @@ def render_child_correlation(independent: str, *, directory: str = ".") -> None:
         "understand",
         "below": "lies entirely **below** zero. In this model, children who understand "
         "more than expected for their age tend to say a smaller share of what they "
-        "understand. Earlier fits pointed the other way, so investigate this before "
-        "reporting it",
+        "understand",
         "spans": "**spans** zero, so this fit does not distinguish the correlation from "
         f"the independence that {independent} assumes",
     }[side]
@@ -2047,92 +1927,49 @@ def render_reading_routes(
     recovery: bool = False,
     loo: bool = True,
 ) -> None:
-    """Route families, practitioners and researchers through a standalone report.
-
-    ``role`` is the page's stated reporting role. Development, candidate and
-    superseded pages direct families and practitioners to ``instead`` or the
-    model of record in the inventory.
-    """
+    """Identify the reporting role and link to the evidence available on this page."""
     if role not in READING_ROLES:
         raise ValueError(f"unknown reading role {role!r}; expected one of {sorted(READING_ROLES)}")
 
-    print('::: {.callout-tip title="Three ways to read this page"}')
-    print()
     if role in {"development", "candidate", "superseded"}:
-        what = {
-            "development": "a development step",
-            "candidate": "a candidate that is not yet a model of record",
-            "superseded": "a superseded model",
+        status = {
+            "development": "Development model",
+            "candidate": "Candidate model",
+            "superseded": "Superseded model",
         }[role]
-        target = f" **{instead}**" if instead else " the model of record named in the inventory"
-        print(
-            f"This page describes {what}. It is written for **researchers** following how the "
-            f"model family was built. **Families and practitioners** should read{target} instead: "
-            "nothing on this page is a reported number, and its own callouts say so."
-        )
-        print()
-        print(":::")
+        target = f"**{instead}**" if instead else "the model of record in the inventory"
+        print(f"**{status}.** For reported estimates, see {target}.")
         return
 
-    reference = role == "reference"
-    if reference:
-        print(
-            "**Families.** This is a typically-developing *reference* curve — a comparison "
-            "scale for the Down syndrome pages, not a target any child should meet. If you "
-            "are here from one of those pages, the [expectations table](#sec-predictions) "
-            "shows the same quantities on the same scale; the note "
-            "[Reading this page for one child](#sec-one-child) says what the ranges mean."
-        )
-    else:
-        print(
-            "**Families.** Start with the [expectations tables](#sec-predictions): expected "
-            "words at each age, and the range a single child might fall in. Then read "
-            "[Reading this page for one child](#sec-one-child), which says what those "
-            "ranges do and do not mean for the child you know. Everything else on this "
-            "page is how the numbers were made."
-        )
-    print()
-    practitioner = [
-        "**Practitioners.** The [expectations tables](#sec-predictions) carry the "
-        "single-child ranges and the probability of scoring at or below common "
-        "thresholds"
+    if role == "reference":
+        print("**Typically developing reference.** These estimates provide a comparison between samples.")
+        print()
+    links = [
+        "[Estimates by age](#sec-predictions)",
+        "[Interpreting the intervals](#sec-one-child)",
     ]
     if joint:
-        practitioner.append(
-            "; [Receptive to expressive](#sec-spoken-given-understood) maps a child's "
-            "words understood to the words spoken the model expects"
-        )
+        links.append("[Speech and comprehension](#sec-spoken-given-understood)")
     if signing:
-        practitioner.append(
-            "; [What signing is worth to the child](#what-signing-is-worth-to-the-child) gives the "
-            "sign-only vocabulary and what counting sign adds"
-        )
-    practitioner.append(
-        ". The [monthly tables](#sec-monthly) show, in their `n_obs` column, where the "
-        "evidence runs out."
-    )
-    print("".join(practitioner))
-    print()
-    researcher = [
-        "**Researchers.** [Priors](#sec-priors) (the table is read from the fit's manifest), "
-        "[Diagnostics](#sec-diagnostics) with the rendered verdict and the prior-to-posterior "
-        "contraction table"
-    ]
+        links.append("[Sign-only words](#what-signing-is-worth-to-the-child)")
+    links.extend([
+        "[Monthly estimates](#sec-monthly)",
+        "[Priors](#sec-priors)",
+        "[Diagnostics](#sec-diagnostics)",
+        "[Posterior checks](#sec-ppc)",
+    ])
     if loo:
-        researcher.append(", [Out-of-sample prediction](#sec-loo)")
+        links.append("[Out-of-sample prediction](#sec-loo)")
     if robustness:
-        researcher.append(", [Robustness](#sec-robustness)")
+        links.append("[Robustness](#sec-robustness)")
     if recovery:
-        researcher.append(" and parameter recovery")
-    researcher.append(", then [Limits](#sec-limits).")
-    print("".join(researcher))
-    print()
-    print(":::")
+        links.append("[parameter recovery](#sec-recovery)")
+    links.append("[Limits](#sec-limits)")
+    print(" · ".join(links))
 
 
 def render_family_notes(directory: str = ".") -> None:
-    """Explain checklist counts, predictive ranges and the sample's scope.
-    """
+    """Explain checklist counts, predictive ranges and the sample's scope."""
     manifest = read_manifest(directory)
     definition = (manifest.get("model") or {}).get("definition") or {}
     population = definition.get("population")
@@ -2146,49 +1983,30 @@ def render_family_notes(directory: str = ".") -> None:
     # filter error. The anchor the reading routes link to therefore goes on a
     # plain wrapping div, and the callout inside it stays unlabelled.
     print("::: {#sec-one-child}")
-    print('::: {.callout-note title="Reading this page for one child"}')
+    print('::: {.callout-note collapse="true" title="Interpreting the intervals"}')
     print()
-    print(
-        f"**What a count is.** Every number here is a parent- or carer-reported checklist "
-        f"count, placed on {inventory} so that different studies' checklists can be "
-        "compared. Some children completed the full reference checklist; other "
-        "studies used shorter forms on the same scale."
-    )
+    print(f"Caregivers reported checklist counts, expressed here on {inventory}.")
     print()
-    if child:
+    if "psi" in present:
         print(
-            "**What the spread means.** Two kinds of range appear below. The narrower one is "
-            "uncertainty about the *typical* child's curve. The wider one — the single-child "
-            "range — is where individual children actually fall, and it is the one to read for "
-            "a child you know. Children of the same age differ from one another far more than "
-            "the average curve moves between ages, so a child outside the inner range is not "
-            "unusual, and a child outside the outer range is uncommon rather than wrong."
+            "The age tables show uncertainty in expected counts for the reference profile. "
+            "They cannot tell us the range of possible scores for one child."
+        )
+    elif child:
+        print(
+            "Use the predictive interval for the single-child range of possible counts on one "
+            "assessment. A score outside the interval for the reference curve is not unusual."
         )
     else:
         print(
-            "**What the spread means.** The ranges below describe where one more checklist "
-            "from this pooled sample might fall. This model does not separate differences "
-            "between children from differences between studies or between visits, so read "
-            "the width as the spread of administrations, not as a clean statement about "
-            "how much children differ."
+            "Predictive intervals describe the spread of administrations. This model combines "
+            "variation between children, studies and visits."
         )
     print()
     if population == "td":
-        print(
-            "**Nobody is being ranked.** This is a typically-developing *reference*, not a "
-            "target — what a different population did. It is not a norm any child is "
-            "expected to meet and not a goal for an individual child; a gap between the two "
-            "curves is a description, not a deficit to be closed on a timetable."
-        )
+        print("The typically developing sample is a *reference*, not a target for an individual child.")
     else:
-        print(
-            "**Nobody is being ranked.** These curves describe a pooled research sample of "
-            "children with Down syndrome from several countries and studies — not the "
-            "population, and not a norm. A child below the curve is not behind a standard; "
-            "a child above it is not ahead of one. The curves say what these children did, "
-            "with the range that came with it."
-        )
-    print()
+        print("This pooled research sample of children with Down syndrome is not a norm.")
     print(":::")
     print(":::")
 
@@ -3079,18 +2897,10 @@ def render_conditional_production_check(directory: str = ".") -> None:
         return
 
     print(
-        "**What the curve above is, and is not.** Its horizontal axis is age re-expressed "
-        "as the reference child's expected comprehension (zero study and child effects), "
-        "and its vertical axis is the population ratio at that same age. It describes how "
-        "the two population trajectories move together as children get older. It is "
-        "**not** the share of their comprehension that children who understand a given "
-        "number of words actually speak: that quantity conditions on the child's own "
-        "count, mixes every child who reached it at any age and every study that "
-        "contributed one. Its difference from the reference curve depends on the "
-        "selected ages, studies and child effects; no fixed direction follows "
-        "from conditioning alone."
+        "The curve pairs the reference child’s expected comprehension and spoken share at "
+        "the same age. It is **not** the share spoken by children with that observed "
+        "comprehension count.\n"
     )
-    print()
 
     manifest = read_manifest(directory)
     frame, reason = _verified_frame(manifest)
@@ -3145,14 +2955,10 @@ def render_conditional_production_check(directory: str = ".") -> None:
         print("_Too few observed children near any level the curve covers to set beside it._")
         return
     print(
-        ": Observed children are those with a usable spoken count and an understood count "
-        "within ±10% of the level, rebuilt from the current data through the loader rules "
-        "the fit used and verified to hash to the frame this fit recorded. The observed "
-        "column describes these children near that level and mixes ages and studies. The "
-        "curve describes the reference ratio at the age its expected comprehension reaches "
-        "that level. Population comparisons must state which of these questions they ask. "
-        "Observed conditional comparisons also need to account for each group's ages, "
-        "study composition and measurement rules. Differences alone do not establish causes."
+        ": The observed group has a recorded spoken count and comprehension within ±10% "
+        "of the stated level. Population comparisons must state which of these questions they ask "
+        "and account for each group's ages, study composition and measurement rules. "
+        "Differences alone do not establish causes."
     )
 
 
@@ -3378,24 +3184,16 @@ def render_sex_section(
             print("| " + " | ".join(cells) + " |")
         print()
         print(
-            ": Where one more child of that age would fall, as a girl and as a boy: the median "
-            "and the range nine in ten such children are expected to fall in. Each draw "
-            "samples one new child's own effect and gives that child both sexes, then draws "
-            "an administration's count for each, so the two columns differ by the sex "
-            "coefficient and by the count's own administration-to-administration noise — "
-            "not by being different children."
+            ": Median and 89% predictive interval for one assessment. Each draw uses the "
+            "same child effects for both sexes and draws the two counts separately."
         )
         print()
 
     print(
         "::: {.callout-note title=\"How sex enters this model\"}\n\n"
-        "Sex is a covariate, not a restriction: no administration is dropped. A child "
-        "whose sex is not recorded sits at the midpoint between girls and boys on the "
-        "logit scale, which is also where every population figure on this page is "
-        "drawn, so those figures describe a sex-balanced child rather than this pool's "
-        "own mix of girls and boys. "
+        "Children with unrecorded sex remain in the fit at the logit midpoint. "
         + _sex_coverage_sentences(directory)
-        + " The difference is also assumed constant on the logit scale across age.\n:::"
+        + "\n:::"
     )
 
 

@@ -844,7 +844,8 @@ def test_hierarchical_fits_distinguish_approximation_from_prediction_target(tmp_
     fit = _loo_fit(tmp_path, [row], parameters=("eta_u", "tau_subj_u"))
     report_cells.render_loo_section(str(fit))
     out = capsys.readouterr().out
-    assert "Choose the holdout unit from the intended use" in out
+    assert "High Pareto $k$ alone cannot establish poor model fit" in out
+    assert "Holding out a child tests a different" in out
     assert "wrong unit of prediction" not in out
     # With no manifest the page cannot say which check covers it, and says so
     # rather than naming one.
@@ -1013,12 +1014,9 @@ def test_multi_outcome_loo_is_not_labelled_leave_one_administration_out(
     fit = _loo_fit(tmp_path, _MULTI_OUTCOME_ROWS, parameters=("eta_u", "eta_s"))
     report_cells.render_loo_section(str(fit))
     out = capsys.readouterr().out
-    assert (
-        "each per-outcome row is leave-one-likelihood-term-out for that "
-        "outcome, not leave-one-administration-out" in out
-    )
+    assert "For each outcome, leave-one-out holds out one likelihood term" in out
     assert "conditional on the same administration's observed comprehension" in out
-    assert "not independent held-out units" in out
+    assert "Holding out comprehension leaves that count in the spoken denominator" in out
     # Still usable for model comparison -- the finding is about the label, not
     # about the number, and a reader must not be sent away from a valid check.
     assert "same observations with the same conditioning information" in out
@@ -1035,10 +1033,10 @@ def test_an_administration_row_is_named_as_the_one_to_read(tmp_path, capsys):
     fit = _loo_fit(tmp_path, rows, parameters=("eta_u", "eta_s"))
     report_cells.render_loo_section(str(fit))
     out = capsys.readouterr().out
-    assert f"The **{ADMINISTRATION_LABEL}** row is the one that can be" in out
-    assert "one importance weight rather than two" in out
+    assert f"The **{ADMINISTRATION_LABEL}** row combines all likelihood terms for a visit" in out
+    assert "one importance weight" in out
     # And it must not claim generalisation it does not have.
-    assert "not generalisation to a new child" in out
+    assert "cannot establish accuracy for a new child" in out
     assert "no administration-level row" not in out
 
 
@@ -1054,8 +1052,10 @@ def test_a_joint_fit_with_an_administration_row_scores_psi(tmp_path, capsys):
     fit = _loo_fit(tmp_path, rows, parameters=("psi", "conc", "eta_u"))
     report_cells.render_loo_section(str(fit))
     out = capsys.readouterr().out
-    assert "They **are** included in the administration row" in out
-    assert "not scored by leave-one-out at all" not in out
+    assert "per-outcome scores exclude the cross-tabulations" in out
+    assert "administration score includes them" in out
+    assert "cannot isolate accuracy for $\\psi$" in out
+    assert "No score here assesses" not in out
 
 
 def test_joint_composition_fits_say_psi_is_unscored(tmp_path, capsys):
@@ -1064,8 +1064,8 @@ def test_joint_composition_fits_say_psi_is_unscored(tmp_path, capsys):
     fit = _loo_fit(tmp_path, _MULTI_OUTCOME_ROWS, parameters=("psi", "conc", "eta_u"))
     report_cells.render_loo_section(str(fit))
     out = capsys.readouterr().out
-    assert "association $\\psi$. **$\\psi$ is therefore not scored by leave-one-out at all**" in out
-    assert "composition factor in the conditioning set" in out
+    assert "per-outcome scores exclude the cross-tabulations" in out
+    assert "No score here assesses $\\psi$" in out
 
 
 def test_multi_outcome_fits_without_composition_terms_omit_the_psi_note(
@@ -1553,14 +1553,22 @@ def test_family_notes_read_population_and_hierarchy_from_the_fit(tmp_path, capsy
     assert "*reference*" in out and "not a target" in out
 
 
-def test_reading_routes_send_non_researchers_away_from_a_development_step(capsys):
+def test_signing_age_tables_do_not_promise_individual_predictions(tmp_path, capsys):
+    fit = _fit(tmp_path, definition={"population": "ds"}, parameters=("psi", "tau_subj_u"))
+    report_cells.render_family_notes(str(fit))
+    out = capsys.readouterr().out
+    assert "uncertainty in expected counts" in out
+    assert "single-child range" not in out
+
+
+def test_reading_routes_name_the_alternative_to_a_development_step(capsys):
     report_cells.render_reading_routes("development", instead="VG20")
     out = capsys.readouterr().out
     assert "**VG20**" in out
     assert "#sec-predictions" not in out
 
 
-def test_reading_routes_offer_three_routes_on_a_model_of_record(capsys):
+def test_reading_routes_link_to_the_evidence_on_a_model_of_record(capsys):
     report_cells.render_reading_routes(
         "record", joint=True, signing=True, robustness=True, recovery=True
     )
@@ -1568,7 +1576,7 @@ def test_reading_routes_offer_three_routes_on_a_model_of_record(capsys):
     for anchor in (
         "#sec-predictions", "#sec-one-child", "#sec-spoken-given-understood",
         "#what-signing-is-worth-to-the-child", "#sec-monthly", "#sec-priors", "#sec-diagnostics",
-        "#sec-loo", "#sec-robustness", "#sec-limits",
+        "#sec-ppc", "#sec-loo", "#sec-robustness", "#sec-recovery", "#sec-limits",
     ):
         assert anchor in out, anchor
     assert "parameter recovery" in out

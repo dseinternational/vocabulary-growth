@@ -1,5 +1,5 @@
 ---
-title: "Model VG24: Correlated child effects on comprehension, speech and sign - children with Down syndrome"
+title: "VG24 · Association between children’s signed and spoken shares — children with Down syndrome"
 
 date: now
 date-format: "YYYY-MM-DD HH:mm:ss Z"
@@ -35,11 +35,9 @@ format:
 <!-- Robustness section added with assistance from Claude Code/Opus 5.5 on 2026-12-06. -->
 
 ::: {.callout-note}
-Drafted by an LLM-based AI tool (Claude Code/Opus 5). The robustness section was revised with assistance from Claude Code/Opus 5.5.
-:::
+Drafted with assistance from Claude Code/Opus 5. The robustness section was revised with assistance from Claude Code/Opus 5.5.
 
-::: {.callout-note}
-The tables and figures describe the fit named in the banner. Model structure alone does not establish the direction or size of an association.
+Revised with assistance from OpenAI Codex/GPT-6.
 :::
 
 ```{python}
@@ -50,9 +48,11 @@ from vocab_growth.report_cells import render_sampling_banner
 render_sampling_banner()
 ```
 
-VG24 is VG15 with three added parameters. VG15 gives each child three deviations — one on the comprehension trajectory, one on the production ratio $q$, one on the signed ratio $r$ — and draws them independently, which fixes at zero every relationship between them. VG24 replaces that assumption with a free $3 \times 3$ correlation and lets the data answer. VG15 is nested exactly at the identity.
+## Model
 
-VG24 supplies the between-child correlation $\rho_{sign\,q}$. It asks whether children with persistently larger signed shares also have larger spoken shares of understood words. The same child-effect block estimates $\rho_{uq}$ and $\rho_{u\,sign}$. VG15 retains the reporting role for signing trajectories and total expressive vocabulary.
+VG24 estimates whether children who consistently sign a larger share of understood words also speak a larger share. The correlation $\rho_{sign\,q}$ links those child offsets. Each can also correlate with the child’s comprehension offset.
+
+Beta-Binomial models describe comprehension and the spoken and signed shares of understood words. The age curves include smooth Gaussian process terms, study and child offsets and sex. Dirichlet-Multinomial models use study and sex effects without child offsets to estimate overlap from cross-tabulations.
 
 ```{python}
 #| echo: false
@@ -70,31 +70,40 @@ from vocab_growth.report_cells import render_reading_routes
 render_reading_routes('record', signing=True, robustness=True, recovery=True)
 ```
 
-![The model's structure. VG24 differs from VG15 in the child-effect block alone.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_model_glossary
 
-## Why this model, and why not a cross-lag {#sec-why}
+render_model_glossary("VG24")
+```
 
-Earlier work examined several different associations. The table gives their definitions and source records, not interchangeable estimates.
+<details>
+<summary>Model diagram</summary>
 
-| Source | Quantity |
-| --- | --- |
-| `notes/202608160930-early-signing-and-later-speech.md` | Prospective: signed share predicts *later* spoken vocabulary, holding earlier speech and comprehension fixed |
-| `notes/202608141500-sign-speech-additivity-and-cross-lag.md` §3 | Concurrent between-child association at matched comprehension and age |
-| Gate 1 for this model | Correlation of VG15's own fitted child intercepts |
+![Arrows show dependencies between model quantities.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
 
-These analyses differ in sample and target. VG24 estimates the persistent child-effect correlation within its own observation model. A descriptive correlation of estimated child effects is not the same estimate with uncertainty fully propagated.
+</details>
 
-VG25 adds an earlier-signing predictor to VG24. A population-relative lag can mix persistent differences between children with change within children. A within-child baseline changes that target, but does not by itself prove a causal or purely within-child interpretation. The earlier claim that temporary deviations have no persistence was withdrawn after the lag-wave correction.
+[Model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md) · [Prior guide](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/PRIORS.md)
 
-## What identifies each correlation {#sec-support}
+## Priors {#sec-priors}
 
-::: {.callout-important}
-## Not every child in the frame informs every correlation
+The signing trend has an adjustable middle anchor. The full curve can peak elsewhere. The prior for $\psi$ draws on observed cross-tabulations, so agreement with it offers limited independent evidence.
 
-VG15's child shifts enter the **marginal** likelihoods only. The four-cell and produced-cell Dirichlet-Multinomials are fed population and study marginals with no child shift — deliberately, so that the child block cannot pull the association $\psi$ onto a thinly identified random effect. A consequence is that $\rho_{sign\,q}$ is identified by the children who contribute **both** a signed and a spoken marginal, not by all of the children in the frame, and $\rho_{u\,sign}$ likewise.
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_priors_table
 
-Extending the child shifts into the cell likelihoods would bring the `es_01`, `uk_07` and `nz_01` children in, but it changes what $\psi$ means and is a separate proposal, not a variant of this one.
-:::
+render_priors_table()
+```
+
+{{< include _signing_priors.qmd >}}
+
+{{< include _data.qmd >}}
+
+### Evidence for each correlation {#sec-support}
 
 ```{python}
 #| label: correlation-support
@@ -136,204 +145,16 @@ try:
             f"{len(_both) / _total:.1%} of {_total:,} |"
         )
     print()
-    print(
-        ": Read at render time from this fit's own stored data. A correlation "
-        "estimated on a minority of the frame is not thereby wrong, but its "
-        "interval is the interval that subset supports, and it should not be "
-        "described as a property of the whole pool."
-    )
+    print(": Children with observations of both outcomes in the fitted data.")
 except Exception as _exc:  # noqa: BLE001 - a report must not fail on a missing trace
     print(f"_Support table unavailable: {type(_exc).__name__}._")
 ```
 
-::: {.callout-warning}
-## The reporter confound, stated up front
-
-A parent can report several outcomes on the same questionnaire. Shared reporting or occasion effects may contribute to the fitted correlations because the graph has no separate terms for them. The direction and size of that contribution are not established.
-
-Read the correlations as associations under this model, with reporting and measurement assumptions included. They do not isolate a biological trait or the effect of teaching signs.
-:::
-
-## How to read this report
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_model_glossary
-
-render_model_glossary("VG24")
-```
-
-## Priors {#sec-priors}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_priors_table
-
-render_priors_table()
-```
-
-Every prior is VG15's, unchanged, including the three child-effect scales: $\tau_{subj,u}$, $\tau_{subj,q}$ and $\tau_{subj,sign}$ keep their $\mathrm{HalfNormal}(1.5)$ priors and their per-child meaning, so VG15's and VG24's are directly comparable. The one addition is the LKJ concentration on the correlation, $\eta = 2$ — a gentle pull toward independence, so that a correlation has to be evidenced rather than assumed. A prior that made a large correlation cheap would be assuming the answer to the question the model was built to ask.
-
-::: {.callout-note}
-## $\eta = 2$ here is not quite $\eta = 2$ in VG20
-
-VG24 uses the same LKJ concentration as VG20 and VG23, but its three-dimensional block gives a different marginal correlation prior. Under LKJ($\eta$) on an $n \times n$ matrix, $(\rho+1)/2$ follows $\mathrm{Beta}(\eta+(n-2)/2,\eta+(n-2)/2)$. Read the prior table and sensitivity checks before treating comparisons as prior-matched.
-:::
-
-### Understood trajectory
-
-![Prior on the understood GP length-scale parameter. The model maps it into its age-domain units.](ell_unit_u_dist.png){#fig-ell-u .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the straight-line understood trend, on the logit scale.](eta_u_dist.png){#fig-eta-u .lightbox fig-align="left"}
-
-![Prior on the proportion of words understood at the low age anchor.](p_slope_low_u_dist.png){#fig-slope-low-u .lightbox fig-align="left"}
-
-![Prior on the proportion of words understood at the high age anchor.](p_slope_hi_u_dist.png){#fig-slope-hi-u .lightbox fig-align="left"}
-
-### Production ratio
-
-![Prior on the production-ratio GP length-scale parameter. The model maps it into its age-domain units.](ell_unit_q_dist.png){#fig-ell-q .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the straight-line production-ratio trend, on the logit scale.](eta_q_dist.png){#fig-eta-q .lightbox fig-align="left"}
-
-![Prior on the fraction of understood words that are spoken at the low age anchor.](p_slope_low_q_dist.png){#fig-slope-low-q .lightbox fig-align="left"}
-
-![Prior on the fraction of understood words that are spoken at the high age anchor.](p_slope_hi_q_dist.png){#fig-slope-hi-q .lightbox fig-align="left"}
-
-### Signed ratio
-
-![Prior on the signed GP length-scale parameter. The model maps it into its age-domain units.](ell_unit_sign_dist.png){#fig-ell-sign .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the tent mean, on the logit scale.](eta_sign_dist.png){#fig-eta-sign .lightbox fig-align="left"}
-
-![Prior on the signed ratio at the young anchor age.](p_slope_low_sign_dist.png){#fig-sign-low .lightbox fig-align="left"}
-
-![Prior on the signed ratio at the peak anchor — the height of the hump.](p_slope_mid_sign_dist.png){#fig-sign-mid .lightbox fig-align="left"}
-
-![Prior on the signed ratio at the old anchor age.](p_slope_hi_sign_dist.png){#fig-sign-hi .lightbox fig-align="left"}
-
-### Dispersion
-
-![Prior on the floor of the understood dispersion parameter.](kappa_min_u_dist.png){#fig-kappa-min-u .lightbox fig-align="left"}
-
-![Prior on the excess understood dispersion at the younger reference age.](kappa_excess_young_u_dist.png){#fig-kappa-excess-young-u .lightbox fig-align="left"}
-
-![Prior on the excess understood dispersion at the older reference age.](kappa_excess_old_u_dist.png){#fig-kappa-excess-old-u .lightbox fig-align="left"}
-
-![Prior on the floor of the spoken dispersion parameter.](kappa_min_s_dist.png){#fig-kappa-min-s .lightbox fig-align="left"}
-
-![Prior on the excess spoken dispersion at the younger reference age.](kappa_excess_young_s_dist.png){#fig-kappa-excess-young-s .lightbox fig-align="left"}
-
-![Prior on the excess spoken dispersion at the older reference age.](kappa_excess_old_s_dist.png){#fig-kappa-excess-old-s .lightbox fig-align="left"}
-
-![Prior on the floor of the signed dispersion parameter.](kappa_min_sign_dist.png){#fig-kappa-min-sign .lightbox fig-align="left"}
-
-![Prior on the intercept of the signed dispersion's age term.](a_kappa_sign_dist.png){#fig-a-kappa-sign .lightbox fig-align="left"}
-
-![Prior on the magnitude of the signed dispersion's age slope.](b_kappa_mag_sign_dist.png){#fig-b-kappa-mag-sign .lightbox fig-align="left"}
-
-### Association and concentration
-
-![Prior on the sign–speech association on the log-odds-ratio scale. Mass to the right of zero is prior belief in positive association.](log_psi_dist.png){#fig-log-psi .lightbox fig-align="left"}
-
-![Prior on the Dirichlet-Multinomial concentration.](log_conc_dist.png){#fig-log-conc .lightbox fig-align="left"}
-
-## Prior predictive checks {#sec-prior-predictive}
-
-![Understood trajectories drawn from the priors.](prior_samples_u.png){#fig-prior-u .lightbox fig-align="left"}
-
-![Spoken trajectories drawn from the priors.](prior_samples_s.png){#fig-prior-s .lightbox fig-align="left"}
-
-![Signed trajectories drawn from the priors.](prior_samples_sign.png){#fig-prior-sign .lightbox fig-align="left"}
-
-![Signed ratio $r(a)$ drawn from the priors — the fraction of understood words that are signed.](prior_samples_r.png){#fig-prior-r .lightbox fig-align="left"}
-
-![Production ratio $q(a)$ drawn from the priors — the fraction of understood words that are spoken.](prior_samples_q.png){#fig-prior-q .lightbox fig-align="left"}
-
-![Total expressive probability drawn from the priors, before any association has been estimated.](prior_samples_p_any.png){#fig-prior-p-any .lightbox fig-align="left"}
-
-::: {.callout-note}
-These figures plot **population-level** trajectories, which exclude study and child effects by construction. They therefore cannot exercise the correlated child block, and no reading of them can validate it — the same limitation [#233](https://github.com/dseinternational/vocabulary-growth/issues/233) recorded for VG19's and VG20's prior figures. The correlation's prior is checked in the priors table above and in `tests/test_joint_correlated_subject_re.py`, which samples it from the density and pins its marginals.
-:::
-
-## Data {#sec-frame}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_frame_composition
-
-render_frame_composition()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_reference_child_calibration
-
-render_reference_child_calibration()
-```
-
-```{python}
-import pandas as pd
-
-descriptive_stats = pd.read_csv("descriptive_statistics.csv", index_col=0)
-descriptive_stats
-```
-
-::: {.callout-note}
-
-The normality tests in this table are reported for completeness. They are not a check on the model: the outcomes are bounded counts, which are not expected to be normally distributed, and the model does not assume that they are.
-
-:::
-
-## Diagnostics {#sec-diagnostics}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_convergence_caveats
-
-render_convergence_caveats()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_diagnostic_verdict
-
-render_diagnostic_verdict()
-```
-
-::: {.callout-note}
-The child block is sampled as one joint object rather than as three independent scales, so its geometry is not VG15's. A correlation near $\pm 1$ makes the covariance near-singular and is the failure mode to watch for in the energy and pair plots; limited learning may leave a posterior close to its prior. Neither pattern replaces the full convergence and sensitivity assessment.
-:::
-
-![Energy distribution of the sampler. Compare the distributions alongside BFMI and the other sampling diagnostics; overlap alone does not establish reliable sampling.](energy_plot.png){#fig-energy .lightbox fig-align="left"}
-
-![Sampled values over time for each chain. Chains should look like indistinguishable noise around a stable level.](trace_plot.png){#fig-trace .lightbox fig-align="left"}
-
-![Pairwise joint posteriors for the prioritised parameters. Strong ridges show posterior dependence and can reveal trade-offs between parameters.](pair_plot.png){#fig-pair .lightbox fig-align="left"}
-
-![Marginal posterior distributions for the sampled and derived parameters.](posterior_plot.png){#fig-posterior .lightbox fig-align="left"}
-
-### Prior to posterior {#sec-contraction}
-
-Contraction compares posterior and prior standard deviations. Also inspect shifts in location and shape; unchanged width does not mean the data supplied no information.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_prior_posterior_contraction
-
-render_prior_posterior_contraction()
-```
+{{< include _diagnostics.qmd >}}
 
 ## Findings {#sec-findings}
 
-### The three child-effect correlations
+### Correlations between children’s persistent differences
 
 ```{python}
 #| label: correlations
@@ -355,20 +176,14 @@ if _side is not None:
         "above": "lies entirely **above** zero. In this model, children who sign a larger "
         "share of the words they understand also tend to say a larger share of them",
         "below": "lies entirely **below** zero. In this model, children who sign a larger "
-        "share of the words they understand tend to say a smaller share of them. Reconcile "
-        "this with the prospective result before reporting it",
+        "share of the words they understand tend to say a smaller share of them",
         "spans": "**spans** zero, so this fit does not distinguish the correlation from the "
         "independence VG15 assumes",
     }[_side]
-    print(": VG15 fixes all three at zero.")
-    print()
-    print(
-        "**$\\rho_{sign\\,q}$ is the number this model exists to estimate.** Its 89% "
-        f"equal-tailed interval {_reading}. Read it with the reporter confound and the support "
-        "table above: the model has no informant term, and the children who contribute both a "
-        "signed and a spoken marginal identify this correlation."
-    )
+    print(r": The 89% equal-tailed interval for $\rho_{sign\,q}$ " + _reading + ".")
 ```
+
+### Vocabulary by age
 
 ```{python}
 #| echo: false
@@ -378,6 +193,8 @@ from vocab_growth.report_cells import render_headline_quantities
 render_headline_quantities()
 ```
 
+### Variation between studies and children
+
 ```{python}
 #| echo: false
 #| output: asis
@@ -385,12 +202,6 @@ from vocab_growth.report_cells import render_variation_table
 
 render_variation_table()
 ```
-
-Three comparisons are worth making once there are numbers, and none is automatic:
-
-- **Against VG15**, which is nested at the identity. The population trajectories and the association $\psi$ should sit close, but agreement is an empirical stability check rather than a correctness invariant — correlation changes nonlinear subject-marginal expectations, and refitting can legitimately reallocate fixed effects and marginal scales.
-- **Against VG20**, which estimates $\rho_{uq}$ on the same population under the same $\eta$ but on the bivariate frame, without any signing information. A difference between VG20's $\rho_{uq}$ and VG24's is a statement about the frames and the third outcome, not about the populations.
-- **Against the three descriptive results** in @sec-why. VG24 estimates the third of them; it neither confirms nor contradicts the first two, and the report should say which is which rather than presenting one number as the answer to all three questions.
 
 ```{python}
 #| echo: false
@@ -400,113 +211,19 @@ from vocab_growth.report_cells import render_family_notes
 render_family_notes()
 ```
 
-## Posterior vocabulary summaries {#sec-predictions}
+{{< include _signing_counts.qmd >}}
 
-These tables describe the reference child, with study and child effects set to zero.
+{{< include _signing_association.qmd >}}
 
-### Words understood
+{{< include _signing_checks.qmd >}}
 
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_expectations_table
+{{< include _signing_monthly.qmd >}}
 
-render_expectations_table("u")
-```
+{{< include _sex.qmd >}}
 
-### Words spoken
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_expectations_table
-
-render_expectations_table("s")
-```
-
-### Words signed
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_expectations_table
-
-render_expectations_table("sign")
-```
-
-## Association psi {#sec-psi}
-
-![Posterior distribution of the sign–speech association. Mass to the right of 1 is evidence of positive association.](psi_posterior.png){#fig-psi .lightbox fig-align="left"}
-
-$\psi$ is a **within-child, within-understood** association between saying a word and signing it. $\rho_{sign\,q}$ is a **between-child** association between persistent standings. They are different quantities and can legitimately have different signs: children who sign more may say less at a given moment while the children who sign more overall are also the children who say more overall. VG24 is the first model to carry both, which is what makes stating the distinction possible rather than theoretical.
-
-::: {.callout-note}
-The child shifts do not enter the cell likelihoods that identify $\psi$, so $\psi$ is estimated from the same information here as in VG15. A material move in $\psi$ between the two fits is therefore something to explain, not something to expect.
-:::
-
-![The four sign/speech states as fractions of comprehension, against age. The four curves sum to one at every age.](four_cell_composition.png){#fig-four-cell .lightbox fig-align="left"}
-
-## Total expressive vocabulary {#sec-total-expressive}
-
-![Total expressive vocabulary under the fitted association and under independence. Independence is a comparison assumption, not a general upper bound.](p_any_identified_vs_bound.png){#fig-p-any .lightbox fig-align="left"}
-
-## What signing is worth to the child {#what-signing-is-worth-to-the-child}
-
-![Expressive vocabulary split into sign-only, sign-and-speech and speech-only word counts.](signing_composition_words.png){#fig-signing-composition .lightbox fig-align="left"}
-
-![What counting sign adds to a child's own expressive vocabulary, as a multiple of the speech-only count.](signing_uplift.png){#fig-signing-uplift .lightbox fig-align="left"}
-
-![The signed ratio against the production ratio, with uncertainty intervals.](signed_vs_spoken_rate.png){#fig-rates .lightbox fig-align="left"}
-
-## Posterior predictive checks {#sec-ppc}
-
-![Observed against predicted totals for the four within-understood cells, one panel per source, with predictive intervals.](four_cell_ppc_by_source.png){#fig-four-cell-ppc .lightbox fig-align="left"}
-
-![Observed against predicted totals for `nz_01`'s three within-produced cells, with predictive intervals.](nz01_produced_cell_ppc.png){#fig-nz01-ppc .lightbox fig-align="left"}
-
-## Expected vocabulary by month {#sec-monthly}
-
-![Expected words understood by month.](expected_counts_by_month_u.png){#fig-monthly-u .lightbox fig-align="left"}
-
-![Expected words spoken by month.](expected_counts_by_month_s.png){#fig-monthly-s .lightbox fig-align="left"}
-
-![Expected words signed by month.](expected_counts_by_month_sign.png){#fig-monthly-sign .lightbox fig-align="left"}
-
-## By sex {#sec-sex}
-
-This model carries sex as a covariate on comprehension, the production ratio and the signed ratio, so its expected vocabularies can be read for a girl or a boy of a given age as well as for a child of unrecorded sex ([#324](https://github.com/dseinternational/vocabulary-growth/issues/324)). Unlike the child effects, the three coefficients also enter the cross-tab compositions that identify $\psi$, so the association is read conditional on the child's sex; the definition's `sex_effect_sigma` field records why. This engine draws no new-child counts at query ages, so the by-sex tables carry expected vocabulary only.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_sex_section
-
-render_sex_section()
-```
-
-## Predictive calibration {#sec-calibration}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.models.calibration import render_calibration_section
-
-render_calibration_section()
-```
-
-## Out-of-sample prediction {#sec-loo}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_loo_section
-
-render_loo_section()
-```
+{{< include _predictive_assessment.qmd >}}
 
 ## Robustness {#sec-robustness}
-
-Five variants are registered ([#415](https://github.com/dseinternational/vocabulary-growth/issues/415)). Three are the data-handling checks VG15 also runs: `dse-native-only`, `us01-masked-production-reinstated` and `ie02-comprehension-masked`. `dse-native-only` keeps far less of the signing evidence than the others: on the 2026-12-06 frame it retained 153 of 1,707 rows and 47 of the 146 children with signed counts, all from `uk_02` and `uk_06`. A **sensitive** verdict there can reflect that lost information rather than the 810-word reference assumption the arm tests. Two change the LKJ concentration of the child-correlation block. `eta-tight` ($\eta = 4$) pulls each correlation harder toward zero, so it is the variant that would show $\rho_{sign\,q}$ depending on the prior rather than the data. `eta-flat` ($\eta = 1$) asks whether $\eta = 2$ shrinks the reported magnitudes. On this 3×3 block the marginal prior standard deviation of each correlation is 0.32, 0.41 and 0.50 at $\eta$ = 4, 2 and 1.
 
 ```{python}
 #| echo: false
@@ -516,7 +233,7 @@ from vocab_growth.report_cells import render_robustness_matrix
 render_robustness_matrix("VG24")
 ```
 
-### Parameter recovery
+### Parameter recovery {#sec-recovery}
 
 ```{python}
 #| echo: false
@@ -528,8 +245,4 @@ render_recovery_matrix("VG24")
 
 ## Limits {#sec-limits}
 
-- **The correlations are model-conditional associations in observed child standing, not persistent-ability correlations.** The graph contains no informant, same-administration or measurement-error term, so shared parent-reporting tendency can contribute to the fitted associations. The confound is stated at the top of this page because it is not removable by anything in this model.
-- **$\rho_{sign\,q}$ and $\rho_{u\,sign}$ rest on a subset of the frame**, quantified in @sec-support. The interval each carries is the interval that subset supports.
-- **Signing is very nearly a study-level property.** A binary signer/non-signer contrast is not identifiable in this pool, which is why the model estimates a correlation among continuous child standings rather than a group difference. Study random intercepts absorb between-study level, so the correlation is estimated within studies; where a study contributes few children with both marginals, it contributes little.
-- **This is a between-child estimate and carries no temporal direction.** It cannot say whether signing earlier leads to more speech later. VG25 examines an earlier-signing predictor; $\rho_{sign\,q}$ does not answer that question.
-- **A correlation is not a mechanism.** Children who sign more of what they understand and say more of it may share a cause — earlier intervention, a more responsive language environment, a milder phenotype — that this model does not observe and does not adjust for.
+Only a subset of children contribute both signed and spoken counts. Shared reporting tendencies can contribute to the estimated correlation. This between-child association has no temporal direction and cannot establish an effect of teaching signs.

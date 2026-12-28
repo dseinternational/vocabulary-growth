@@ -1,0 +1,38 @@
+<!-- Revised with assistance from OpenAI Codex/GPT-6. -->
+
+## Expected vocabulary by month {#sec-monthly}
+
+The `n_obs` column counts observations near each age. Estimates at sparsely observed ages depend more heavily on the fitted curve.
+
+![Expected words understood by month.](expected_counts_by_month_u.png){#fig-expected-counts-by-month-u .lightbox fig-align="left"}
+
+<details>
+<summary>Monthly estimates for words understood</summary>
+
+```{python}
+pd.read_csv("posterior_summary_monthly_u.csv")
+```
+
+</details>
+
+![Expected words spoken by month.](expected_counts_by_month_s.png){#fig-expected-counts-by-month-s .lightbox fig-align="left"}
+
+<details>
+<summary>Monthly estimates for words spoken</summary>
+
+```{python}
+pd.read_csv("posterior_summary_monthly_s.csv")
+```
+
+</details>
+
+![Expected words signed by month.](expected_counts_by_month_sign.png){#fig-monthly-sign .lightbox fig-align="left"}
+
+<details>
+<summary>Monthly estimates for words signed</summary>
+
+```{python}
+pd.read_csv("posterior_summary_monthly_sign.csv")
+```
+
+</details>

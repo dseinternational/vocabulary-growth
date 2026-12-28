@@ -46,6 +46,36 @@ def _page(model_key: str) -> str:
 
 
 @pytest.mark.parametrize("model_key", sorted(CATALOGUE))
+def test_fit_evidence_is_present_once_and_visible(model_key):
+    """Check the expanded report, including pages without reading-route links."""
+    text = _page(model_key)
+    visible = re.sub(r"<details>.*?</details>", "", text, flags=re.S)
+    for call in (
+        "render_sampling_banner", "render_priors_table", "render_frame_composition",
+        "render_convergence_caveats", "render_diagnostic_verdict", "style_diagnostics_table",
+        "render_prior_posterior_contraction", "render_headline_quantities",
+        "render_calibration_section", "render_loo_section",
+    ):
+        assert text.count(f"{call}(") == visible.count(f"{call}(") == 1, call
+
+    sections = re.findall(r"^## .*?\{#sec-([\w-]+)\}", visible, re.M)
+    expected = [
+        "priors", "prior-predictive", "frame", "diagnostics", "findings", "predictions",
+        "ppc", "monthly", "calibration", "loo", "limits",
+    ]
+    assert [section for section in sections if section in expected] == expected
+    assert "](prior_samples" in visible
+    ppc = visible.split("{#sec-ppc}")[1].split("{#sec-monthly}")[0]
+    if CATALOGUE[model_key].engine.name == "joint":
+        assert "four_cell_ppc_by_source.png" in ppc
+        assert "nz01_produced_cell_ppc.png" in ppc
+    else:
+        for outcome in ENGINE_OUTCOMES[CATALOGUE[model_key].engine.name]:
+            suffix = "" if outcome is None else f"_{outcome}"
+            assert f'ppc_count_distribution_gallery("posterior_predictive_count_distributions{suffix}")' in ppc
+
+
+@pytest.mark.parametrize("model_key", sorted(CATALOGUE))
 def test_a_page_tabulates_each_outcome_its_engine_writes(model_key, tmp_path, capsys):
     outcomes = ENGINE_OUTCOMES[CATALOGUE[model_key].engine.name]
     for outcome in outcomes:
