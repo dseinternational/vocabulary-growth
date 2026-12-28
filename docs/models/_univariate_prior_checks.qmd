@@ -4,6 +4,6 @@
 
 ![Expected vocabulary by age under draws from the priors.](prior_samples.png){#fig-prior-samples .lightbox fig-align="left"}
 
-![Simulated checklist counts including residual variation.](prior_predictions.png){#fig-prior-predictions .lightbox fig-align="left"}
+![Simulated and observed checklist counts by age. The simulated counts include residual variation.](prior_predictions.png){#fig-prior-predictions .lightbox fig-align="left"}
 
-![Simulated counts compared with observed counts by age.](prior_predictive_checks.png){#fig-prior-predictive-checks .lightbox width=640 fig-align="left"}
+![Distributions of simulated checklist counts pooled across ages.](prior_predictive_checks.png){#fig-prior-predictive-checks .lightbox width=640 fig-align="left"}

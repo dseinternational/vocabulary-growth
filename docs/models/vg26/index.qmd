@@ -91,7 +91,7 @@ render_model_glossary("VG26")
 
 ## Priors {#sec-priors}
 
-The age anchors describe the underlying trends. The Gaussian process correction vanishes at the reference age. The concentration priors reflect calibration in this age window.
+The age anchors describe the underlying trends. The Gaussian process correction vanishes at the reference age. VG26 shares VG21’s concentration priors. Both models move the older anchor to a later age than in VG13 and retain VG13’s prior magnitudes without recalibration for the wider age range.
 
 ```{python}
 #| echo: false
