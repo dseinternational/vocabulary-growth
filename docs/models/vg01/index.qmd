@@ -1,5 +1,5 @@
 ---
-title: "Model VG01: Influence of age on words spoken - children with Down syndrome"
+title: "VG01 · Words spoken by age — children with Down syndrome"
 
 date: now
 date-format: "YYYY-MM-DD HH:mm:ss Z"
@@ -34,7 +34,9 @@ format:
 <!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07, 2026-12-08 and 2026-12-26, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
-Drafted by an LLM-based AI tool (OpenAI Codex/GPT-5, revised with Claude Code/Opus 5 and Claude Code/Fable 5).
+Drafted with assistance from OpenAI Codex/GPT-5 and revised with Claude Code/Opus 5 and Claude Code/Fable 5.
+
+Revised with assistance from OpenAI Codex/GPT-6.
 :::
 
 ```{python}
@@ -45,7 +47,11 @@ from vocab_growth.report_cells import render_sampling_banner
 render_sampling_banner()
 ```
 
-This model asks a single question: how does the number of words a child with Down syndrome speaks change with age? The model describes age-related patterns in these observations.
+## Model
+
+VG01 estimates how the number of words spoken varies with age. Each checklist contributes separately to a single pooled curve.
+
+A Beta-Binomial model relates the count to the checklist total. A Gaussian process allows smooth departures from a straight age trend on the logit scale. Residual variation can change with age.
 
 ```{python}
 #| echo: false
@@ -63,10 +69,6 @@ from vocab_growth.report_cells import render_reading_routes
 render_reading_routes('development', instead='VG20')
 ```
 
-![The model's structure. Arrows show which quantities depend on which; boxes are repeated over observations.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
-
-## How to read this report
-
 ```{python}
 #| echo: false
 #| output: asis
@@ -75,21 +77,18 @@ from vocab_growth.report_cells import render_model_glossary
 render_model_glossary("VG01")
 ```
 
-## Statistical model
+<details>
+<summary>Model diagram</summary>
 
-We model the number of words spoken as a bounded count out of the reference inventory. The expected proportion spoken is a smooth function of age. On the logit scale that function is a straight-line developmental trend plus a Gaussian process term, which allows smooth departures whose size and shape depend on the priors and data.
+![Arrows show dependencies between model quantities.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
 
-Children of the same age differ far more than a simple Binomial count would allow, so the likelihood is Beta-Binomial rather than Binomial. Its dispersion parameter is itself allowed to change with age, because how much children differ from one another is not fixed across development — it is one of the things worth measuring.
+</details>
 
-The straight-line trend is not given a prior directly. Instead priors are placed on the expected proportion spoken at two reference ages, so the prior can be expressed in terms of vocabulary at those ages. One caution on reading them: these anchors parameterise the straight-line component only. The Gaussian process adds to the anchor on the logit scale before conversion back to a proportion, and in this model the process is unconstrained at the anchors — so `p_slope_low` and `p_slope_hi` are coordinates of the trend, not exact values of the fitted curve at those ages.
-
-::: {.callout-important title="What this model does not do"}
-
-This model has no study effects and no repeated-child effects. The pool contains children observed more than once, and children drawn from studies that differ in recruitment and measurement, and **this model treats every observation as independent**. Its estimand is an administration-weighted pooled trajectory: children and studies influence the curve in proportion to how many administrations they contribute, not equally. It is therefore a baseline for comparison, not the preferred account of spoken vocabulary in Down syndrome. For that, see VG20, which carries both kinds of structure.
-
-:::
+[Model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md) · [Prior guide](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/PRIORS.md)
 
 ## Priors {#sec-priors}
+
+The age anchors describe the underlying trend. The smooth curve can depart from both anchors. The concentration priors use these data, so agreement in the spread provides no independent validation.
 
 ```{python}
 #| echo: false
@@ -99,126 +98,30 @@ from vocab_growth.report_cells import render_priors_table
 render_priors_table()
 ```
 
-The low-age anchor encodes a strong floor expectation: very few spoken words at the younger anchor age. The high-age anchor is deliberately broad, so the prior rules out neither a low nor a high later spoken vocabulary before the data are seen. The GP length-scale and amplitude priors permit smooth departures from that anchor-defined trend, and the dispersion priors let the marginal spread between same-age administrations change with age.
+<details>
+<summary>Prior distributions for the age curve and variation</summary>
 
-Dispersion follows `kappa(age) = kappa_min + exp(a_kappa + b_kappa * z)`. The age term is given priors at two reference ages rather than as an intercept at the pool's mean age plus a slope, so each prior is directly comparable with a per-age dispersion estimate and neither shifts meaning if the pool's age distribution changes. Like the other three univariate baselines, the dispersion anchors are empirical-Bayes priors: their medians are centred on a dispersion curve fitted to this model's own analysis frame, with deliberately wide scales. See `docs/models/PRIORS.md` for the calibration and for which priors are independently anchored.
+![Gaussian process length-scale parameter for the expected proportion.](ell_unit_dist.png){#fig-lengthscale .lightbox fig-align="left"}
 
-### Length-scale
+![Size of smooth departures from the trend for the expected proportion on the logit scale.](eta_dist.png){#fig-amplitude .lightbox fig-align="left"}
 
-![Prior for the age scale over which the Gaussian process correction changes.](ell_unit_dist.png){#fig-lengthscale .lightbox fig-align="left"}
+![Trend for the expected proportion at the younger anchor.](p_slope_low_dist.png){#fig-slope-low .lightbox fig-align="left"}
 
-### Amplitude
+![Trend for the expected proportion at the older anchor.](p_slope_hi_dist.png){#fig-slope-hi .lightbox fig-align="left"}
 
-![How far the flexible term may depart from the straight-line trend, on the logit scale.](eta_dist.png){#fig-amplitude .lightbox fig-align="left"}
+![Minimum concentration for the word count.](kappa_min_dist.png){#fig-kappa-min .lightbox fig-align="left"}
 
-### Anchors
+![Concentration above the minimum for the word count at the younger reference age.](kappa_excess_young_dist.png){#fig-kappa-excess-young .lightbox fig-align="left"}
 
-![Prior on the proportion of words spoken at the low age anchor.](p_slope_low_dist.png){#fig-slope-low .lightbox fig-align="left"}
+![Concentration above the minimum for the word count at the older reference age.](kappa_excess_old_dist.png){#fig-kappa-excess-old .lightbox fig-align="left"}
 
-![Prior on the proportion of words spoken at the high age anchor.](p_slope_hi_dist.png){#fig-slope-hi .lightbox fig-align="left"}
+</details>
 
-### Dispersion
+{{< include _univariate_prior_checks.qmd >}}
 
-![Prior on the floor of the dispersion parameter.](kappa_min_dist.png){#fig-kappa-min .lightbox fig-align="left"}
+{{< include _data.qmd >}}
 
-![Prior on the excess dispersion at the younger reference age.](kappa_excess_young_dist.png){#fig-kappa-excess-young .lightbox fig-align="left"}
-
-![Prior on the excess dispersion at the older reference age.](kappa_excess_old_dist.png){#fig-kappa-excess-old .lightbox fig-align="left"}
-
-## Prior predictive checks {#sec-prior-predictive}
-
-These simulate vocabularies from the priors alone, before the data are seen. Read them as a plausibility test with three criteria: young children should usually sit near the floor, older trajectories should not be forced towards the ceiling, and simulated counts should show realistic spread. A prior that fails any of these would be shaping the answer rather than permitting it. One caveat: the dispersion priors were calibrated against this model's own analysis frame, so on the spread criterion these checks pass partly by construction — they test internal consistency of the specification, not independent prior plausibility.
-
-![Trajectories drawn from the priors.](prior_samples.png){#fig-prior-samples .lightbox fig-align="left"}
-
-![Word counts simulated from those trajectories.](prior_predictions.png){#fig-prior-predictions .lightbox fig-align="left"}
-
-![Simulated counts compared with the range the observed data occupy.](prior_predictive_checks.png){#fig-prior-predictive-checks .lightbox width=640 fig-align="left"}
-
-## Data {#sec-frame}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_frame_composition
-
-render_frame_composition()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_reference_child_calibration
-
-render_reference_child_calibration()
-```
-
-```{python}
-import pandas as pd
-
-descriptive_stats = pd.read_csv("descriptive_statistics.csv", index_col=0)
-descriptive_stats
-```
-
-::: {.callout-note}
-
-The normality tests in this table are reported for completeness. They are not a check on the model: the outcome is a bounded count, which is not expected to be normally distributed, and the model does not assume that it is.
-
-:::
-
-## Diagnostics {#sec-diagnostics}
-
-```{python}
-#| label: convergence-caveats
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_convergence_caveats
-
-render_convergence_caveats()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_diagnostic_verdict
-
-render_diagnostic_verdict()
-```
-
-```{python}
-from dse_research_utils.statistics.diagnostics import style_diagnostics_table
-
-diagnostics = pd.read_csv("diagnostics.csv", index_col=0)
-style_diagnostics_table(diagnostics)
-```
-
-The table above reports agreement between chains (R-hat) and effective sample size (ESS). Reporting requires R-hat no greater than 1.01 and ESS of at least 400 for the checked variables, or a valid recorded exception. Read the diagnostic verdict and caveats from this fit above. Rendering the page does not establish that those checks passed.
-
-![Energy distribution of the sampler. Compare the distributions alongside BFMI and the other sampling diagnostics; overlap alone does not establish reliable sampling.](energy_plot.png){#fig-energy .lightbox width=480 fig-align="left"}
-
-![Sampled values over time for each chain. Chains should look like indistinguishable noise around a stable level.](trace_plot.png){#fig-trace .lightbox fig-align="left"}
-
-![Pairwise joint posteriors. Strong ridges show posterior dependence and can reveal trade-offs between parameters.](pair_plot.png){#fig-pair .lightbox fig-align="left"}
-
-![Marginal posterior distributions for the fitted parameters.](posterior_plot.png){#fig-posterior .lightbox fig-align="left"}
-
-### Prior to posterior {#sec-contraction}
-
-How much each prior was narrowed by the data, computed from this fit's trace rather than read off the figures above.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_prior_posterior_contraction
-
-render_prior_posterior_contraction()
-```
-
-::: {.callout-note title="What to watch in this model"}
-
-The anchors, the GP length-scale and amplitude, and the age-varying dispersion parameters. Poor behaviour in any of them would propagate directly into the spoken trajectory and its age derivative. Compare the marginal posteriors above with the prior figures earlier in this report: little change between a marginal prior and posterior suggests limited learning about that parameter. Check prior sensitivity before relying on it; the data may still inform related parameters or their joint distribution.
-
-:::
+{{< include _diagnostics.qmd >}}
 
 ## Findings {#sec-findings}
 
@@ -230,106 +133,16 @@ from vocab_growth.report_cells import render_headline_quantities
 render_headline_quantities()
 ```
 
-Read these alongside the caveat above: with no study or child effects in the model, the spread reported here mixes genuine differences between children with differences between the studies they came from, and repeated observations of the same child are counted as though they were different children. VG20 separates those sources; this model cannot.
-
 ## Posterior predictions {#sec-predictions}
 
-### Summary at selected ages
+Unless labelled otherwise, the inner 50% and outer 89% intervals leave equal probability in each tail. In the full tables, $p$ is the expected proportion and $Ey$ the expected count. The predictive count $Y$ also includes variation between assessments.
 
-$p$ is the latent success probability — the underlying proportion of the reference inventory a child is expected to produce at a given age. $Ey$ is the expected count implied by $p$, and reflects uncertainty in the mean trajectory alone. $Y$ is a draw from the posterior predictive distribution, and reflects both that uncertainty **and** the marginal spread between same-age administrations. $Y$ is therefore much the wider of the two, and it is the one to quote when asking where a new administration — one more checklist from this pooled population, not a specific child tracked over time — might fall.
+The predictive distribution describes one more assessment in the pooled sample.
 
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_expectations_table
+{{< include _univariate_predictions.qmd >}}
 
-render_expectations_table(None)
-```
-
-The full table behind it, with every interval and threshold column:
-
-```{python}
-posterior_summary = pd.read_csv("posterior_summary.csv", index_col=0)
-posterior_summary
-```
-
-### Distribution of word counts by age
-
-![The probability of each exact spoken-word count, at selected ages.](posterior_predictive_pmf.png){#fig-posterior-predictive-pmf .lightbox fig-align="left"}
-
-![The probability of a given spoken-word count or fewer, at selected ages. Read this one for questions of the form "what fraction of children say 50 words or fewer?"](posterior_predictive_cdf.png){#fig-posterior-predictive-cdf .lightbox fig-align="left"}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.plotting import ppc_count_distribution_gallery
-
-ppc_count_distribution_gallery("posterior_predictive_count_distributions")
-```
-
-### Median trend
-
-![Median predicted spoken vocabulary against the observed data. The band is **predictive, not an uncertainty interval on the population trajectory**: it adds the Beta-Binomial dispersion around the fitted curve, and because this model carries no child effect that dispersion already contains the differences between children.](plot_posterior_predictive_median_trend.png){#fig-posterior-predictive-median-trend .lightbox fig-align="left"}
-
-![The same trend, smoothed for presentation. The underlying numbers are unchanged.](plot_posterior_predictive_median_trend_smoothed.png){#fig-posterior-predictive-median-trend-smoothed .lightbox fig-align="left"}
-
-### Age derivative
-
-![Rate of change of expected spoken vocabulary with age, in words per month.](expected_learning_rate.png){#fig-expected-learning-rate .lightbox fig-align="left"}
-
-This is the slope of the fitted age trajectory: it describes how expected vocabulary differs between children of different ages. It is **not** a within-child learning rate, and should not be read as one — most of these data are cross-sectional, so the model has little to say about any individual child's trajectory over time. Where the interval spans zero, the data do not establish the direction of change at that age.
-
-### Dispersion
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_dispersion_scope
-
-render_dispersion_scope()
-```
-
-![How the dispersion parameter changes with age, with uncertainty intervals.](posterior_kappa.png){#fig-posterior-kappa .lightbox fig-align="left"}
-
-Without child or study effects, this dispersion can include differences between children, studies and visits.
-
-## Expected vocabulary by month {#sec-monthly}
-
-A finer companion to the six-monthly table above: one row per whole month, with the expected count, the range a new administration might fall in, and the probability of scoring below given thresholds. The `n_obs` column gives the number of observations near each age, which is the honest guide to where these expectations rest on data and where they rest on the model.
-
-![Expected spoken vocabulary by month, with both the mean-trajectory and administration-level intervals.](expected_counts_by_month.png){#fig-expected-counts-by-month .lightbox fig-align="left"}
-
-```{python}
-monthly = pd.read_csv("posterior_summary_monthly.csv")
-monthly
-```
-
-## Predictive calibration {#sec-calibration}
-
-Quantitative counterpart to the posterior predictive checks above: how often each predictive interval contains the observation it predicts, and where the observations sit within their predictive distributions.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.models.calibration import render_calibration_section
-
-render_calibration_section()
-```
-
-## Out-of-sample prediction {#sec-loo}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_loo_section
-
-render_loo_section()
-```
-
+{{< include _predictive_assessment.qmd >}}
 
 ## Limits {#sec-limits}
 
-- **No hierarchy.** Study and repeated-child structure are absent, so uncertainty here is not a fair estimate of uncertainty about a new child. Use VG20 for that.
-- **Age is not a mechanism.** Everything reported is an association with age, not an effect of it.
-- **The reference inventory is a harmonisation.** Counts from different checklists are placed on a common scale; it is a unit of measurement, not an instrument any child sat.
-- **Beyond the high anchor the trend extrapolates.** Where the data thin out, the curve is carried by the model's smoothness assumptions rather than by observations. The monthly table's `n_obs` column shows where that begins.
+Children with more assessments contribute more weight. The model treats repeated observations as independent and combines variation between children, studies and visits.

@@ -1,5 +1,5 @@
 ---
-title: "Model VG09: Joint model with study + subject random intercepts on understood and on production ratio - children with Down syndrome"
+title: "VG09 · Child differences in comprehension and spoken share — children with Down syndrome"
 
 date: now
 date-format: "YYYY-MM-DD HH:mm:ss Z"
@@ -34,7 +34,9 @@ format:
 <!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07, 2026-12-08 and 2026-12-26, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
-Drafted by an LLM-based AI tool (OpenAI Codex/GPT-5, revised with Claude Code/Opus 5 and Claude Code/Fable 5).
+Drafted with assistance from OpenAI Codex/GPT-5 and revised with Claude Code/Opus 5 and Claude Code/Fable 5.
+
+Revised with assistance from OpenAI Codex/GPT-6.
 :::
 
 ```{python}
@@ -45,15 +47,11 @@ from vocab_growth.report_cells import render_sampling_banner
 render_sampling_banner()
 ```
 
-This model asks whether children differ from one another not only in how many words they understand but in how much of that comprehension they turn into speech. It extends VG08 by adding a child-level random intercept to the production ratio as well as to the understood trajectory.
+## Model
 
-::: {.callout-important title="Development model"}
+VG09 estimates persistent differences between children in both comprehension and the spoken share. The two child offsets are independent. Both curves also vary by study.
 
-VG09 is a development model. VG10 adds a per-draw Gaussian process anchor. VG20 adds correlated child effects and sex to VG10 and supplies the reported Down syndrome understood and spoken trajectories.
-
-VG09 adds a child effect on the spoken share and changes both dispersion priors relative to VG08. Their comparison cannot isolate either change. Read the diagnostics for the fit shown here; a development role does not imply that sampling passed or failed.
-
-:::
+Beta-Binomial models describe the number of words understood and the share spoken ($q$). Gaussian processes allow smooth departures from the age trends on the logit scale. When comprehension is unavailable, the model uses the inventory as the denominator for expressive counts.
 
 ```{python}
 #| echo: false
@@ -71,10 +69,6 @@ from vocab_growth.report_cells import render_reading_routes
 render_reading_routes('development', instead='VG20')
 ```
 
-![The model's structure. Arrows show which quantities depend on which; boxes are repeated over observations, studies or children.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
-
-## How to read this report
-
 ```{python}
 #| echo: false
 #| output: asis
@@ -83,44 +77,18 @@ from vocab_growth.report_cells import render_model_glossary
 render_model_glossary("VG09")
 ```
 
-## Statistical model
+<details>
+<summary>Model diagram</summary>
 
-Two outcomes are modelled together. Words understood is a bounded count out of the reference inventory with a Beta-Binomial likelihood. Words spoken is modelled _through_ comprehension rather than beside it: where a row carries a usable understood count, spoken words are drawn conditionally on it, $S \mid U \sim \operatorname{BetaBinomial}(U, q, \kappa_S)$, so $q$ is the fraction of the words a child understands that the same child also says. Rows without a usable understood count fall back to a marginal likelihood against the full reference inventory, and the same dispersion parameter governs both branches on two different denominators.
+![Arrows show dependencies between model quantities.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
 
-On the logit scale, comprehension and the production ratio each follow a straight-line developmental trend plus a Gaussian process term that allows smooth departures governed by the priors and data:
+</details>
 
-$$f_U(a, s, i) = \text{intercept}_U + \text{slope}_U \cdot a_z + g_U(a) + \delta_U[s] + \delta^{\text{subj}}_U[i]$$
-$$h(a, s, i) = \text{intercept}_q + \text{slope}_q \cdot a_z^{\text{eff}} + g_q(a) + \delta_q[s] + \delta^{\text{subj}}_q[i]$$
-
-Reading the symbols: $a$ is age and $a_z$ is age standardised to mean zero and unit standard deviation across the fitted frame; $a_z^{\text{eff}}$ is the same age levelled off smoothly above the high anchor; $s$ indexes the contributing study and $i$ the individual child; $g_U$ and $g_q$ are the Gaussian process terms, so "intercept plus slope" is the trend and $g$ is the wiggle around it. $f_U$ is the logit of the expected proportion understood, $p_U = \operatorname{sigmoid}(f_U)$, and $h$ is the logit of the production ratio, $q = \operatorname{sigmoid}(h)$. Expected spoken proportion is the product, $p_S = p_U \cdot q$.
-
-Neither trend line is given a prior directly. Priors are placed instead on the expected proportion at two reference ages — an opinion about vocabulary at an age is something a reader can hold, an intercept at age zero is not. One caution on reading them: the anchors parameterise the straight-line component only. The Gaussian process adds to the anchor on the logit scale before conversion back to a proportion, and in this model the process is unconstrained at the anchors — so they are coordinates of the trend, not exact values of the fitted curve at those ages. A second caution: the understood anchors and the high production-ratio anchor are calibrated against this project's own frame rather than against independent Down syndrome norms — data-informed regularisation, not external evidence — so posterior agreement with them is partly by construction and is not independent corroboration. Every Down syndrome model from VG05 to VG22 carries these same anchor values, so the caution applies identically across the lineage; the registered broad-anchor sensitivities are what would test it.
-
-### The two levels of grouping
-
-Both random intercepts are written in **non-centred** form, $\delta = \tau z$, which describes the same distribution as drawing $\delta$ directly at scale $\tau$ but is far easier for the sampler to explore when $\tau$ is small.
-
-- **Study effects** $\delta_U[s]$ and $\delta_q[s]$ use a **sum-to-zero** normal: the study offsets are constrained to add to zero across studies, and are therefore mildly negatively correlated with one another rather than independent. The constraint is what makes the population curve the _average study_ rather than an arbitrary reference study, and it is why the fitted study offsets can be read as deviations from that average.
-- **Child effects** are now fitted on **both** outcomes: $\delta^{\text{subj}}_U[i] = \tau^{\text{subj}}_U z^U_i$ on comprehension and $\delta^{\text{subj}}_q[i] = \tau^{\text{subj}}_q z^q_i$ on the production ratio, each with a standard normal deviate. The second of these is the whole point of the model, and the parameter $\tau^{\text{subj}}_q$ is the one quantity VG09 exists to add.
-
-The motivation is symmetry. If differences between children justify a child effect on how many words they understand, the same logic applies to how much of that comprehension they say: some children are talkers and some are not, and that is a persistent property of the child rather than noise in one administration. With both effects in place, the residual dispersion on each outcome should describe variability _within_ an occasion rather than persistent differences between children.
-
-One consequence of adding a child effect on $q$ deserves stating before any figure is read. A curve drawn with all random effects set to zero is not the average of children's curves, because the logit link is nonlinear; adding a child effect on the production ratio therefore changes what the zero-effect curve means, and this model's population $q$ curve is not directly comparable with VG08's even though both are labelled the same way. It also means that, unlike in VG08, the median unseen child in this model does not speak the same number of words as the population curve implies. Both facts are properties of the structure, not signs of instability.
-
-### Two different predictions, and which figure shows which
-
-::: {.callout-important title="Population-level or subject-marginal?"}
-
-The same age curve can be drawn two ways, and they differ by roughly an order of magnitude in width. Every figure caption below states which one it is.
-
-- **Population-level** sets every random effect to zero: a conditional zero-effect trajectory — a reference with study and child effects set to zero, not the average of children's curves (the consequence spelled out above). Its interval carries uncertainty about that reference trajectory only. This is what the production ratio, the comprehension–production gap, the expected-count curves, the age derivatives and the dispersion curves show, and it is what the `p_population_*` and `Ey_population_*` columns of the summary tables report. The unprefixed historical `p_*` and `Ey_*` columns carry the same population-level meaning.
-- **Subject-marginal** draws a fresh child's random effects — on comprehension _and_ on the production ratio — for every posterior draw, and keeps that one child across the whole age grid. It answers _where would one more, unseen child fall?_ and is much wider. This is what the joint trajectory figures, the predictive ratio and predictive scatter, and every posterior predictive count artefact (PMF, CDF, count distributions, median trends) show, and it is what the `Y_*`, `P(Y<=k)`, `p_subject_marginal_*` and `Ey_subject_marginal_*` columns report.
-
-Confusing the two is the single easiest way to misread this report: the population band answers a question about a reference curve at zero study and child effects, and only the subject-marginal band answers a question about a child.
-
-:::
+[Model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md) · [Prior guide](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/PRIORS.md)
 
 ## Priors {#sec-priors}
+
+The comprehension anchors and the older spoken-share anchor use information from these data. Agreement with them offers limited independent evidence.
 
 ```{python}
 #| echo: false
@@ -130,166 +98,13 @@ from vocab_growth.report_cells import render_priors_table
 render_priors_table()
 ```
 
-The low-age anchors encode a floor expectation on both outcomes: few words understood, and a small fraction of them spoken, at the younger reference age. The high-age anchors are deliberately broad, so the prior rules out neither a low nor a high later vocabulary before the data are seen. The production-ratio anchors are not merely broad regularisation — the high one was recalibrated against directly observed spoken and understood pairs and carries real information about the conversion rate. The GP length-scale and amplitude priors permit smooth departures from the anchor-defined trend and no more.
+{{< include _bivariate_priors.qmd >}}
 
-Four random-effect scales appear in the table above: between studies and between children, on each of the two trajectories. The between-child scale on the production ratio is the parameter this model adds to VG08. Judge each on the odds reading the table gives: a scale of one logit means a child one standard deviation above average has roughly $e$ times the odds of saying any given word they understand. The child-level priors are the wider of the two levels, because children within a study were expected to differ more than studies differ from each other, and because a subject scale set too tight would force the residual dispersion to keep absorbing between-child variation — the very thing the effect was added to stop. The scale used here replaces a substantially tighter earlier one that every subject-scale parameter in the model family sat in conflict with.
+{{< include _bivariate_prior_checks.qmd >}}
 
-### Dispersion
+{{< include _data.qmd >}}
 
-Both dispersion blocks use the **two-anchor** form, with priors stated as $\kappa$ at two reference ages rather than as an intercept at the pool's mean age plus a slope. Two things follow. The prior is then directly comparable with a per-age dispersion estimate and does not shift meaning if the pool's age distribution changes. And, unlike the parameterisation VG08 retains, this form places no constrained slope prior on the age trend at all — the legacy form's failure mode, in which the Down syndrome joint fits put the slope magnitude about four standard deviations into the tail of its half-normal prior with negative contraction (a prior-scale conflict, not a boundary pin), cannot arise here, and a rising $\kappa$ is representable as well as a falling one. Because this migration arrives together with the new `q` child effect, dispersion comparisons between VG08 and VG09 mix the two changes.
-
-These prior medians are **conditional** estimates. This model carries study and child random intercepts on both outcomes, so its $\kappa$ describes what is left once a child's own level is known, not the total spread between children at an age. A dispersion prior calibrated marginally would be badly wrong here, and that substitution is a large error rather than a rounding one.
-
-The dispersion priors use calibration on the Down syndrome frame. Earlier simulations found downward mean bias in the calibration estimator, but that does not make each realised estimate a lower bound. The registered medians use the uncorrected calibration. Read the dated recalibration note and current prior-sensitivity checks before interpreting these concentrations as reliable estimates.
-
-### Understood trajectory
-
-![Prior for the age scale over which the understood Gaussian process correction changes.](ell_unit_u_dist.png){#fig-ell-u .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the straight-line understood trend, on the logit scale.](eta_u_dist.png){#fig-eta-u .lightbox fig-align="left"}
-
-![Prior on the proportion of the reference inventory understood at the low age anchor.](p_slope_low_u_dist.png){#fig-slope-low-u .lightbox fig-align="left"}
-
-![Prior on the proportion of the reference inventory understood at the high age anchor.](p_slope_hi_u_dist.png){#fig-slope-hi-u .lightbox fig-align="left"}
-
-### Production ratio
-
-![Prior for the age scale over which the production-ratio Gaussian process correction changes.](ell_unit_q_dist.png){#fig-ell-q .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the straight-line trend in the production ratio, on the logit scale.](eta_q_dist.png){#fig-eta-q .lightbox fig-align="left"}
-
-![Prior on the fraction of understood words that are also spoken, at the low age anchor.](p_slope_low_q_dist.png){#fig-slope-low-q .lightbox fig-align="left"}
-
-![Prior on the fraction of understood words that are also spoken, at the high age anchor.](p_slope_hi_q_dist.png){#fig-slope-hi-q .lightbox fig-align="left"}
-
-### Dispersion -- words understood
-
-![Prior on the floor of the dispersion parameter for words understood.](kappa_min_u_dist.png){#fig-kappa-min-u .lightbox fig-align="left"}
-
-![Prior on the dispersion in words understood at the younger reference age, above the floor.](kappa_excess_young_u_dist.png){#fig-kappa-excess-young-u .lightbox fig-align="left"}
-
-![Prior on the dispersion in words understood at the older reference age, above the floor.](kappa_excess_old_u_dist.png){#fig-kappa-excess-old-u .lightbox fig-align="left"}
-
-### Dispersion -- words spoken
-
-![Prior on the floor of the dispersion parameter for words spoken.](kappa_min_s_dist.png){#fig-kappa-min-s .lightbox fig-align="left"}
-
-![Prior on the dispersion in words spoken at the younger reference age, above the floor.](kappa_excess_young_s_dist.png){#fig-kappa-excess-young-s .lightbox fig-align="left"}
-
-![Prior on the dispersion in words spoken at the older reference age, above the floor.](kappa_excess_old_s_dist.png){#fig-kappa-excess-old-s .lightbox fig-align="left"}
-
-## Prior predictive checks {#sec-prior-predictive}
-
-These figures draw reference curves from the priors without conditioning on the likelihood. Study and child effects are set to zero and no count noise is drawn, so they assess the mean structure only. Check whether their levels and shapes are plausible for the age range. Separate simulations are needed to assess the random-effect scales, dispersion and individual count distributions. Some priors were calibrated on the same data; these are not independent validation figures.
-
-### Prior samples -- words understood
-
-![Population mean-function trajectories for words understood, drawn from the priors alone (study and child effects at zero; no count noise).](prior_samples_u.png){#fig-prior-samples-u .lightbox fig-align="left"}
-
-### Prior samples -- words spoken
-
-![Population mean-function trajectories for words spoken implied by those same prior draws, through $p_S = p_U q$.](prior_samples_s.png){#fig-prior-samples-s .lightbox fig-align="left"}
-
-### Prior samples -- production ratio $q(a)$
-
-![Population mean-function trajectories for the production ratio, drawn from the priors alone.](prior_samples_q.png){#fig-prior-samples-q .lightbox fig-align="left"}
-
-## Data {#sec-frame}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_frame_composition
-
-render_frame_composition()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_reference_child_calibration
-
-render_reference_child_calibration()
-```
-
-The fitted frame pools administrations from several international studies of children with Down syndrome onto the common reference inventory. Its size, the number of rows carrying each outcome, and the modelled age range are in the _Model at a glance_ block above, read from this fit's own manifest.
-
-Two features of the pool shape everything below. Comprehension is recorded on fewer administrations than production, so the understood curve rests on less data than the spoken one at every age. And the pool is weighted towards younger children with small spoken vocabularies, which is why the lower edge of the spoken predictive band sits near zero for a long stretch of the age range: at those ages a child saying almost nothing is an ordinary observation, not an outlier. Several classes of defective record — partial administrations, duplicated outcome columns, implausible production signatures, and children recorded only at their form's ceiling — are masked by default; the project's data documentation records each and the flag that reinstates it for sensitivity analysis.
-
-```{python}
-import pandas as pd
-
-descriptive_stats = pd.read_csv("descriptive_statistics.csv", index_col=0)
-descriptive_stats
-```
-
-::: {.callout-note}
-
-The normality tests in this table are reported for completeness. They are not a check on the model: both outcomes are bounded counts, which are not expected to be normally distributed, and the model does not assume that they are. Note also that the two outcomes are not observed on the same rows — the glance block above gives the count for each — so the understood and spoken columns are not summaries of one common set of children.
-
-:::
-
-## Diagnostics {#sec-diagnostics}
-
-```{python}
-#| label: convergence-caveats
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_convergence_caveats
-
-render_convergence_caveats()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_diagnostic_verdict
-
-render_diagnostic_verdict()
-```
-
-```{python}
-from dse_research_utils.statistics.diagnostics import style_diagnostics_table
-
-diagnostics = pd.read_csv("diagnostics.csv", index_col=0)
-style_diagnostics_table(diagnostics)
-```
-
-The table above reports agreement between chains (R-hat) and effective sample size (ESS). Reporting requires R-hat no greater than 1.01 and ESS of at least 400 for the checked variables, or a valid recorded exception. Read the diagnostic verdict and caveats from this fit above. Rendering the page does not establish that those checks passed.
-
-![Energy distribution of the sampler. Compare the distributions alongside BFMI and the other sampling diagnostics; overlap alone does not establish reliable sampling.](energy_plot.png){#fig-energy .lightbox width=480 fig-align="left"}
-
-![Sampled values over time for each chain. Chains should look like indistinguishable noise around a stable level — a "hairy caterpillar" — with no drift and no chain sitting apart from the others.](trace_plot.png){#fig-trace .lightbox fig-align="left"}
-
-![Pairwise joint posteriors. Round blobs are healthy; a narrow diagonal ridge marks two parameters the data cannot separate.](pair_plot.png){#fig-pair .lightbox fig-align="left"}
-
-![Marginal posterior distributions for the fitted parameters.](posterior_plot.png){#fig-posterior .lightbox fig-align="left"}
-
-### Prior to posterior {#sec-contraction}
-
-How much each prior was narrowed by the data, computed from this fit's trace rather than read off the figures above.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_prior_posterior_contraction
-
-render_prior_posterior_contraction()
-```
-
-::: {.callout-note title="What to watch in this model"}
-
-@fig-pair is capped at the number of panels that stay legible, so it shows only the first few parameters: the two understood anchors, the understood GP length-scale and amplitude, and the two production-ratio anchors. That subset is well chosen for the trade-off it can reveal — a diagonal ridge between an anchor and the GP amplitude would mean the data cannot say whether the curve's level comes from the straight line or from the bend. The random-effect scales and the dispersion parameters are **not** in this figure; read them from the diagnostics table and @fig-trace instead.
-
-For @fig-posterior, compare each marginal with its prior figure earlier in this report. Little change between a marginal prior and posterior suggests limited learning about that parameter. Check prior sensitivity before relying on it; the data may still inform related parameters or their joint distribution.
-
-:::
-
-::: {.callout-note title="Why this model is a development step"}
-
-VG09 remains a development step because the model of record adds structure this model lacks. Its earlier fits also sampled badly, because the production-ratio intercept, Gaussian process, study and child effects and dispersion competed to explain the same differences. VG10 was built to remove that competition, and prior changes later improved VG09's own sampling. The diagnostics table shows how the fit on this page sampled.
-
-:::
+{{< include _diagnostics.qmd >}}
 
 ## Findings {#sec-findings}
 
@@ -301,7 +116,7 @@ from vocab_growth.report_cells import render_headline_quantities
 render_headline_quantities()
 ```
 
-### How much do children and studies differ?
+### Variation between studies and children
 
 ```{python}
 #| echo: false
@@ -311,260 +126,18 @@ from vocab_growth.report_cells import render_variation_table
 render_variation_table()
 ```
 
-This is the table VG09 was built to produce, and it is the first in the lineage to carry all four rows. Compare the two child rows with the two study rows: they say how much of the modelled variation in each outcome is between children within a study, and how much is between the studies themselves. Then compare the two child rows with each other — the production ratio is the one that answers whether children differ more in what they understand or in how much of it they say.
-
-A large child-level scale is not a defect. It is the finding that children of the same age with Down syndrome differ widely from one another, which is why a population average is a poor description of any individual, and why the subject-marginal bands elsewhere in this report are so much wider than the population ones.
-
-Read this table together with the dispersion figures below rather than instead of them. Once a child's own level on an outcome is absorbed by its random intercept, the remaining $\kappa$ describes what is left _given_ that level — residual, occasion-level variability — and it must not be read as "how much children differ at this age". That quantity is in this table, not in $\kappa$. In principle the two effects can be seen working by comparing each dispersion curve with the same curve in VG07, which has neither child effect, and in VG08, which has only the comprehension one — but that comparison is confounded here: VG09's dispersion blocks are also on a different parameterisation from VG07's and VG08's, so cross-model differences in $\kappa$ mix the effect of the new hierarchy with the effect of the prior change.
-
 ## Posterior predictions {#sec-predictions}
 
-### Joint trajectory
+Unless labelled otherwise, the inner 50% and outer 89% intervals leave equal probability in each tail. In the full tables, $p$ is the expected proportion and $Ey$ the expected count. The predictive count $Y$ also includes variation between assessments.
 
-![Predicted vocabulary for an unseen child: **subject-marginal**, with a fresh child's random effects drawn for each posterior draw and held across the whole age grid. Points are the observed administrations.](joint_trajectory.png){#fig-joint-trajectory .lightbox fig-align="left"}
+The reference curve sets study and child effects to zero. Where present, `subject_marginal` columns include a new child’s persistent effects. They describe a distribution of expected values across children.
 
-![Where each study sits. One curve per study over the ages at which it recorded that outcome, the **reference child** (zero study and child effects) in bold, and the **administration-weighted child** — the same fit re-weighted to the studies that recorded the outcome near each age — dashed. Studies are segregated by age, so at a given age the reference child can sit above or below every study sampled there; every population figure and milestone on this page is the reference child's.](study_fans.png){#fig-study-fans .lightbox fig-align="left"}
+![Study curves over the ages each study observed. The bold reference curve sets study effects to zero. The dashed curve weights studies by nearby administrations.](study_fans.png){#fig-study-fans .lightbox fig-align="left"}
 
+{{< include _bivariate_re_body.qmd >}}
 
-![The same **subject-marginal** prediction with the 50% inner and 89% outer equal-tailed intervals drawn explicitly.](joint_trajectory_intervals.png){#fig-joint-trajectory-intervals .lightbox fig-align="left"}
-
-These are the widest bands in the report, and correctly so: they describe where a single unseen child might fall, not where the reference curve at zero study and child effects lies. Because this model carries a child effect on the production ratio as well as on comprehension, the spoken band here is wider relative to its population curve than VG08's is, and its median sits below the population median rather than on top of it. The comprehension curve stops earlier than the production curve because the two outcomes carry different reporting caps, which the _Model at a glance_ block states; the evidence for comprehension thins out earlier, so the model declines to publish an understood curve past that point.
-
-### Production ratio
-
-The production ratio $q(a)$ is the fraction of the words a child understands at age $a$ that the same child also says. It is what separates _knowing more words_ from _saying more of the words you know_.
-
-![The **population-level** production ratio against age: the conditional zero-effect trajectory with study and child effects set to zero and not the average of children's own ratios.](production_rate.png){#fig-production-rate .lightbox fig-align="left"}
-
-![The same **population-level** ratio, plotted against expected words understood rather than against age.](production_rate_by_understood.png){#fig-production-rate-by-understood .lightbox fig-align="left"}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_conditional_production_check
-
-render_conditional_production_check()
-```
-
-
-@fig-production-rate-by-understood re-plots the identical quantity with comprehension on the horizontal axis. It answers a different question from the age plot: not _how old is this child?_ but _how far along in comprehension is this child?_ — which is the more useful framing when children of the same age are at very different stages. The horizontal axis is age re-expressed as comprehension, so it stretches where vocabulary grows fast and compresses where it does not; it is not an independent variable the model conditions on.
-
-![The ratio of **subject-marginal** predicted spoken to predicted understood counts.](production_rate_predictive.png){#fig-production-rate-predictive .lightbox fig-align="left"}
-
-@fig-production-rate-predictive is a different quantity from the two above and the difference is easy to miss. $q(a)$ is a ratio of expectations — one smooth curve divided by another. The predictive figure is a distribution of ratios of _drawn counts_ for a single simulated child, and the spoken count is drawn from a distribution whose denominator is itself a drawn understood count. At young ages that makes it far more variable than $q(a)$, and gives it a floor at zero that the smooth ratio does not have. Read it as "what ratio might one child show", not as an estimate of $q$.
-
-Above the high age anchor, $q$'s mean is held level by the mean clamp rather than allowed to extrapolate. The Gaussian process term is still free to move there, so the curve is not flat at the oldest ages, but it is not being carried upward by a straight line running past the last age the prior speaks to either.
-
-```{python}
-summary_q = pd.read_csv("posterior_summary_q.csv")
-summary_q
-```
-
-### Comprehension-production gap
-
-![The **population-level** difference between expected words understood and expected words spoken.](comprehension_production_gap.png){#fig-gap .lightbox fig-align="left"}
-
-The gap is the number of words the reference child with every random effect set to zero understands but does not yet say. It widens while comprehension outpaces production and narrows once the production ratio catches up. The headline table above gives its largest value and where that falls. Whether the gap then closes or stays open is a substantive claim about development, and it is one of the quantities on which this model and VG08 disagree — a further reason to take neither as final.
-
-### Words understood versus words spoken
-
-![Expected words spoken against expected words understood, **population-level**, one curve per posterior draw.](understood_vs_spoken.png){#fig-understood-vs-spoken .lightbox fig-align="left"}
-
-![The same relationship in **subject-marginal** predicted counts, one curve per posterior draw for a freshly drawn child.](understood_vs_spoken_predictive.png){#fig-understood-vs-spoken-predictive .lightbox fig-align="left"}
-
-The pair differ in estimand, not just in scatter. The first shows what the model believes about the _average_ relationship between comprehension and production, and its spread is uncertainty about that average. The second shows the counts an individual child might actually record, and its spread additionally carries between-child differences — on both outcomes in this model — and the noise in a single administration.
-
-### Receptive to expressive vocabulary {#sec-spoken-given-understood}
-
-**How are comprehension and production related, cross-sectionally?** The joint model links them structurally through the production ratio: the expected number of words a child _says_ is the number they _understand_ scaled by $q(a)$,
-
-$$\mathbb{E}[\,\text{spoken} \mid \text{understood} = N,\ \text{age} = a\,] \approx N \cdot q(a).$$
-
-Read across from a child's comprehension score to the line for their age, and the vertical position is the number of words the model expects them to say. This is the same information as the production-ratio figure above, expressed in the units a practitioner actually works in. Two cautions attach to it. First, $q(a)$ is a cross-sectional conversion proportion, not a mechanism: the figure is **not** evidence that raising a particular child's receptive vocabulary would cause a matching expressive gain. Second, the slopes are the _population_ production ratio — the zero-effect reference child's conversion rate, not this child's. The between-child scale for $q$ in the variation table above is precisely the amount by which an individual child may sit off these lines, and it is not small, so the shaded band around each line is far narrower than the range of children.
-
-## Posterior predictions -- words understood
-
-### Posterior summary table
-
-$p$ describes an expected vocabulary proportion and $Ey$ its expected count. The `*_population_*` columns describe the profile with study and child effects set to zero. The `*_subject_marginal_*` columns include a new child's persistent effects. The `Y_*` and `P(Y<=k)` columns also include variation in an observed count. Use those predictive-count columns for statements about a possible future assessment. The table gives 50% inner and 89% outer intervals; `interval_kind` records their convention.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_expectations_table
-
-render_expectations_table("u")
-```
-
-The full table behind it, with every interval and threshold column:
-
-```{python}
-posterior_summary_u = pd.read_csv("posterior_summary_u.csv")
-posterior_summary_u
-```
-
-### Posterior predictive PMF
-
-![The probability of each exact understood-word count at selected ages, **subject-marginal**.](posterior_predictive_pmf_u.png){#fig-pmf-u .lightbox fig-align="left"}
-
-### Posterior predictive CDF
-
-![The probability of a given understood-word count or fewer at selected ages, **subject-marginal**. Read this one for questions of the form "what fraction of children understand 200 words or fewer?"](posterior_predictive_cdf_u.png){#fig-cdf-u .lightbox fig-align="left"}
-
-### Count distributions by age
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.plotting import ppc_count_distribution_gallery
-
-ppc_count_distribution_gallery("posterior_predictive_count_distributions_u")
-```
-
-### Median trend
-
-![Median predicted words understood against the observed data. The band is **subject-marginal and predictive**: every draw samples a new child's effect and then one administration's count for them, so it approximates where one more child's counts would fall. It is not an uncertainty interval on the population trajectory, which is much narrower.](posterior_predictive_median_trend_u.png){#fig-trend-u .lightbox fig-align="left"}
-
-![The same trend, smoothed for presentation only. The underlying numbers are unchanged, so read the unsmoothed figure where the two appear to differ.](posterior_predictive_median_trend_u_smoothed.png){#fig-trend-u-smooth .lightbox fig-align="left"}
-
-### Cross-sectional age derivative
-
-![Rate of change of expected words understood with age, in words per month. **Population-level**.](expected_learning_rate_u.png){#fig-rate-u .lightbox fig-align="left"}
-
-![The same rate, smoothed for presentation. The raw curve is differentiated numerically from a Gaussian process and is visibly noisy; the smoothing changes only the display.](expected_learning_rate_u_smoothed.png){#fig-rate-u-smooth .lightbox fig-align="left"}
-
-This is the slope of the fitted age trajectory: it describes how expected vocabulary differs between children of different ages. It is **not** a within-child learning rate, and should not be read as one — most of these data are cross-sectional, so the model has little to say about any individual child's trajectory over time. The age at which it peaks is in the headline table above; comparing it with the spoken peak below is the more informative reading, because the interval between the two is the lag between comprehension and production growth.
-
-### Dispersion $\kappa$ -- understood
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_dispersion_scope
-
-render_dispersion_scope()
-```
-
-![How the dispersion parameter for words understood changes with age, with uncertainty intervals. **Population-level**.](posterior_kappa_u.png){#fig-kappa-u .lightbox fig-align="left"}
-
-The comprehension concentration describes variation around the expected count for a child with a given intercept.
-
-## Posterior predictions -- words spoken
-
-### Posterior summary table
-
-The columns mean the same as in the understood table above, with two differences worth knowing. This table runs to a later age, because production is reported past the comprehension cap, and its last rows sit above the high age anchor, where the production ratio is held level by the mean clamp; what still moves there is the comprehension trend, so those rows are a levelled-off projection rather than an estimate the data support. And the predictive draws behind $Y$ are nested: for the paired records each spoken count is drawn out of a _drawn_ understood count, not out of the full reference inventory.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_expectations_table
-
-render_expectations_table("s")
-```
-
-The full table behind it, with every interval and threshold column:
-
-```{python}
-posterior_summary_s = pd.read_csv("posterior_summary_s.csv")
-posterior_summary_s
-```
-
-For each age, `Ey_population_median` gives the posterior median expected count with study and child effects set to zero. The `Ey_subject_marginal_median` column also allows the child effects on comprehension and spoken share to vary. An observed score includes further assessment variation, shown in the predictive count columns.
-
-### Posterior predictive PMF
-
-![The probability of each exact spoken-word count at selected ages, **subject-marginal**.](posterior_predictive_pmf_s.png){#fig-pmf-s .lightbox fig-align="left"}
-
-### Posterior predictive CDF
-
-![The probability of a given spoken-word count or fewer at selected ages, **subject-marginal**.](posterior_predictive_cdf_s.png){#fig-cdf-s .lightbox fig-align="left"}
-
-### Count distributions by age
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.plotting import ppc_count_distribution_gallery
-
-ppc_count_distribution_gallery("posterior_predictive_count_distributions_s")
-```
-
-### Median trend
-
-![Median predicted words spoken against the observed data. The band is **subject-marginal and predictive** in the same sense as the understood figure, and each draw's spoken count is drawn from that same draw's understood count, so it carries the understood spread as well as the production ratio's.](posterior_predictive_median_trend_s.png){#fig-trend-s .lightbox fig-align="left"}
-
-![The same trend, smoothed for presentation only.](posterior_predictive_median_trend_s_smoothed.png){#fig-trend-s-smooth .lightbox fig-align="left"}
-
-### Cross-sectional age derivative
-
-![Rate of change of expected words spoken with age, in words per month. **Population-level**.](expected_learning_rate_s.png){#fig-rate-s .lightbox fig-align="left"}
-
-![The same rate, smoothed for presentation.](expected_learning_rate_s_smoothed.png){#fig-rate-s-smooth .lightbox fig-align="left"}
-
-The same caution applies as for comprehension: this is a between-age comparison, not a within-child growth rate. The headline table gives the age at which this peaks. The interval between this and the comprehension peak is the model's account of production lagging comprehension.
-
-### Dispersion $\kappa$ -- spoken
-
-![How the dispersion parameter for words spoken changes with age, with uncertainty intervals. **Population-level**.](posterior_kappa_s.png){#fig-kappa-s .lightbox fig-align="left"}
-
-Again, larger $\kappa$ means less spread. This is the curve on which VG09's addition should show most clearly: with a child effect now carrying persistent differences in the production ratio, the spoken dispersion no longer has to absorb them, and it should sit well above VG08's at the same ages — though the comparison with VG08 is confounded, because the dispersion parameterisation changed at the same step, so the difference cannot be attributed to the child effect alone.
-
-## Expected vocabulary by month {#sec-monthly}
-
-A finer companion to the tables above: one row per whole month. Each figure draws **both** estimands, which is what makes it the clearest single answer to the population-versus-individual question — the filled band is the expected count with parameter uncertainty only (population-level), and the dashed outline is the range a single child might fall in (subject-marginal). The difference in width between them is the difference between a statement about a group and a statement about a child.
-
-The `n_obs` column in the tables gives the number of observations near each age, which is the honest guide to where these expectations rest on data and where they rest on the model.
-
-### Words understood
-
-![Expected words understood by month, with both the mean-trajectory and single-child intervals.](expected_counts_by_month_u.png){#fig-expected-counts-by-month-u .lightbox fig-align="left"}
-
-```{python}
-monthly_u = pd.read_csv("posterior_summary_monthly_u.csv")
-monthly_u
-```
-
-### Words spoken
-
-![Expected words spoken by month, with both the mean-trajectory and single-child intervals.](expected_counts_by_month_s.png){#fig-expected-counts-by-month-s .lightbox fig-align="left"}
-
-```{python}
-monthly_s = pd.read_csv("posterior_summary_monthly_s.csv")
-monthly_s
-```
-
-## Predictive calibration {#sec-calibration}
-
-Quantitative counterpart to the posterior predictive checks above: how often each predictive interval contains the observation it predicts, and where the observations sit within their predictive distributions.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.models.calibration import render_calibration_section
-
-render_calibration_section()
-```
-
-## Out-of-sample prediction {#sec-loo}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_loo_section
-
-render_loo_section()
-```
-
+{{< include _predictive_assessment.qmd >}}
 
 ## Limits {#sec-limits}
 
-- **A development step, not a source of numbers.** VG20 is the model of record for these estimands, and the lineage between here and there adds a Gaussian process anchor and a correlation between the child's two random intercepts, neither of which this model has. Nothing in this report should be quoted as a finding about vocabulary in Down syndrome — and the point is not academic, since VG09 and VG08 disagree materially about the production ratio at older ages.
-- **Reference curves are not averages over children.** They set child and study effects to zero. Compare the same stated prediction target across models; do not substitute a reference curve for an average over their child-effect distributions.
-- **Child effects are constant on the two latent logits.** Within a study, each child's comprehension and spoken-share offsets remain fixed across ages. Spoken expectations multiply the two proportions, so their child rankings can change; observed ranks can also change through assessment variation. Age-varying $\kappa$ describes residual variation, not total count spread.
-- **The two child-effect priors are independent.** Children with speech but no comprehension observation chiefly inform the product of the two proportions. Separating their offsets then depends on the hierarchy and priors. Correlation among fitted effects does not alone estimate a population correlation; VG20 estimates that quantity with a joint child prior and also includes sex.
-- **Above the high age anchor the production ratio is clamped**, and the reported comprehension range stops before the spoken range does. Both are stated in the _Model at a glance_ block. Rows beyond those points are carried by the model's smoothness assumptions rather than by observations; the monthly tables' `n_obs` column shows where that begins.
-- **The dispersion calibration is uncertain.** Downward mean bias in selected simulations does not establish a lower bound. The prior medians use uncorrected calibration; sensitivity checks assess its consequences.
-- **Age is not a mechanism.** Everything reported is an association with age, not an effect of it, and the receptive-to-expressive mapping is a cross-sectional conversion, not a causal claim.
-- **The reference inventory is a harmonisation.** Counts from different checklists are placed on a common scale; it is a unit of measurement, not an instrument any child sat.
-- **Not every spoken record is modelled as nested.** Records lacking a usable understood count, and records whose reported spoken count exceeds the reported understood count, use the marginal fallback described under Statistical model, and are informed by the production ratio less directly than the paired records are.
+Independence of the two child offsets is an assumption. Any association between them can affect the predicted spread of spoken counts.

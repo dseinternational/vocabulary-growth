@@ -1,86 +1,6 @@
-<!--
-Shared prediction body for the Down syndrome bivariate random-effects family:
-VG10, VG19, VG20 and VG22 all fit through `common_bivariate_re` and write the
-same prediction artefact schema, so their reports share this include.
-Paths are relative to the fit's output directory, into
-which the report stage copies this file alongside `index.qmd`.
+<!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
-Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07, and from Claude Code/Opus 5.6 on 2026-12-23.
-
-Nothing model-specific belongs here. A section that only one of the four
-models needs goes in that model's own template.
--->
-
-## Posterior predictions {#sec-predictions}
-
-### Joint trajectory
-
-![Words understood and words spoken against age, as **subject-marginal** predictive counts: the band is where individual children fall, not uncertainty in the average. The understood line stops before the spoken line because the two outcomes carry different reporting caps, stated in the glance box at the top of this report.](joint_trajectory.png){#fig-joint-trajectory .lightbox fig-align="left"}
-
-![Where each study sits. One curve per study over the ages at which it recorded that outcome, the **reference child** (zero study and child effects — the child in the average study) in bold, and the **administration-weighted child** — the same fit re-weighted to the studies that recorded the outcome near each age — dashed. Studies are segregated by age, so at a given age the reference child can sit above or below every study sampled there; every population figure and milestone on this page is the reference child's.](study_fans.png){#fig-study-fans .lightbox fig-align="left"}
-
-
-![The same subject-marginal predictive trajectories with an inner 50% and an outer 89% equal-tailed interval on each outcome.](joint_trajectory_intervals.png){#fig-joint-trajectory-intervals .lightbox fig-align="left"}
-
-Read the expected pattern and predictive spread separately. The inner and outer bands contain the stated proportions under the fitted model; they are not screening thresholds or population norms.
-
-### Production ratio {#sec-production-ratio}
-
-The production ratio $q(a) = p_S(a) / p_U(a)$ is the fraction of understood words expected also to be spoken at age $a$ — equivalently, the expected number of words spoken per word understood. A value of one half means that half of the words a child understands are words they also say.
-
-![The population-level production ratio against age, with uncertainty intervals. Read its direction and uncertainty from the fitted output.](production_rate.png){#fig-production-rate .lightbox fig-align="left"}
-
-![The same population-level ratio plotted against the population's expected words understood instead of against age. The horizontal axis is age re-expressed as the reference child's expected comprehension (zero study and child effects), so this shows how the two population trajectories move together as children get older. It is **not** the share that children who understand a given number of words actually speak — see the check beneath it.](production_rate_by_understood.png){#fig-production-rate-by-understood .lightbox fig-align="left"}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_conditional_production_check
-
-render_conditional_production_check()
-```
-
-
-![The ratio of **posterior predictive spoken and understood counts**, which is a different quantity from $q(a)$ above and should be read separately. It is a ratio of two noisy counts for individual children rather than a ratio of two means, so it can vary greatly when comprehension is small. Its expectation need not equal $q(a)$.](production_rate_predictive.png){#fig-production-rate-predictive .lightbox fig-align="left"}
-
-```{python}
-summary_q = pd.read_csv("posterior_summary_q.csv")
-summary_q
-```
-
-The table summarises the spoken share at the query ages with 50% inner and 89% outer equal-tailed intervals. The `interval_kind` column records the convention. Where the model includes a child effect on $q$, `q_population_*` and the equivalent legacy `q_*` columns describe the zero-effect reference profile. The `q_subject_marginal_*` columns draw a new child's persistent effects and describe uncertainty about that child's expected spoken share. They do not include variation in a realised spoken count. Multiplying $q$ by 810 would assume that the child understands the whole reference inventory.
-
-### Comprehension-production gap
-
-![The expected difference in word counts between understanding and production, against age. The findings table summarises any peak within the reported range.](comprehension_production_gap.png){#fig-gap .lightbox fig-align="left"}
-
-The gap is a difference between reference curves at each age. A peak or narrowing describes that fitted cross-sectional pattern, not a phase every child must pass through. Check whether the peak lies inside the supported range or at its boundary.
-
-### Words understood versus words spoken {#sec-spoken-given-understood}
-
-The path links expected comprehension and speech at each age with study and child effects set to zero. Grey points are observed administrations. Square marks show the median spoken count and interquartile range within 50-word comprehension bins. The dashed line is equality; the nested likelihood constrains speech to the understood set, while recorded checklists can disagree.
-
-![Words spoken against words understood. The population path with age markers, the observed administrations, and the children's own median spoken count at each comprehension level.](understood_vs_spoken.png){#fig-understood-vs-spoken .lightbox fig-align="left"}
-
-The path pairs two expected values at the same age. The square marks instead condition on an observed comprehension count and combine ages and studies. They can differ because of child variation, observation noise and the sample mix. Neither is automatically a prediction for an individual child at that comprehension level.
-
-![Where a single child may fall: predicted (understood, spoken) pairs for a freshly drawn child across ages, with the observed administrations. The cloud's width is between-child variation, which the population path excludes.](understood_vs_spoken_predictive.png){#fig-understood-vs-spoken-predictive .lightbox fig-align="left"}
-
-Inspect whether the proportion spoken changes along the reference path and how widely the observations vary around it. Curvature alone does not measure the effect of learning one more understood word.
-
-### Receptive to expressive (cross-sectional)
-
-For a specified child, study and age, the nested spoken likelihood has an expected count equal to the observed understood count multiplied by that child's conversion probability. The reference $q(a)$ fixes the study and child effects at zero.
-
-$$\mathbb{E}[S \mid U=N, a, \text{study effect}=0, \text{child effect}=0] = Nq(a).$$
-
-This conditional mean is not a causal effect. For a child whose effects are unknown, predicting speech given an observed comprehension count requires accounting for those effects and their possible association. The reference curve and the observed-data comparison above answer different questions.
-
-## Posterior predictions -- words understood {#sec-predictions-understood}
-
-### Summary at selected ages
-
-$p$ describes an expected vocabulary proportion and $Ey$ its expected count. The `*_population_*` columns describe the profile with study and child effects set to zero. The `*_subject_marginal_*` columns include a new child's persistent effects. The `Y_*` and `P(Y<=k)` columns also include variation in an observed count. Use those predictive-count columns for statements about a possible future assessment. The table gives 50% inner and 89% outer intervals; `interval_kind` records their convention.
+### Words understood {#sec-predictions-understood}
 
 ```{python}
 #| echo: false
@@ -90,66 +10,16 @@ from vocab_growth.report_cells import render_expectations_table
 render_expectations_table("u")
 ```
 
-The full table behind it, with every interval and threshold column:
+<details>
+<summary>Full summary for words understood</summary>
 
 ```{python}
-posterior_summary_u = pd.read_csv("posterior_summary_u.csv")
-posterior_summary_u
+pd.read_csv("posterior_summary_u.csv")
 ```
 
-### Posterior predictive PMF
+</details>
 
-![The probability of each exact understood-word count for a **new, unseen** child, at selected ages.](posterior_predictive_pmf_u.png){#fig-pmf-u .lightbox fig-align="left"}
-
-### Posterior predictive CDF
-
-![The probability of a given understood-word count **or fewer** for a new, unseen child. Read this one for questions of the form "what fraction of children understand 100 words or fewer at this age?"](posterior_predictive_cdf_u.png){#fig-cdf-u .lightbox fig-align="left"}
-
-### Count distributions by age
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.plotting import ppc_count_distribution_gallery
-
-ppc_count_distribution_gallery("posterior_predictive_count_distributions_u")
-```
-
-Compare simulated and observed count distributions at each age. A systematic shift, missing mode or wrong spread can reveal a model mismatch. Agreement in this display is one check, not proof that the model or its interpretation is correct.
-
-### Median trend
-
-![Median predicted words understood with uncertainty intervals, against the observed data.](posterior_predictive_median_trend_u.png){#fig-trend-u .lightbox fig-align="left"}
-
-![The same trend, smoothed for presentation. The underlying numbers are unchanged.](posterior_predictive_median_trend_u_smoothed.png){#fig-trend-u-smooth .lightbox fig-align="left"}
-
-Check the fit across well-sampled and sparse ages separately. The predictive band includes count variation as well as uncertainty in the fitted curve.
-
-### Cross-sectional age derivative
-
-![Rate of change of expected words understood with age, in words gained per month.](expected_learning_rate_u.png){#fig-rate-u .lightbox fig-align="left"}
-
-![The same derivative, smoothed for presentation.](expected_learning_rate_u_smoothed.png){#fig-rate-u-smooth .lightbox fig-align="left"}
-
-This derivative describes differences along the fitted age curve, not a within-child learning rate. An interval spanning zero leaves the direction uncertain at that age. A peak at the edge of the range does not locate a developmental peak beyond it. Smoothing can suppress small local features and should not change the source of the reported summary.
-
-### Dispersion $\kappa$ -- understood
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_dispersion_scope
-
-render_dispersion_scope()
-```
-
-![How the understood dispersion parameter changes with age, with uncertainty intervals.](posterior_kappa_u.png){#fig-kappa-u .lightbox fig-align="left"}
-
-At fixed mean and denominator, lower $\kappa$ gives more residual count variation. Here that is variation left after the study and child terms, not the total spread between children. The child-effect scales contribute another component. Read the conditional concentration and total predictive spread separately.
-
-## Posterior predictions -- words spoken {#sec-predictions-spoken}
-
-### Summary at selected ages
+### Words spoken {#sec-predictions-spoken}
 
 ```{python}
 #| echo: false
@@ -159,24 +29,115 @@ from vocab_growth.report_cells import render_expectations_table
 render_expectations_table("s")
 ```
 
-The full table behind it, with every interval and threshold column:
+<details>
+<summary>Full summary for words spoken</summary>
 
 ```{python}
-posterior_summary_s = pd.read_csv("posterior_summary_s.csv")
-posterior_summary_s
+pd.read_csv("posterior_summary_s.csv")
 ```
 
-The same column convention as the understood table above. Note that this table runs to a later age than the understood one, because production is reported past the comprehension cap stated in the glance box.
+</details>
 
-### Posterior predictive PMF
+### Reference curve and observed counts
 
-![The probability of each exact spoken-word count for a **new, unseen** child, at selected ages.](posterior_predictive_pmf_s.png){#fig-pmf-s .lightbox fig-align="left"}
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_reference_child_calibration
 
-### Posterior predictive CDF
+render_reference_child_calibration()
+```
 
-![The probability of a given spoken-word count **or fewer** for a new, unseen child. This is the figure to read for "what fraction of children say 50 words or fewer at this age?"](posterior_predictive_cdf_s.png){#fig-cdf-s .lightbox fig-align="left"}
+### Joint trajectory
 
-### Count distributions by age
+![Median predicted counts with the observed administrations. Each curve stops at its own reporting limit.](joint_trajectory.png){#fig-joint-trajectory .lightbox fig-align="left"}
+
+![Predictive intervals for the two counts by age.](joint_trajectory_intervals.png){#fig-joint-trajectory-intervals .lightbox fig-align="left"}
+
+![Expected words understood minus expected words spoken at each age.](comprehension_production_gap.png){#fig-gap .lightbox fig-align="left"}
+
+### Spoken share {#sec-production-ratio}
+
+![Expected share of understood words spoken, $q$, by age.](production_rate.png){#fig-production-rate .lightbox fig-align="left"}
+
+![Spoken share along the reference curve, with age expressed as expected comprehension.](production_rate_by_understood.png){#fig-production-rate-by-understood .lightbox fig-align="left"}
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_conditional_production_check
+
+render_conditional_production_check()
+```
+
+![Ratio of simulated spoken to understood counts. Small understood counts can make this ratio especially variable.](production_rate_predictive.png){#fig-production-rate-predictive .lightbox fig-align="left"}
+
+<details>
+<summary>Spoken share at selected ages</summary>
+
+```{python}
+pd.read_csv("posterior_summary_q.csv")
+```
+
+</details>
+
+### Speech and comprehension {#sec-spoken-given-understood}
+
+![Age markers pair expected counts at the same age. Squares summarise actual spoken counts grouped by observed comprehension across ages and studies.](understood_vs_spoken.png){#fig-understood-vs-spoken .lightbox fig-align="left"}
+
+![Simulated pairs of counts alongside observed administrations.](understood_vs_spoken_predictive.png){#fig-understood-vs-spoken-predictive .lightbox fig-align="left"}
+
+## Posterior predictive checks {#sec-ppc}
+
+Compare the location, spread and tails of the simulated and observed counts by age. The slope describes how expected counts differ with age across the sample. Individual children can follow different paths.
+
+At a fixed mean and denominator, larger $\kappa$ means less residual variation.
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_dispersion_scope
+
+render_dispersion_scope()
+```
+
+### Words understood
+
+![Median predicted words understood and predictive intervals with the observed counts.](posterior_predictive_median_trend_u.png){#fig-trend-u .lightbox fig-align="left"}
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.plotting import ppc_count_distribution_gallery
+
+ppc_count_distribution_gallery("posterior_predictive_count_distributions_u")
+```
+
+<details>
+<summary>Probabilities by count</summary>
+
+![Probability of each exact count of words understood.](posterior_predictive_pmf_u.png){#fig-pmf-u .lightbox fig-align="left"}
+
+![Probability of observing the indicated number of words understood or fewer.](posterior_predictive_cdf_u.png){#fig-cdf-u .lightbox fig-align="left"}
+
+</details>
+
+![Difference in expected words understood per month of age along the fitted curve.](expected_learning_rate_u.png){#fig-rate-u .lightbox fig-align="left"}
+
+![Residual concentration $\kappa$ for words understood by age.](posterior_kappa_u.png){#fig-kappa-u .lightbox fig-align="left"}
+
+<details>
+<summary>Smoothed curves</summary>
+
+![Smoothed predictive median and intervals for words understood.](posterior_predictive_median_trend_u_smoothed.png){#fig-trend-u-smooth .lightbox fig-align="left"}
+
+![Smoothed slope of the fitted age curve for words understood.](expected_learning_rate_u_smoothed.png){#fig-rate-u-smooth .lightbox fig-align="left"}
+
+</details>
+
+### Words spoken
+
+![Median predicted words spoken and predictive intervals with the observed counts.](posterior_predictive_median_trend_s.png){#fig-trend-s .lightbox fig-align="left"}
 
 ```{python}
 #| echo: false
@@ -186,44 +147,50 @@ from vocab_growth.plotting import ppc_count_distribution_gallery
 ppc_count_distribution_gallery("posterior_predictive_count_distributions_s")
 ```
 
-Apply the same distribution checks as for comprehension, including the shape and tails rather than only overlap.
+<details>
+<summary>Probabilities by count</summary>
 
-### Median trend
+![Probability of each exact count of words spoken.](posterior_predictive_pmf_s.png){#fig-pmf-s .lightbox fig-align="left"}
 
-![Median predicted words spoken with uncertainty intervals, against the observed data.](posterior_predictive_median_trend_s.png){#fig-trend-s .lightbox fig-align="left"}
+![Probability of observing the indicated number of words spoken or fewer.](posterior_predictive_cdf_s.png){#fig-cdf-s .lightbox fig-align="left"}
 
-![The same trend, smoothed for presentation. The underlying numbers are unchanged.](posterior_predictive_median_trend_s_smoothed.png){#fig-trend-s-smooth .lightbox fig-align="left"}
+</details>
 
-Read the fitted speech trajectory and its uncertainty alongside comprehension. A difference between these age curves does not estimate an individual child's delay.
+![Difference in expected words spoken per month of age along the fitted curve.](expected_learning_rate_s.png){#fig-rate-s .lightbox fig-align="left"}
 
-### Cross-sectional age derivative
+![Residual concentration $\kappa$ for words spoken by age.](posterior_kappa_s.png){#fig-kappa-s .lightbox fig-align="left"}
 
-![Rate of change of expected words spoken with age, in words gained per month.](expected_learning_rate_s.png){#fig-rate-s .lightbox fig-align="left"}
+<details>
+<summary>Smoothed curves</summary>
 
-![The same derivative, smoothed for presentation.](expected_learning_rate_s_smoothed.png){#fig-rate-s-smooth .lightbox fig-align="left"}
+![Smoothed predictive median and intervals for words spoken.](posterior_predictive_median_trend_s_smoothed.png){#fig-trend-s-smooth .lightbox fig-align="left"}
 
-Compare the two peak-age summaries with their uncertainty and boundary flags. Their difference describes the fitted age curves rather than the interval between two milestones in the same child.
+![Smoothed slope of the fitted age curve for words spoken.](expected_learning_rate_s_smoothed.png){#fig-rate-s-smooth .lightbox fig-align="left"}
 
-### Dispersion $\kappa$ -- spoken
-
-![How the spoken dispersion parameter changes with age, with uncertainty intervals.](posterior_kappa_s.png){#fig-kappa-s .lightbox fig-align="left"}
-
-At fixed mean and denominator, falling $\kappa$ means more residual variation. The understood and conditional spoken concentrations have different denominators, so their raw values do not show which outcome has more total spread.
+</details>
 
 ## Expected vocabulary by month {#sec-monthly}
 
-The monthly tables give expected counts, predictive intervals and probabilities at a finer age grid. Read `n_obs` alongside the intervals to assess local support. Nearby observations and smoothing can inform a row with no observation at that exact month; such a row is not necessarily extrapolation beyond the observed range.
+The `n_obs` column counts observations near each age. Estimates at sparsely observed ages depend more heavily on the fitted curve.
 
-![Expected words understood by month, with both the mean-trajectory and single-child intervals.](expected_counts_by_month_u.png){#fig-expected-counts-by-month-u .lightbox fig-align="left"}
+![Expected words understood by month.](expected_counts_by_month_u.png){#fig-expected-counts-by-month-u .lightbox fig-align="left"}
 
-```{python}
-monthly_u = pd.read_csv("posterior_summary_monthly_u.csv")
-monthly_u
-```
-
-![Expected words spoken by month, with both the mean-trajectory and single-child intervals.](expected_counts_by_month_s.png){#fig-expected-counts-by-month-s .lightbox fig-align="left"}
+<details>
+<summary>Monthly estimates for words understood</summary>
 
 ```{python}
-monthly_s = pd.read_csv("posterior_summary_monthly_s.csv")
-monthly_s
+pd.read_csv("posterior_summary_monthly_u.csv")
 ```
+
+</details>
+
+![Expected words spoken by month.](expected_counts_by_month_s.png){#fig-expected-counts-by-month-s .lightbox fig-align="left"}
+
+<details>
+<summary>Monthly estimates for words spoken</summary>
+
+```{python}
+pd.read_csv("posterior_summary_monthly_s.csv")
+```
+
+</details>

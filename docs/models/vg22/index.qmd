@@ -1,5 +1,5 @@
 ---
-title: "Model VG22: A low-rank factor over the four child effects - children with Down syndrome"
+title: "VG22 · Correlated levels and rates of change — children with Down syndrome"
 
 date: now
 date-format: "YYYY-MM-DD HH:mm:ss Z"
@@ -34,7 +34,9 @@ format:
 <!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17 and 2026-10-07, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
-Drafted by an LLM-based AI tool (Claude Code/Opus 5).
+Drafted with assistance from Claude Code/Opus 5.
+
+Revised with assistance from OpenAI Codex/GPT-6.
 :::
 
 ```{python}
@@ -45,7 +47,11 @@ from vocab_growth.report_cells import render_sampling_banner
 render_sampling_banner()
 ```
 
-VG22 gives each child four effects on the logit scale, a level and a rate for comprehension and a level and a rate for the spoken share. A rank-three factor links these effects through three shared underlying scores. The covariance is $\Sigma=LL^\top$, where $L$ maps the scores to the four effects. Earlier residual analyses motivated this constrained structure; they do not prove that a full covariance is unidentifiable in every model. VG22 remains a development model because the available recovery evidence did not support adopting its rate magnitudes. See the [model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md).
+## Model
+
+VG22 uses three shared factors to link four child effects. Each child has a level at 36 months and an annual rate on the logit scale for both comprehension and the spoken share. The correlation $\rho_{uq}$ compares the two levels at that age.
+
+Beta-Binomial models describe the number of words understood and the share spoken ($q$). Gaussian processes allow smooth departures from the age trends on the logit scale. When comprehension is unavailable, the model uses the inventory as the denominator for expressive counts.
 
 ```{python}
 #| echo: false
@@ -63,10 +69,6 @@ from vocab_growth.report_cells import render_reading_routes
 render_reading_routes('development', instead='VG20')
 ```
 
-![The model graph. VG22 replaces VG10's two independent child intercepts with a rank-3 factor over four child effects — a level and a rate on each outcome.](gp_model_graph.svg){#fig-graph .lightbox fig-align="left"}
-
-## How to read this report
-
 ```{python}
 #| echo: false
 #| output: asis
@@ -75,73 +77,18 @@ from vocab_growth.report_cells import render_model_glossary
 render_model_glossary("VG22")
 ```
 
-::: {.callout-note collapse="true" title="Terms specific to this model"}
+<details>
+<summary>Model diagram</summary>
 
-**Low-rank factor**
+![Arrows show dependencies between model quantities.](gp_model_graph.svg){#fig-graph .lightbox fig-align="left"}
 
-: A way of drawing several correlated quantities from fewer underlying dimensions. Each child gets $k$ independent standard-normal scores $\mathbf{z}$, and their four effects are built as $\mathbf{b} = L\mathbf{z}$, so the covariance $\Sigma = LL^\top$ is positive semi-definite by construction and needs no boundary handling.
+</details>
 
-**Loading matrix and rank ($L$, $k$)**
-
-: $L$ maps a child's $k$ factor scores onto four effects. The rank $k$ is the number of independent dimensions of between-child variation allowed by the model. It is set in the model definition before fitting, rather than estimated within the fit.
-
-**Implied correlation ($\rho_{uq}$)**
-
-: The element of the correlation matrix linking the two level effects, read at the 36-month reference age. It is the one correlation with a sampled parameter and a chosen prior; the other five are derived from the loading directions. Positive means the children who are ahead on comprehension also tend to convert more of it.
-
-**Identification anchor (gauge)**
-
-: $L$ and $LQ$ give the same covariance for any orthogonal $Q$, so without a constraint the loadings sit on a rotational ridge. Taking $k$ anchor rows and making their $k \times k$ block lower-triangular with a positive diagonal pins the rotation and the sign of each factor. Which rows anchor is a gauge choice for the likelihood — it changes neither $\Sigma$ nor the fitted counts — but it does affect which correlation has a chosen prior and which priors are induced (see Priors).
-
-**Independence assumption**
-
-: Drawing child effects from separate distributions with no correlation between them. The earlier joint models with two child offsets (VG09, VG10, VG13, VG15 and VG16) do this; it is an assumption, not a finding.
-
-:::
-
-## Statistical model
-
-The mean structure, the priors on it, the anchors, the dispersion blocks and the data are **VG10's**, unchanged. Words understood are a bounded count out of the reference inventory with a Beta-Binomial likelihood; on the logit scale the expected proportion understood is a straight-line trend in age plus an anchored Gaussian process, plus a study offset and a child contribution. Words spoken are modelled as a fraction $q$ of words understood, with its own trend, GP, study offset and child contribution.
-
-The difference is the **child block**: where VG10 gives each child two constant offsets drawn independently, VG22 gives each child four effects drawn jointly from a low-rank factor.
-
-### The low-rank child factor {#sec-factor-def}
-
-The four effects, in this order throughout, are $(b^{0u}, b^{1u}, b^{0q}, b^{1q})$ — comprehension level and rate, then production-ratio level and rate, the rates per year of age. They are drawn as
-
-$$
-\mathbf{b}_i = L\,\mathbf{z}_i, \qquad \mathbf{z}_i \sim \mathrm{Normal}(0, I_k), \qquad \Sigma = LL^\top
-$$
-
-with $k = 3$ the registered rank. Each row of $L$ is a scale times a unit direction,
-
-$$
-L_{j\cdot} = \tau_j\,\frac{\mathbf{w}_j}{\lVert\mathbf{w}_j\rVert}
-$$
-
-where the four scales are $\tau_{subj,u,0}$, $\tau_{subj,u,1}$, $\tau_{subj,q,0}$ and $\tau_{subj,q,1}$, and the $\mathbf{w}_j$ are sampled loading directions. Unit-normalising the rows makes $\Sigma_{jj} = \tau_j^2$ exactly, which is what keeps $\tau_{subj,u,0}$ meaning the same between-child spread it means in VG10, VG19 and VG20 rather than something rank-dependent. The raw loading matrix $W$ is constrained to be lower-triangular with a positive diagonal when its rows are taken in the anchor order $(b^{0u}, b^{0q}, b^{1q}, b^{1u})$ — the two levels, then the production-ratio rate, with the comprehension rate last, because a diagonal only pins its factor's sign if the row it sits on has real between-child variance and $b^{1u}$'s is near zero in every fit of this family. Anchoring a factor on it is what split the first `rep` fit into mirror modes; see `notes/202608231420-vg22-factor-anchor-bimodality.md`. A child's contribution to an observation at age $a$ months is then $b^{0u} + b^{1u}(a - 36)/12$ on the understood logit and $b^{0q} + b^{1q}(a - 36)/12$ on the $q$ logit, so **36 months is the reference age** at which the levels — and the implied correlations between them — are read.
-
-$\rho_{uq}$ is emitted as a deterministic: the element of the implied correlation matrix linking $b^{0u}$ and $b^{0q}$, which is the quantity VG20 estimates directly, so the two models' comparators read the same named number. The full $4 \times 4$ implied correlation matrix is emitted as `subject_factor_corr`.
-
-### What is nested here, and what is not
-
-At zero rate scales, the factor covariance can represent two correlated random intercepts. At zero level correlation, a rank-two factor can also represent VG10's independent intercepts. These are boundary statements about the covariance, not equivalences of the current full models. VG20 includes sex effects that VG22 and VG10 do not. VG19's general four-effect covariance requires rank four.
-
-The rank is a declared modelling choice. Earlier residual likelihood comparisons gave little separation between ranks two and three, but did not determine the rank of the fitted Bayesian model. The August fits also differed in their rate magnitudes and sampling behaviour. Rank three became the default on 2026-08-24, with ranks one and two retained as sensitivities. Those results concern the data and priors used then. See the [reporting decision](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609091200-vg20-vg22-gate-resolved.md) and the current fit's diagnostics before interpreting a rate.
-
-### Why the assumption was worth replacing
-
-Two things make this more than a tidy generalisation.
-
-**It is a correction, not only an addition.** A child's spoken vocabulary is the product of what they understand and the share they say, so on the log scale $\log p_S = \log p_U + \log q$, and the variance of a sum of two correlated quantities gains twice their covariance. If the correlation is positive and the model assumes it away, the model understates how much children with Down syndrome differ from one another in speech. That is not a hypothetical: it is the one asymmetry in the report's Down-syndrome-versus-typically-developing between-child comparison that biases the number rather than merely complicating it, because the typically-developing comparator places a single intercept on the spoken logit and absorbs the covariance whether or not anyone names it.
-
-Fitted child effects from earlier models can show residual association worth examining. Shrinkage can alter their empirical correlation in either direction, so that correlation is not a lower bound on the population parameter. This model estimates an explicit correlation, conditional on its structural assumptions.
-
-### What this model can do that VG16 cannot
-
-VG16 answers a related question through a lagged predictor, which restricts it to the children who have an earlier wave to lag from, and may bias the coefficient, in a direction that is not established, because that predictor is an observed count carrying sampling noise. VG22 uses **every child in the frame**, is indifferent to whether a study happened to be longitudinal, and has no such predictor. The two are complements: VG16 asks whether earlier comprehension predicts later conversion, VG22 asks whether persistent comprehension standing and persistent conversion standing go together.
+[Model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md) · [Prior guide](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/PRIORS.md)
 
 ## Priors {#sec-priors}
+
+The comprehension anchors and the older spoken-share anchor use information from these data. Agreement with them offers limited independent evidence. The prior specifies the correlation between levels directly. The factor loadings determine the other five correlations.
 
 ```{python}
 #| echo: false
@@ -151,181 +98,27 @@ from vocab_growth.report_cells import render_priors_table
 render_priors_table()
 ```
 
-The factor block replaces VG10's two child-intercept priors with four scale priors, priors on seven direction parameters and the per-child factor scores. The two **level** scales, $\tau_{subj,u,0}$ and $\tau_{subj,q,0}$, inherit VG10's own $\mathrm{HalfNormal}(1.5)$ priors, so the intercept spreads keep the model of record's priors exactly. The two **rate** scales, $\tau_{subj,u,1}$ and $\tau_{subj,q,1}$, are $\mathrm{HalfNormal}(0.5)$ per year of age — VG19's choice, for the reason recorded there: in logit per month the maximum-likelihood values are unreadable as a prior, per year they are 0.12–0.29, and $\mathrm{HalfNormal}(0.5)$ has median 0.34, covering both while keeping mass near zero so a rate the data do not support shrinks away. The loading rows are unit directions, and are parameterised so that the level–level correlation is chosen rather than induced: the first anchor row is the constant $e_0$, the second is $(\rho_{uq}, \sqrt{1 - \rho_{uq}^2})$ with $(\rho_{uq} + 1)/2 \sim \mathrm{Beta}(2, 2)$, and the remaining two rows are sampled as $\mathrm{Normal}(0, 1)$ entries — one of them with a $\mathrm{HalfNormal}(1)$ on its anchor diagonal (`subject_factor_w_32`) — and normalised. Each child's factor scores are $\mathrm{Normal}(0, I_3)$. The next subsection explains the choice.
+{{< include _bivariate_priors.qmd >}}
 
-The rendered table above carries this block in full — the four scales, the loading directions and the factor scores — read from this fit's own manifest rather than from the paragraph above it. The level–level correlation has an explicit transformed Beta(2, 2) prior, matching the two-dimensional LKJ(2) marginal. The remaining correlations depend on the loading construction.
+{{< include _bivariate_prior_checks.qmd >}}
 
-**The trajectory anchors are VG10's, and they are frame calibration, not independent norms.** The understood anchors and the high production-ratio anchor were set so the prior trend line sits where this project's own directly observed comprehension and spoken/understood ratios sit, because no independent Down syndrome norm exists for either quantity; only the low production-ratio anchor is centred on an independent typically-developing estimate. Posterior agreement with those anchors is therefore partly by construction and is not independent corroboration. Every Down syndrome joint model from VG05 onwards carries the same anchor values, so the caution applies across the lineage; the registered broad-anchor sensitivity on VG10 (`u-anchor-broad`, [#147](https://github.com/dseinternational/vocabulary-growth/issues/147)) is what tests it, and on the pre-`us_03` pool it left every reported quantity inside the model of record's interval.
+{{< include _data.qmd >}}
 
-### The prior on $\rho_{uq}$ is designed, and matches VG20's
-
-The first anchor row of the loadings is the constant $e_0$, so $\rho_{uq}$ is the first coordinate of the second row, and a prior placed on that coordinate is a prior on the correlation. The row is parameterised as $(\rho_{uq}, \sqrt{1 - \rho_{uq}^2})$ with $(\rho_{uq} + 1)/2 \sim \mathrm{Beta}(2, 2)$, which for a $2\times 2$ matrix is exactly $\mathrm{LKJ}(2)$. VG20 places the same prior on the same quantity, so a difference between the two models' correlations is not a difference between their priors. Fits made before 31 August 2026 used an induced prior that was not comparable ([record](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202608261700-issue-266-remediation.md)).
-
-**The other five are induced, and are uniform.** They are whatever the unit-row geometry gives, which is the uniform distribution on $(-1, 1)$: $P(\lvert\rho\rvert > 0.8) = 0.20$ and an 89% interval of $[-0.89, +0.89]$. Designing all six would need a different construction of the correlation matrix.
-
-**Two magnitudes are informed only by their prior.** $\Sigma$ depends on the loading rows only through their directions, so the magnitudes of the rows for $b^{1q}$ and $b^{1u}$ cancel before reaching the likelihood. They are kept because the alternative, which samples an angle that wraps round, lost most of the effective sample size in a test and failed the convergence check.
-
-**Rank 1 is exempt from all of this.** One latent dimension makes every child's four effects one deviate scaled four ways, so every implied correlation is $\pm 1$ by construction and no prior over $(-1, 1)$ can be placed on one. The registered `rank-1` variant reports that rather than a prior.
-
-**Reporting status.** The [September gate decision](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609091200-vg20-vg22-gate-resolved.md) kept VG20 as the reporting source. VG22's predictive comparison and recovery evidence did not justify adopting its rate magnitudes. Use the current fit and sensitivity records for further evaluation; the former open work list is superseded.
-
-### Understood trajectory
-
-![Prior on the proportion of words understood at the low age anchor.](p_slope_low_u_dist.png){#fig-slope-low-u .lightbox fig-align="left"}
-
-![Prior on the proportion of words understood at the high age anchor.](p_slope_hi_u_dist.png){#fig-slope-hi-u .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the straight-line understood trend, on the logit scale.](eta_u_dist.png){#fig-eta-u .lightbox fig-align="left"}
-
-### Production ratio
-
-![Prior on the production ratio at the low age anchor.](p_slope_low_q_dist.png){#fig-slope-low-q .lightbox fig-align="left"}
-
-![Prior on the production ratio at the high age anchor.](p_slope_hi_q_dist.png){#fig-slope-hi-q .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the straight-line production-ratio trend.](eta_q_dist.png){#fig-eta-q .lightbox fig-align="left"}
-
-### Length-scales
-
-![Prior for the age scale over which the understood Gaussian process correction changes.](ell_unit_u_dist.png){#fig-ell-u .lightbox fig-align="left"}
-
-![Prior for the age scale over which the production-ratio Gaussian process correction changes.](ell_unit_q_dist.png){#fig-ell-q .lightbox fig-align="left"}
-
-### Dispersion -- understood
-
-![Prior on the floor of the understood dispersion parameter.](kappa_min_u_dist.png){#fig-kappa-min-u .lightbox fig-align="left"}
-
-![Prior on the excess understood dispersion at the younger reference age.](kappa_excess_young_u_dist.png){#fig-kappa-excess-young-u .lightbox fig-align="left"}
-
-![Prior on the excess understood dispersion at the older reference age.](kappa_excess_old_u_dist.png){#fig-kappa-excess-old-u .lightbox fig-align="left"}
-
-### Dispersion -- spoken
-
-![Prior on the floor of the spoken dispersion parameter.](kappa_min_s_dist.png){#fig-kappa-min-s .lightbox fig-align="left"}
-
-![Prior on the excess spoken dispersion at the younger reference age.](kappa_excess_young_s_dist.png){#fig-kappa-excess-young-s .lightbox fig-align="left"}
-
-![Prior on the excess spoken dispersion at the older reference age.](kappa_excess_old_s_dist.png){#fig-kappa-excess-old-s .lightbox fig-align="left"}
-
-## Prior predictive checks {#sec-prior-predictive}
-
-![Words understood drawn from the prior alone, before any data.](prior_samples_u.png){#fig-prior-u .lightbox fig-align="left"}
-
-![Words spoken drawn from the prior alone.](prior_samples_s.png){#fig-prior-s .lightbox fig-align="left"}
-
-![The production ratio drawn from the prior alone.](prior_samples_q.png){#fig-prior-q .lightbox fig-align="left"}
-
-The check to make here is the usual one — that the prior admits the range of vocabularies real children have without concentrating on any part of it — and one specific to this model: the level scales are VG10's, but the child block reduces to a pair of level offsets **only at the 36-month reference age**. Away from it, the rate loadings widen the child spread with distance from 36 months, so the prior predictive should sit close to VG10's near the reference age and wider than VG10's at the age extremes — by design rather than by defect.
-
-## Data {#sec-frame}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_frame_composition
-
-render_frame_composition()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_reference_child_calibration
-
-render_reference_child_calibration()
-```
-
-```{python}
-import pandas as pd
-
-descriptive_stats = pd.read_csv("descriptive_statistics.csv", index_col=0)
-descriptive_stats
-```
-
-::: {.callout-note}
-
-The normality tests in this table are reported for completeness. They are not a check on the model: the outcome is a bounded count, which is not expected to be normally distributed, and the model does not assume that it is.
-
-:::
-
-The frame is VG10's, unchanged. The quantity this model adds is estimated from children with more than one observation *and* from the joint pattern across children, so the number of children and the number of administrations both matter to how sharply $\rho_{uq}$ can be resolved.
-
-## Diagnostics {#sec-diagnostics}
-
-```{python}
-#| label: convergence-caveats
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_convergence_caveats
-
-render_convergence_caveats()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_diagnostic_verdict
-
-render_diagnostic_verdict()
-```
-
-```{python}
-#| label: diagnostics-table
-from dse_research_utils.statistics.diagnostics import style_diagnostics_table
-
-diagnostics = pd.read_csv("diagnostics.csv", index_col=0)
-style_diagnostics_table(diagnostics)
-```
-
-The table reports, for each parameter, whether the chains agree with one another (R-hat) and how many independent samples the correlated draws are worth (ESS). Reporting requires R-hat no greater than 1.01 and effective sample sizes of at least 400 for the checked variables, or a documented exception. Read the recorded convergence status and warnings above; rendering this page does not itself establish reporting quality.
-
-![Energy distribution of the sampler. Compare the distributions alongside BFMI and the other sampling diagnostics; overlap alone does not establish reliable sampling.](energy_plot.png){#fig-energy .lightbox width=480 fig-align="left"}
-
-![Sampled values over time for each chain. Chains should look like indistinguishable noise around a stable level.](trace_plot.png){#fig-trace .lightbox fig-align="left"}
-
-![Pairwise joint posteriors. Strong ridges indicate parameters the data cannot separate — and this is where a trade-off between the loading directions and the four child scales would show.](pair_plot.png){#fig-pair .lightbox fig-align="left"}
-
-![Marginal posterior distributions for the fitted parameters. Compare each with its prior figure above: little change from a marginal prior suggests limited learning about that parameter — the likelihood does not identify loading magnitudes that cancel under row normalisation (see Priors).](posterior_plot.png){#fig-posterior .lightbox fig-align="left"}
-
-### Prior to posterior {#sec-contraction}
-
-How much each prior was narrowed by the data, computed from this fit's trace rather than read off the figures above.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_prior_posterior_contraction
-
-render_prior_posterior_contraction()
-```
-
-Replacing two independent child intercepts with a rank-3 factor is a change to the posterior geometry, not only to its dimension, so the diagnostics deserve reading against VG10's rather than only against the thresholds. Two behaviours are specific to the factor form. A weakly identified loading direction shows itself as a low effective sample size on `subject_factor_w_*` entries while the rest of the model looks healthy. Two sampled loading magnitudes never reach the likelihood at all (see Priors), so those chains explore pure prior — they clear R-hat and ESS easily when the sampler is healthy, but they enlarge the parameter set the convergence gate must clear without adding information.
+{{< include _diagnostics.qmd >}}
 
 ## Findings {#sec-findings}
 
-### The correlation between child effects
+### Correlation between comprehension and spoken share
 
 ```{python}
 #| echo: false
 #| output: asis
 from vocab_growth.report_cells import render_child_correlation
 
-render_child_correlation("every earlier model")
+render_child_correlation("VG10")
 ```
 
-This is the implied level correlation at the 36-month reference age. VG10 fixes it to zero. VG20 and VG22 give this correlation the same marginal $\mathrm{LKJ}(2)$ prior. Their surrounding covariance structures and joint priors differ, so matching this one marginal prior does not isolate the reason for a difference between their fitted estimates.
-
-Three qualifications belong with it.
-
-**It is an association, not an effect.** A positive correlation does not say that understanding more words causes a child to say a larger share of them. Expressive-language ability, articulation, hearing, teaching and reporting tendency can each move both offsets together, and nothing in this design separates them.
-
-**It describes children, not occasions.** Both level effects are persistent, per-child quantities. The correlation says something about how children differ from one another, and nothing about what happens within a child over time — a distinction VG16 was built to probe from the other side.
-
-**A correlation is not a mechanism, and the marginal spreads carry more of the story.** The variation table below is the comparison to make: how far children differ from one another on each dimension separately is a larger fact about this population than how those differences line up.
-
-### The implied correlation matrix {#sec-factor-corr}
-
-The four child effects — comprehension level, comprehension rate, production-ratio level, production-ratio rate — and every pairwise correlation the factor implies between them, read at the 36-month reference age. This is the table the model exists to produce: $\rho_{uq}$ above is one cell of it, and the cell no other model estimates is the one linking a child's comprehension *level* to their production-ratio *rate*.
+### Correlations between levels and rates {#sec-factor-corr}
 
 ```{python}
 #| echo: false
@@ -356,13 +149,7 @@ if _os.path.isfile("subject_factor_corr.csv"):
             )
         print(f"| {_names.get(_r, _r)} | " + " | ".join(_cells) + " |")
     print()
-    print(
-        ": Posterior mean and 89% equal-tailed interval of each implied correlation, from "
-        "`subject_factor_corr.csv`, written from this fit's trace by "
-        "`scripts/emit_factor_correlation.py`. Only $\\rho_{uq}$ (understood level against "
-        "ratio level) carries a designed prior; the other five are induced by the loading "
-        "directions and flat, as the Priors section says."
-    )
+    print(": Posterior means and 89% equal-tailed intervals for the correlations implied by the factor model.")
 else:
     print(
         "_No `subject_factor_corr.csv` for this fit — run "
@@ -371,19 +158,7 @@ else:
     )
 ```
 
-### Between-child variation
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_variation_table
-
-render_variation_table()
-```
-
-Unit-normalised loading rows give each effect marginal variance equal to its own scale squared at fixed parameter values. That does not make the posterior scales invariant across separately fitted models. Compare the estimates and uncertainty empirically, with the model structures and covariates held in view. The rate scales have no VG10 counterpart.
-
-### Did anything else move?
+### Vocabulary by age
 
 ```{python}
 #| echo: false
@@ -393,7 +168,15 @@ from vocab_growth.report_cells import render_headline_quantities
 render_headline_quantities()
 ```
 
-The population trajectories can change after refitting the joint model, because the child-effect structure changes the information about shared parameters. Compare trajectories and their uncertainty in the comparison report. Agreement is an empirical result, and movement alone does not identify a defect.
+### Variation between studies and children
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_variation_table
+
+render_variation_table()
+```
 
 ```{python}
 #| echo: false
@@ -403,7 +186,17 @@ from vocab_growth.report_cells import render_family_notes
 render_family_notes()
 ```
 
+## Posterior predictions {#sec-predictions}
+
+Unless labelled otherwise, the inner 50% and outer 89% intervals leave equal probability in each tail. In the full tables, $p$ is the expected proportion and $Ey$ the expected count. The predictive count $Y$ also includes variation between assessments.
+
+The reference curve sets study and child effects to zero. Where present, `subject_marginal` columns include a new child’s persistent effects. They describe a distribution of expected values across children.
+
+![Study curves over the ages each study observed. The bold reference curve sets study effects to zero. The dashed curve weights studies by nearby administrations.](study_fans.png){#fig-study-fans .lightbox fig-align="left"}
+
 {{< include _bivariate_re_body.qmd >}}
+
+{{< include _predictive_assessment.qmd >}}
 
 ## Robustness {#sec-robustness}
 
@@ -415,7 +208,7 @@ from vocab_growth.report_cells import render_robustness_matrix
 render_robustness_matrix("VG22")
 ```
 
-### Parameter recovery
+### Parameter recovery {#sec-recovery}
 
 ```{python}
 #| echo: false
@@ -425,30 +218,6 @@ from vocab_growth.report_cells import render_recovery_matrix
 render_recovery_matrix("VG22")
 ```
 
-## Predictive calibration {#sec-calibration}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.models.calibration import render_calibration_section
-
-render_calibration_section()
-```
-
-## Out-of-sample prediction {#sec-loo}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_loo_section
-
-render_loo_section()
-```
-
 ## Limits {#sec-limits}
 
-- **This is not a causal claim.** The factor describes how four persistent child-level quantities line up in this pool. It licenses no statement about what would happen if a child's comprehension were raised.
-- **The child block varies with age; the headline correlation is read at one age.** Each child's effects include rates, so the between-child covariance — and every implied correlation — changes with age by construction. $\rho_{uq}$ as reported is the level–level correlation **at the 36-month reference age**, not a constant of the model and not an average over ages.
-- **It is one structure for the whole pool.** No study-level or subgroup variation in the loadings is estimated, and the pool spans several countries and languages.
-- **Matching one correlation prior does not match the whole joint prior.** The level-level correlation uses the same LKJ(2) marginal as VG20. Other correlations depend on the factor construction. Use comparisons with compatible prior settings and consult the resolved gate in `notes/202609091200-vg20-vg22-gate-resolved.md`.
-- **The rank is declared, not inferred.** Rate estimates depend on that choice. Earlier comparisons did not establish a uniquely supported rank, and the available recovery evidence did not support adopting VG22's rate magnitudes for reporting.
+The implied correlations depend on the number of factors. With few repeat visits, rates can be hard to distinguish from residual variation. Estimates of rate variation remain exploratory.

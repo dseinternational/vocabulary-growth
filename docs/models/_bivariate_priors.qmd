@@ -1,0 +1,34 @@
+<!-- Revised with assistance from OpenAI Codex/GPT-6. -->
+
+<details>
+<summary>Prior distributions for the age curves and concentrations</summary>
+
+![Gaussian process length-scale parameter for the proportion understood.](ell_unit_u_dist.png){#fig-ell-u .lightbox fig-align="left"}
+
+![Size of smooth departures from the trend for the proportion understood on the logit scale.](eta_u_dist.png){#fig-eta-u .lightbox fig-align="left"}
+
+![Trend for the proportion understood at the younger anchor.](p_slope_low_u_dist.png){#fig-slope-low-u .lightbox fig-align="left"}
+
+![Trend for the proportion understood at the older anchor.](p_slope_hi_u_dist.png){#fig-slope-hi-u .lightbox fig-align="left"}
+
+![Gaussian process length-scale parameter for the spoken share.](ell_unit_q_dist.png){#fig-ell-q .lightbox fig-align="left"}
+
+![Size of smooth departures from the trend for the spoken share on the logit scale.](eta_q_dist.png){#fig-eta-q .lightbox fig-align="left"}
+
+![Trend for the spoken share at the younger anchor.](p_slope_low_q_dist.png){#fig-slope-low-q .lightbox fig-align="left"}
+
+![Trend for the spoken share at the older anchor.](p_slope_hi_q_dist.png){#fig-slope-hi-q .lightbox fig-align="left"}
+
+![Minimum concentration for comprehension.](kappa_min_u_dist.png){#fig-kappa-min-u .lightbox fig-align="left"}
+
+![Concentration above the minimum for comprehension at the younger reference age.](kappa_excess_young_u_dist.png){#fig-kappa-excess-young-u .lightbox fig-align="left"}
+
+![Concentration above the minimum for comprehension at the older reference age.](kappa_excess_old_u_dist.png){#fig-kappa-excess-old-u .lightbox fig-align="left"}
+
+![Minimum concentration for speech.](kappa_min_s_dist.png){#fig-kappa-min-s .lightbox fig-align="left"}
+
+![Concentration above the minimum for speech at the younger reference age.](kappa_excess_young_s_dist.png){#fig-kappa-excess-young-s .lightbox fig-align="left"}
+
+![Concentration above the minimum for speech at the older reference age.](kappa_excess_old_s_dist.png){#fig-kappa-excess-old-s .lightbox fig-align="left"}
+
+</details>

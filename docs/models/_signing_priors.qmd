@@ -1,0 +1,72 @@
+<!-- Revised with assistance from OpenAI Codex/GPT-6. -->
+
+<!-- cspell:words conc -->
+
+<details>
+<summary>Prior distributions for the age curves, concentrations and overlap</summary>
+
+![Gaussian process length-scale parameter for the proportion understood.](ell_unit_u_dist.png){#fig-ell-u .lightbox fig-align="left"}
+
+![Size of smooth departures from the trend for the proportion understood on the logit scale.](eta_u_dist.png){#fig-eta-u .lightbox fig-align="left"}
+
+![Trend for the proportion understood at the younger anchor.](p_slope_low_u_dist.png){#fig-slope-low-u .lightbox fig-align="left"}
+
+![Trend for the proportion understood at the older anchor.](p_slope_hi_u_dist.png){#fig-slope-hi-u .lightbox fig-align="left"}
+
+![Gaussian process length-scale parameter for the spoken share.](ell_unit_q_dist.png){#fig-ell-q .lightbox fig-align="left"}
+
+![Size of smooth departures from the trend for the spoken share on the logit scale.](eta_q_dist.png){#fig-eta-q .lightbox fig-align="left"}
+
+![Trend for the spoken share at the younger anchor.](p_slope_low_q_dist.png){#fig-slope-low-q .lightbox fig-align="left"}
+
+![Trend for the spoken share at the older anchor.](p_slope_hi_q_dist.png){#fig-slope-hi-q .lightbox fig-align="left"}
+
+![Gaussian process length-scale parameter for the signed share.](ell_unit_sign_dist.png){#fig-ell-sign .lightbox fig-align="left"}
+
+![Size of smooth departures from the trend for the signed share on the logit scale.](eta_sign_dist.png){#fig-eta-sign .lightbox fig-align="left"}
+
+![Trend for the signed share at the younger anchor.](p_slope_low_sign_dist.png){#fig-sign-low .lightbox fig-align="left"}
+
+![Trend for the signed share at the middle anchor.](p_slope_mid_sign_dist.png){#fig-sign-mid .lightbox fig-align="left"}
+
+![Trend for the signed share at the older anchor.](p_slope_hi_sign_dist.png){#fig-sign-hi .lightbox fig-align="left"}
+
+![Minimum concentration for comprehension.](kappa_min_u_dist.png){#fig-kappa-min-u .lightbox fig-align="left"}
+
+![Concentration above the minimum for comprehension at the younger reference age.](kappa_excess_young_u_dist.png){#fig-kappa-excess-young-u .lightbox fig-align="left"}
+
+![Concentration above the minimum for comprehension at the older reference age.](kappa_excess_old_u_dist.png){#fig-kappa-excess-old-u .lightbox fig-align="left"}
+
+![Minimum concentration for speech.](kappa_min_s_dist.png){#fig-kappa-min-s .lightbox fig-align="left"}
+
+![Concentration above the minimum for speech at the younger reference age.](kappa_excess_young_s_dist.png){#fig-kappa-excess-young-s .lightbox fig-align="left"}
+
+![Concentration above the minimum for speech at the older reference age.](kappa_excess_old_s_dist.png){#fig-kappa-excess-old-s .lightbox fig-align="left"}
+
+![Minimum concentration for signing.](kappa_min_sign_dist.png){#fig-kappa-min-sign .lightbox fig-align="left"}
+
+![Intercept of the age term for signing.](a_kappa_sign_dist.png){#fig-a-kappa-sign .lightbox fig-align="left"}
+
+![Slope magnitude of the age term for signing.](b_kappa_mag_sign_dist.png){#fig-b-kappa-mag-sign .lightbox fig-align="left"}
+
+![Association between signing and speech on the log odds ratio scale. Zero indicates independence.](log_psi_dist.png){#fig-log-psi .lightbox fig-align="left"}
+
+![Concentration for the distribution of words across speech and signing categories.](log_conc_dist.png){#fig-log-conc .lightbox fig-align="left"}
+
+</details>
+
+## Prior predictive checks {#sec-prior-predictive}
+
+These curves show the range of expected trajectories allowed by the priors, with any study and child effects set to zero.
+
+![Expected words understood by age.](prior_samples_u.png){#fig-prior-samples-u .lightbox fig-align="left"}
+
+![Expected words spoken by age.](prior_samples_s.png){#fig-prior-samples-s .lightbox fig-align="left"}
+
+![Expected share of understood words spoken by age.](prior_samples_q.png){#fig-prior-samples-q .lightbox fig-align="left"}
+
+![Expected words signed by age.](prior_samples_sign.png){#fig-prior-samples-sign .lightbox fig-align="left"}
+
+![Expected share of understood words signed by age.](prior_samples_r.png){#fig-prior-samples-r .lightbox fig-align="left"}
+
+![Probability of speaking or signing a word, counting overlap once.](prior_samples_p_any.png){#fig-prior-p-any .lightbox fig-align="left"}

@@ -1,0 +1,48 @@
+<!-- Revised with assistance from OpenAI Codex/GPT-6. -->
+
+## Fit diagnostics {#sec-diagnostics}
+
+```{python}
+#| label: convergence-caveats
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_convergence_caveats
+
+render_convergence_caveats()
+```
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_diagnostic_verdict
+
+render_diagnostic_verdict()
+```
+
+### Parameter diagnostics
+
+```{python}
+#| output: asis
+from dse_research_utils.statistics.diagnostics import style_diagnostics_table
+
+diagnostics = style_diagnostics_table(pd.read_csv("diagnostics.csv", index_col=0))
+print(diagnostics.to_html())
+```
+
+![Sampler energy and energy transitions. Poor overlap can indicate sampling problems.](energy_plot.png){#fig-energy .lightbox width=480 fig-align="left"}
+
+![Parameter draws by chain. Look for chains that drift or settle at different levels.](trace_plot.png){#fig-trace .lightbox fig-align="left"}
+
+![Joint posterior distributions. Ridges show where parameter estimates trade off.](pair_plot.png){#fig-pair .lightbox fig-align="left"}
+
+![Marginal posterior distributions.](posterior_plot.png){#fig-posterior .lightbox fig-align="left"}
+
+### Prior and posterior distributions {#sec-contraction}
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_prior_posterior_contraction
+
+render_prior_posterior_contraction()
+```

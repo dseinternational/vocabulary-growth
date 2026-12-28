@@ -1,0 +1,24 @@
+<!-- Revised with assistance from OpenAI Codex/GPT-6. -->
+
+## Data {#sec-frame}
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_frame_composition
+
+render_frame_composition()
+```
+
+<details>
+<summary>Descriptive statistics</summary>
+
+```{python}
+import pandas as pd
+
+pd.read_csv("descriptive_statistics.csv", index_col=0)
+```
+
+The normality tests describe the observed counts. The model assumes a bounded count distribution.
+
+</details>

@@ -1,0 +1,42 @@
+<!-- Revised with assistance from OpenAI Codex/GPT-6. -->
+
+## Speech and signing within an assessment {#sec-psi}
+
+The odds ratio $\psi$ compares the odds of speaking a signed word with those of speaking an unsigned word among understood words. Values above one indicate greater overlap than under independence. The intervals for $\psi$ are highest-density intervals.
+
+![Posterior distribution of the pooled odds ratio.](psi_posterior.png){#fig-psi .lightbox fig-align="left"}
+
+```{python}
+pd.read_csv("posterior_summary_psi.csv")
+```
+
+### Variation between studies
+
+```{python}
+pd.read_csv("posterior_summary_psi_study.csv")
+```
+
+Definitions of signing vary by source. In particular, `es_01` includes symbolic gestures. The pooled association can conceal differences between studies.
+
+![Shares of understood words spoken only, signed only, expressed both ways or expressed neither way.](four_cell_composition.png){#fig-composition .lightbox fig-align="left"}
+
+### Total expressive vocabulary {#sec-total-expressive}
+
+![Expected number of distinct words spoken or signed under the fitted association and under independence at the same margins. Greater overlap reduces the total.](p_any_identified_vs_bound.png){#fig-p-any .lightbox fig-align="left"}
+
+<details>
+<summary>Total expressive vocabulary by age</summary>
+
+```{python}
+pd.read_csv("posterior_summary_p_any.csv")
+```
+
+</details>
+
+### Words expressed only by signing {#what-signing-is-worth-to-the-child}
+
+![Expected numbers of words signed only, spoken only or expressed both ways.](signing_composition_words.png){#fig-signing-words .lightbox fig-align="left"}
+
+![Total expressive vocabulary divided by spoken vocabulary. A small spoken count can give a large ratio.](signing_uplift.png){#fig-signing-uplift .lightbox fig-align="left"}
+
+![Expected shares of understood words signed and spoken. A falling share can accompany a rising count as comprehension grows.](signed_vs_spoken_rate.png){#fig-rates .lightbox fig-align="left"}

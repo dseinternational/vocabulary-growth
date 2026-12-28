@@ -1,0 +1,21 @@
+<!-- Revised with assistance from OpenAI Codex/GPT-6. -->
+
+## Predictive calibration {#sec-calibration}
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.models.calibration import render_calibration_section
+
+render_calibration_section()
+```
+
+## Out-of-sample prediction {#sec-loo}
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_loo_section
+
+render_loo_section()
+```

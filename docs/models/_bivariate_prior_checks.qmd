@@ -1,0 +1,11 @@
+<!-- Revised with assistance from OpenAI Codex/GPT-6. -->
+
+## Prior predictive checks {#sec-prior-predictive}
+
+These curves show the range of expected trajectories allowed by the priors, with any study and child effects set to zero.
+
+![Expected words understood by age.](prior_samples_u.png){#fig-prior-samples-u .lightbox fig-align="left"}
+
+![Expected words spoken by age.](prior_samples_s.png){#fig-prior-samples-s .lightbox fig-align="left"}
+
+![Expected share of understood words spoken by age.](prior_samples_q.png){#fig-prior-samples-q .lightbox fig-align="left"}

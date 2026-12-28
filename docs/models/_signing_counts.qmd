@@ -1,0 +1,72 @@
+<!-- Revised with assistance from OpenAI Codex/GPT-6. -->
+
+## Expected vocabulary {#sec-predictions}
+
+The tables show expected counts for the reference profile with study and child effects set to zero. The intervals describe uncertainty in that curve. An observed checklist count can vary more widely. Unless labelled otherwise, the inner 50% and outer 89% intervals leave equal probability in each tail.
+
+### Words understood {#sec-predictions-understood}
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_expectations_table
+
+render_expectations_table("u")
+```
+
+<details>
+<summary>Full summary for words understood</summary>
+
+```{python}
+pd.read_csv("posterior_summary_u.csv")
+```
+
+</details>
+
+### Words spoken {#sec-predictions-spoken}
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_expectations_table
+
+render_expectations_table("s")
+```
+
+<details>
+<summary>Full summary for words spoken</summary>
+
+```{python}
+pd.read_csv("posterior_summary_s.csv")
+```
+
+</details>
+
+### Words signed {#sec-predictions-signed}
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_expectations_table
+
+render_expectations_table("sign")
+```
+
+<details>
+<summary>Full summary for words signed</summary>
+
+```{python}
+pd.read_csv("posterior_summary_sign.csv")
+```
+
+</details>
+
+### Reference curve and observed counts
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_reference_child_calibration
+
+render_reference_child_calibration()
+```

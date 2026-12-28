@@ -1,5 +1,5 @@
 ---
-title: "Model VG26: Correlated child effects on comprehension and conversion - typically developing children, 8-22 months"
+title: "VG26 · Association between comprehension and spoken share at 8–22 months — typically developing children"
 
 date: now
 date-format: "YYYY-MM-DD HH:mm:ss Z"
@@ -35,11 +35,9 @@ format:
 <!-- Robustness and parameter-recovery sections added with assistance from Claude Code/Opus 5.5 on 2026-12-06. -->
 
 ::: {.callout-note}
-Drafted by an LLM-based AI tool (Claude Code/Opus 5). The robustness and parameter-recovery sections were added with assistance from Claude Code/Opus 5.5.
-:::
+Drafted with assistance from Claude Code/Opus 5. The robustness and parameter-recovery sections were added with assistance from Claude Code/Opus 5.5.
 
-::: {.callout-note}
-The tables and figures describe the fit named in the banner. Model structure alone does not establish the direction or size of an association.
+Revised with assistance from OpenAI Codex/GPT-6.
 :::
 
 ```{python}
@@ -50,9 +48,13 @@ from vocab_growth.report_cells import render_sampling_banner
 render_sampling_banner()
 ```
 
-VG26 is VG21 plus one parameter. VG21 gives each typically-developing child two deviations — one on the comprehension trajectory, one on the production ratio $q$ — and draws them independently, which fixes at zero the relationship between how much a child understands relative to their age and how much of it they say. VG26 replaces that assumption with a free correlation, $\rho_{uq}$, and lets the data answer. VG21 is nested exactly at $\rho_{uq} = 0$.
+## Model
 
-It is the change VG23 makes to VG13, applied to VG21's wider 8–22-month window, and the prior is matched deliberately ($\eta = 2$) to VG20 and VG23, so the three correlations are estimated under the same prior.
+VG26 estimates the correlation $\rho_{uq}$ between persistent differences in comprehension and the spoken share at 8–22 months. Both curves allow for study and sex.
+
+Beta-Binomial models describe the number of words understood and the share spoken ($q$). Gaussian processes allow smooth departures from the age trends on the logit scale. When comprehension is unavailable, the model uses the inventory as the denominator for expressive counts.
+
+The reference sample includes English, Italian and European Spanish.
 
 ```{python}
 #| echo: false
@@ -70,29 +72,6 @@ from vocab_growth.report_cells import render_reading_routes
 render_reading_routes('candidate', instead='VG21')
 ```
 
-![The model's structure. VG26 differs from VG21 by one node.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
-
-## Why this model exists
-
-The project compares the two populations in two ways, and until this model it drew those comparisons against two different typically developing models ([#240](https://github.com/dseinternational/vocabulary-growth/issues/240)).
-
-- The **trajectory and matched-comprehension** comparison sets VG20 against **VG21**. VG20 lets a child's two effects correlate; VG21 does not.
-- The **between-child correlation** comparison sets VG20 against **VG23**, which does, but only over VG13's 8–18-month window.
-
-VG23 tests the independence assumption over 8–18 months. VG26 estimates the corresponding correlation over the wider window used by VG21. Whether one model can serve both reporting roles depends on its fitted results and checks, not on adding the correlation parameter alone.
-
-It is not "VG23 with a wider window". VG21's priors were calibrated to its own window, and three of them differ from VG13's for that reason, so widening VG23 would not reproduce VG21. The correlation is added to VG21 instead.
-
-::: {.callout-warning}
-## Two confounds, stated up front
-
-**Shared reporting can affect both counts.** The model has no separate informant or occasion term. These effects may contribute to the fitted correlation and scales, but their direction and size are not established.
-
-**Check measurement support above 18 months.** Words & Sentences records a production proxy and is excluded from comprehension models at every age. Paired Words & Gestures data remain available beyond 18 months, including Italian data, but ceiling effects become more common at older ages. The 8–22-month window follows the assessment in `notes/202608211100-window-22-adopted.md`. Compare its correlation with VG23's shorter-window estimate alongside the changes in support and priors.
-:::
-
-## How to read this report
-
 ```{python}
 #| echo: false
 #| output: asis
@@ -101,7 +80,18 @@ from vocab_growth.report_cells import render_model_glossary
 render_model_glossary("VG26")
 ```
 
+<details>
+<summary>Model diagram</summary>
+
+![Arrows show dependencies between model quantities.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
+
+</details>
+
+[Model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md) · [Prior guide](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/PRIORS.md)
+
 ## Priors {#sec-priors}
+
+The age anchors describe the underlying trends. The Gaussian process correction vanishes at the reference age. The concentration priors reflect calibration in this age window.
 
 ```{python}
 #| echo: false
@@ -111,94 +101,17 @@ from vocab_growth.report_cells import render_priors_table
 render_priors_table()
 ```
 
-Every prior is VG21's, unchanged. The one addition is the LKJ concentration on the child-effect correlation, $\eta = 2$ — a gentle pull toward independence, so that a correlation has to be evidenced rather than assumed.
+{{< include _bivariate_priors.qmd >}}
 
-## Prior predictive checks {#sec-prior-predictive}
+{{< include _bivariate_prior_checks.qmd >}}
 
-These figures simulate vocabularies from the priors alone, before the data are seen. They plot population-level trajectories, so they do not show the prior on the correlation between child effects.
+{{< include _data.qmd >}}
 
-![Trajectories for words understood drawn from the priors.](prior_samples_u.png){#fig-prior-samples-u .lightbox fig-align="left"}
-
-![Trajectories for words spoken implied by those priors, as the product of the understood trajectory and the production ratio.](prior_samples_s.png){#fig-prior-samples-s .lightbox fig-align="left"}
-
-![Trajectories for the production ratio $q(a)$ drawn from the priors.](prior_samples_q.png){#fig-prior-samples-q .lightbox fig-align="left"}
-
-## Data {#sec-frame}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_frame_composition
-
-render_frame_composition()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_reference_child_calibration
-
-render_reference_child_calibration()
-```
-
-```{python}
-import pandas as pd
-
-descriptive_stats = pd.read_csv("descriptive_statistics.csv", index_col=0)
-descriptive_stats
-```
-
-::: {.callout-note}
-
-The normality tests in this table are reported for completeness. They are not a check on the model: the outcomes are bounded counts, which are not expected to be normally distributed, and the model does not assume that they are.
-
-:::
-
-## Convergence {#sec-diagnostics}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_convergence_caveats
-
-render_convergence_caveats()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_diagnostic_verdict
-
-render_diagnostic_verdict()
-```
-
-::: {.callout-note}
-Earlier TD fits showed difficulty separating persistent child differences from residual variation. Adding a correlation did not remove that difficulty in the experiments recorded in `notes/202609061900-td-bfmi-is-the-tau-kappa-ridge.md`. Assess VG26 using its own diagnostics and sensitivities.
-:::
-
-![Energy distribution of the sampler.](energy_plot.png){#fig-energy .lightbox width=480 fig-align="left"}
-
-![Sampled values over time for each chain. Chains should look like indistinguishable noise around a stable level.](trace_plot.png){#fig-trace .lightbox fig-align="left"}
-
-![Pairwise joint posteriors. Strong ridges show posterior dependence and can reveal trade-offs between parameters.](pair_plot.png){#fig-pair .lightbox fig-align="left"}
-
-![Marginal posterior distributions for the fitted parameters, including $\rho_{uq}$, the study and child scales, the GP hyperparameters and the dispersion terms.](posterior_plot.png){#fig-posterior .lightbox fig-align="left"}
-
-### Prior to posterior {#sec-contraction}
-
-How much each prior was narrowed by the data, computed from this fit's trace rather than read off the figures above.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_prior_posterior_contraction
-
-render_prior_posterior_contraction()
-```
+{{< include _diagnostics.qmd >}}
 
 ## Findings {#sec-findings}
 
-### The correlation between child effects
+### Correlation between comprehension and spoken share
 
 ```{python}
 #| echo: false
@@ -208,11 +121,7 @@ from vocab_growth.report_cells import render_child_correlation
 render_child_correlation("VG21")
 ```
 
-**This is the number the model exists to produce.** Under VG21 it is exactly zero by construction. Read it with the reporter confound stated at the top of this page.
-
-**The estimate is probably too high.** In recovery tests of the 12 December 2026 reporting fits, this model overstated the correlation by 0.04–0.06, and all three 89% intervals excluded the true value. VG23 showed the same bias and VG20 did not. Three replicates are a spot check, and the cause is unknown ([#433](https://github.com/dseinternational/vocabulary-growth/issues/433)).
-
-### Against the shorter window {#sec-window-comparison}
+### Comparison with the narrower age window {#sec-window-comparison}
 
 ```{python}
 #| echo: false
@@ -257,16 +166,10 @@ for _label, _window, _row, _fitted in _rows:
             f"{_row['eti89_lb']:.3f} to {_row['eti89_ub']:.3f} |"
         )
 print()
-print(
-    ": VG23's value is read from its model-of-record output beside this one, when "
-    "that output is present in the same output root; it is not synchronised into "
-    "this page otherwise, and it is **not validated** against VG23's current "
-    "definition or frame, so check its fit date against this one's. The two fits "
-    "share their prior on the correlation, and their frames overlap below 18 months."
-)
+print(": The two age windows overlap. The comparison reads the adjacent VG23 output without validating its definition, data or convergence.")
 ```
 
-Compare the wider-window correlation with VG23's estimate. The models share many observations but also differ in priors and older-age support. A difference could reflect age patterns, measurement, sample composition or prior sensitivity; it does not identify a single explanation.
+### Vocabulary by age
 
 ```{python}
 #| echo: false
@@ -276,6 +179,8 @@ from vocab_growth.report_cells import render_headline_quantities
 render_headline_quantities()
 ```
 
+### Variation between studies and children
+
 ```{python}
 #| echo: false
 #| output: asis
@@ -283,11 +188,6 @@ from vocab_growth.report_cells import render_variation_table
 
 render_variation_table()
 ```
-
-Two further comparisons are worth making once there are numbers, and neither is automatic:
-
-- **Against VG21**, which is nested at $\rho_{uq} = 0$. The population trajectories should sit close, but agreement is an empirical stability check rather than a correctness invariant — correlation changes nonlinear subject-marginal expectations, and refitting can legitimately reallocate fixed effects and marginal scales.
-- **Against VG20**, which estimates the same parameter on the Down syndrome pool under the same prior. Reporting effects could differ between populations, so they cannot be assumed to cancel in the contrast.
 
 ```{python}
 #| echo: false
@@ -297,173 +197,21 @@ from vocab_growth.report_cells import render_family_notes
 render_family_notes()
 ```
 
-## Trajectories {#sec-predictions}
+## Posterior predictions {#sec-predictions}
 
-![Expected words understood and words spoken on the same axes, across the modelled window.](joint_trajectory.png){#fig-joint-trajectory .lightbox fig-align="left"}
+Unless labelled otherwise, the inner 50% and outer 89% intervals leave equal probability in each tail. In the full tables, $p$ is the expected proportion and $Ey$ the expected count. The predictive count $Y$ also includes variation between assessments.
 
-![Where each study sits. One curve per study over the ages at which it recorded that outcome, the **reference child** (zero study and child effects) in bold, and the **administration-weighted child** — the same fit re-weighted to the studies that recorded the outcome near each age — dashed. Studies are segregated by age, so at a given age the reference child can sit above or below every study sampled there; every population figure and milestone on this page is the reference child's.](study_fans.png){#fig-study-fans .lightbox fig-align="left"}
+The reference curve sets study and child effects to zero. Where present, `subject_marginal` columns include a new child’s persistent effects. They describe a distribution of expected values across children.
 
-![Predictive count trajectories with 50% inner and 89% outer equal-tailed intervals. These draws include new-child variation and administration noise as well as parameter uncertainty. They are not intervals on the curve with all random effects set to zero.](joint_trajectory_intervals.png){#fig-joint-trajectory-intervals .lightbox fig-align="left"}
+![Study curves over the ages each study observed. The bold reference curve sets study effects to zero. The dashed curve weights studies by nearby administrations.](study_fans.png){#fig-study-fans .lightbox fig-align="left"}
 
-![The fitted production ratio against age, with uncertainty intervals.](production_rate.png){#fig-production-rate .lightbox fig-align="left"}
+{{< include _bivariate_re_body.qmd >}}
 
-![The expected difference, in words, between what a child understands and what they say.](comprehension_production_gap.png){#fig-comprehension-production-gap .lightbox fig-align="left"}
+{{< include _sex.qmd >}}
 
-![Expected spoken vocabulary against expected understood vocabulary. The curve stays below the diagonal by construction, since a child cannot say more words than they understand.](understood_vs_spoken.png){#fig-understood-vs-spoken .lightbox fig-align="left"}
-
-## Observed counts and dispersion -- words understood
-
-![Median predicted understood vocabulary against the observed data. The band is **subject-marginal and predictive**: every draw samples a new child's effect and then one administration's count for them, so it approximates where one more child's counts would fall. It is not an uncertainty interval on the population trajectory, which is much narrower.](posterior_predictive_median_trend_u.png){#fig-trend-u .lightbox fig-align="left"}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_dispersion_scope
-
-render_dispersion_scope()
-```
-
-![How the understood dispersion parameter changes with age, with uncertainty intervals.](posterior_kappa_u.png){#fig-kappa-u .lightbox fig-align="left"}
-
-## Observed counts and dispersion -- words spoken
-
-![Median predicted spoken vocabulary against the observed data. The band is **subject-marginal and predictive** in the same sense as the understood figure, and each draw's spoken count is drawn from that same draw's understood count, so it carries the understood spread as well as the production ratio's.](posterior_predictive_median_trend_s.png){#fig-trend-s .lightbox fig-align="left"}
-
-![How the spoken dispersion parameter changes with age, with uncertainty intervals.](posterior_kappa_s.png){#fig-kappa-s .lightbox fig-align="left"}
-
-## Posterior predictions -- words understood {#sec-predictions-understood}
-
-### Summary at selected ages
-
-$p$ describes an expected vocabulary proportion and $Ey$ its expected count. The `*_population_*` columns describe the profile with study and child effects set to zero. The `*_subject_marginal_*` columns include a new child's persistent effects. The `Y_*` and `P(Y<=k)` columns also include variation in an observed count. Use those predictive-count columns for statements about a possible future assessment. The table gives 50% inner and 89% outer intervals; `interval_kind` records their convention.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_expectations_table
-
-render_expectations_table("u")
-```
-
-The full table behind it, with every interval and threshold column:
-
-```{python}
-posterior_summary_u = pd.read_csv("posterior_summary_u.csv")
-posterior_summary_u
-```
-
-### Distribution of word counts by age
-
-![The probability of each exact understood-word count, at selected ages.](posterior_predictive_pmf_u.png){#fig-pmf-u .lightbox fig-align="left"}
-
-![The probability of a given understood-word count or fewer, at selected ages.](posterior_predictive_cdf_u.png){#fig-cdf-u .lightbox fig-align="left"}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.plotting import ppc_count_distribution_gallery
-
-ppc_count_distribution_gallery("posterior_predictive_count_distributions_u")
-```
-
-### Cross-sectional age derivative
-
-![Rate of change of expected understood vocabulary with age, in words per month.](expected_learning_rate_u.png){#fig-learning-rate-u .lightbox fig-align="left"}
-
-This is the slope of the fitted age trajectory: it describes how expected vocabulary differs between children of different ages. It is **not** a within-child learning rate.
-
-## Posterior predictions -- words spoken {#sec-predictions-spoken}
-
-### Summary at selected ages
-
-The same conventions apply as for words understood above. Spoken counts are not modelled directly: they are the understood trajectory scaled by the production ratio, so uncertainty in both propagates into this table.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_expectations_table
-
-render_expectations_table("s")
-```
-
-The full table behind it, with every interval and threshold column:
-
-```{python}
-posterior_summary_s = pd.read_csv("posterior_summary_s.csv")
-posterior_summary_s
-```
-
-### Distribution of word counts by age
-
-![The probability of each exact spoken-word count, at selected ages. At the youngest ages much of the mass sits at or near zero, which is the expected shape rather than a defect.](posterior_predictive_pmf_s.png){#fig-pmf-s .lightbox fig-align="left"}
-
-![The probability of a given spoken-word count or fewer, at selected ages.](posterior_predictive_cdf_s.png){#fig-cdf-s .lightbox fig-align="left"}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.plotting import ppc_count_distribution_gallery
-
-ppc_count_distribution_gallery("posterior_predictive_count_distributions_s")
-```
-
-### Cross-sectional age derivative
-
-![Rate of change of expected spoken vocabulary with age, in words per month.](expected_learning_rate_s.png){#fig-learning-rate-s .lightbox fig-align="left"}
-
-## Expected vocabulary by month {#sec-monthly}
-
-One row per whole month, with the expected count, the range a single child might fall in, and the probability of scoring below given thresholds. The `n_obs` column gives the number of observations near each age, which is the honest guide to where these expectations rest on data and where they rest on the model.
-
-![Expected understood vocabulary by month, with both the mean-trajectory and single-child intervals.](expected_counts_by_month_u.png){#fig-expected-counts-by-month-u .lightbox fig-align="left"}
-
-```{python}
-monthly_u = pd.read_csv("posterior_summary_monthly_u.csv")
-monthly_u
-```
-
-![Expected spoken vocabulary by month, with both the mean-trajectory and single-child intervals.](expected_counts_by_month_s.png){#fig-expected-counts-by-month-s .lightbox fig-align="left"}
-
-```{python}
-monthly_s = pd.read_csv("posterior_summary_monthly_s.csv")
-monthly_s
-```
-
-## By sex {#sec-sex}
-
-This model carries sex as a covariate, so its predictions can be read for a girl or a boy of a given age as well as for a child of unrecorded sex ([#324](https://github.com/dseinternational/vocabulary-growth/issues/324)). Every other figure and table on this page is the sex-balanced reference child; the tables below put girls and boys either side of it.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_sex_section
-
-render_sex_section()
-```
-
-## Predictive calibration {#sec-calibration}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.models.calibration import render_calibration_section
-
-render_calibration_section()
-```
-
-## Out-of-sample prediction {#sec-loo}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_loo_section
-
-render_loo_section()
-```
+{{< include _predictive_assessment.qmd >}}
 
 ## Robustness {#sec-robustness}
-
-Five variants are registered, from the typically developing checks asked for on [#240](https://github.com/dseinternational/vocabulary-growth/issues/240). `no-study-threshold` keeps the small studies that the minimum-observation threshold drops. `study-age-slopes` gives each study its own age trend, testing the intercept-only study structure. `eta-q-wide` widens the prior on the amplitude of the production ratio's age curve. `vague-anchors` widens the two high-age anchor priors, which were calibrated from fitted data; it is VG21's arm unchanged, so the two models' contrasts stay comparable. `single-admin` keeps one administration per child and removes the child effects, and $\rho_{uq}$ with them, because repeated administrations are what identify the child scales. Its row therefore cannot be scored robust or sensitive: with $\rho_{uq}$ and the child scales missing it reports partial coverage, and its `n_within_ci` and `quantities_outside_ci` describe only the quantities the two fits share.
 
 ```{python}
 #| echo: false
@@ -475,8 +223,6 @@ render_robustness_matrix("VG26")
 
 ### Parameter recovery {#sec-recovery}
 
-VG26 is an unclassified candidate in the publication scope, so it is recovered with the other typically developing models ([#415](https://github.com/dseinternational/vocabulary-growth/issues/415)). Read $\rho_{uq}$ first: it is the one parameter VG26 adds to VG21, and the second table shows it beside the two child-effect scales it is estimated with.
-
 ```{python}
 #| echo: false
 #| output: asis
@@ -487,9 +233,4 @@ render_recovery_matrix("VG26", quantities=("rho_uq", "tau_subj_u", "tau_subj_q")
 
 ## Limits {#sec-limits}
 
-- **The reporter confound is the first limit, not a footnote.** The model has no same-administration or informant term, so the fitted correlation can include unseparated reporting variation.
-- **Measurement support and ceiling effects change towards the top of the window.** Read $\rho_{uq}$ against VG23's 8–18-month value, above, before treating it as a property of the whole window.
-- **VG21 and VG23 retain their separate roles.** VG26 remains an unclassified candidate. On 22 December 2026 the study owner kept it so and out of the paper ([reporting plan](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/reporting-plan.md)). [#240](https://github.com/dseinternational/vocabulary-growth/issues/240) holds the checks that would decide whether it takes over either role.
-- **Check VG26's own sensitivities.** Five variants are registered, including single-administration and wider-anchor variants. Their fitted status and findings are in @sec-robustness, not in an inherited description of VG13.
-- **The reference scale is the 810-item inventory**, as elsewhere in this project, and the source forms are shorter. Counts near a short form's ceiling are effectively right-censored, which binds towards the top of this window.
-- **Nothing here establishes a causal reading.** A correlation between a child's two deviations says they move together, not that one produces the other.
+Shared reporting tendencies can contribute to the correlation. It describes differences between children and cannot establish how a change in comprehension would affect one child’s speech. Checklist ceilings and the mix of studies change towards the upper end of the age window.

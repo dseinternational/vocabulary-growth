@@ -1,0 +1,13 @@
+<!-- Revised with assistance from OpenAI Codex/GPT-6. -->
+
+## Estimates by sex {#sec-sex}
+
+The reference curve uses the midpoint between girls and boys on the logit scale. Converting that midpoint to a count can give a different result from averaging the two expected counts.
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_sex_section
+
+render_sex_section()
+```

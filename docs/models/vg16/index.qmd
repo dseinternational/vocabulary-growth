@@ -1,5 +1,5 @@
 ---
-title: "Model VG16: Cross-lag from earlier comprehension to later production - children with Down syndrome"
+title: "VG16 · Earlier comprehension and later speech — children with Down syndrome"
 
 date: now
 date-format: "YYYY-MM-DD HH:mm:ss Z"
@@ -34,7 +34,9 @@ format:
 <!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07 and 2026-12-26, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
-Drafted by an LLM-based AI tool (Claude Code/Opus 4.8, revised with Claude Code/Opus 5).
+Drafted with assistance from Claude Code/Opus 4.8 and revised with Claude Code/Opus 5.
+
+Revised with assistance from OpenAI Codex/GPT-6.
 :::
 
 ```{python}
@@ -45,7 +47,11 @@ from vocab_growth.report_cells import render_sampling_banner
 render_sampling_banner()
 ```
 
-This model asks one question that no earlier model in the family can ask: among children with Down syndrome, does being **further ahead receptively at an earlier visit** predict converting a **larger share of comprehension into speech later**? Earlier models are not blind to conversion differences — VG09 and VG10 already give every child their own persistent production-ratio level — but none of them links a child's *earlier comprehension standing* to their later conversion: that association is exactly zero in them by construction. VG16 adds a single coefficient, $\beta$, that lets it be nonzero — and the value of $\beta$ is the whole point of the model (issue [#113](https://github.com/dseinternational/vocabulary-growth/issues/113), Q2).
+## Model
+
+VG16 estimates how earlier comprehension relates to the later spoken share. The predictor is the deviation of the earlier comprehension logit from the age and study curve at the latest usable earlier visit. It is zero without a prior observation. The model includes independent child offsets.
+
+Beta-Binomial models describe the number of words understood and the share spoken ($q$). Gaussian processes allow smooth departures from the age trends on the logit scale. When comprehension is unavailable, the model uses the inventory as the denominator for expressive counts.
 
 ```{python}
 #| echo: false
@@ -63,20 +69,6 @@ from vocab_growth.report_cells import render_reading_routes
 render_reading_routes('development', instead='VG20')
 ```
 
-::: {.callout-important title="What is fitted here, and how to read the coefficient"}
-
-VG16 uses the population-relative baseline. Its definition measures earlier comprehension against the age-and-study expectation. A within-child baseline is supported by the graph and has been explored separately, but it is not a registered VG16 sensitivity variant. Do not transfer findings from an exploratory fit to the fit named on this page.
-
-**The lag construction was corrected on 2026-08-23** ([#242](https://github.com/dseinternational/vocabulary-growth/issues/242)). The previous implementation assigned lag sources row by row, so which of two same-recorded-age checklist rows carried the lag depended on arbitrary tie order and 66 spoken observations lost their lag to it. Sources are now assigned per complete child-age administration wave. Fits made before the correction — including the previously quoted `+0.203` — used a different, defective predictor and are quotable only as historical values with that provenance.
-
-**The coefficient mixes between-child and within-child differences.** The population-relative baseline does not subtract each child's persistent level. A positive coefficient would associate earlier above-reference comprehension with greater later conversion to speech, conditional on the model and observed history. It could also reflect a persistent comprehension-conversion correlation, which VG20 estimates directly. VG16 alone does not establish a within-child effect or causal direction. See `notes/202608231714-vg16-statistical-model-review.md`.
-
-:::
-
-![The model's structure. Arrows show which quantities depend on which; boxes are repeated over observations, studies and children. The cross-lag enters as one extra arrow into the production-ratio logit.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
-
-## How to read this report
-
 ```{python}
 #| echo: false
 #| output: asis
@@ -85,69 +77,36 @@ from vocab_growth.report_cells import render_model_glossary
 render_model_glossary("VG16")
 ```
 
-::: {.callout-note collapse="true" title="Terms specific to this model"}
+<details>
+<summary>Model diagram</summary>
 
-**Wave**
+![Arrows show dependencies between model quantities.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
 
-: One occasion on which a child was assessed, defined operationally as every row the child carries at one recorded age in months — a child given two checklist forms at the same recorded age contributes one wave with two rows. A child seen three times contributes three waves. The gap between waves is irregular and is not a design feature of any single study. The stored data establish the same recorded age, not necessarily simultaneous administrations, and the likelihood treats two same-wave forms as conditionally independent measurements — an assumption, not a finding.
+</details>
 
-**Cross-lag**
+[Model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md) · [Prior guide](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/PRIORS.md)
 
-: A coefficient linking a quantity measured at an _earlier_ wave to a different quantity measured at a _later_ wave, over and above whatever the model already says about age and about the child. Here, earlier comprehension standing to later conversion rate.
+## Priors {#sec-priors}
 
-**Cross-lagged panel model, and its random-intercept form (RI-CLPM)**
+The comprehension anchors and the older spoken-share anchor use information from these data. Agreement with them offers limited independent evidence. The lag coefficient has a symmetric prior. The trajectory plots below set the lag to zero.
 
-: The standard family this construction belongs to. A classic cross-lagged panel model regresses each outcome on the other's earlier value. The random-intercept form first gives every child their own persistent level for each outcome, so that the cross-lag describes deviations _from that level_ rather than the mixture of persistent and temporary differences the classic form measures. VG16's subject random intercepts are those random intercepts; whether the cross-lag on top of them reads as within-child depends on the baseline chosen for the lag predictor, which is the subject of @sec-within-child.
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_priors_table
 
-**Population-relative baseline** (used here)
+render_priors_table()
+```
 
-: The lag predictor is the child's earlier comprehension minus the population-plus-study expectation at that earlier age. It does not subtract the child's own persistent level, so it carries both between-child and within-child information.
+{{< include _bivariate_priors.qmd >}}
 
-**Within-child baseline** (not fitted as a model of record)
+![Prior for the association between earlier comprehension and the later spoken share.](beta_lag_dist.png){#fig-beta-lag-dist .lightbox fig-align="left"}
 
-: The same predictor with the child's own comprehension intercept subtracted as well, leaving only their temporary deviation from their own level.
+{{< include _bivariate_prior_checks.qmd >}}
 
-**Attenuation**
+{{< include _data.qmd >}}
 
-: The shrinking of a fitted coefficient towards zero when its predictor is measured with noise, under the **classical** errors-in-variables model. The lag predictor here is an observed count carrying sampling noise and occasion movement, so attenuation is plausible — but the classical conditions are not established for a boundary-clipped logit of a Beta-Binomial count inside a nonlinear multilevel model, so the fitted $\beta$ is **not** a proven floor on the association with true standing. Any disattenuated figure is a heuristic sensitivity under explicit classical assumptions, not a corrected estimate.
-
-:::
-
-## Statistical model
-
-The mean structure is **VG10's**, not VG09's. Words understood are a bounded count out of the reference inventory with a Beta-Binomial likelihood; on the logit scale, the expected proportion understood is a straight-line trend in age plus an _anchored_ Gaussian process, plus a study offset and a child offset:
-
-$$f_U(a, s, i) = \text{intercept}_U + \text{slope}_U \cdot a_z + \tilde g_U(a) + \delta_U[s] + \delta^{\text{subj}}_U[i]$$
-
-Here $a_z$ is standardised age, $\delta_U[s]$ is the offset of study $s$, $\delta^{\text{subj}}_U[i]$ the persistent offset of child $i$, and $\tilde g_U$ the anchored Gaussian process. The expected proportion of the reference inventory a child understands is $p_U = \operatorname{logit}^{-1} f_U$. This equation matters more here than in any other report in the family, because the lag predictor below is defined against it.
-
-Spoken words are modelled _through_ comprehension. Where a row carries both counts and they are logically nested, spoken words are drawn conditionally on that child's own observed understood count, $S \mid U \sim \operatorname{BetaBinomial}(U, q, \kappa_S)$; a row with no usable understood count falls back to the marginal form against the full reference inventory. The production ratio has the same shape as the understood trajectory, plus the cross-lag:
-
-$$h(a, s, i) = \text{intercept}_q + \text{slope}_q \cdot a_z^{\text{eff}} + \tilde g_q(a) + \delta_q[s] + \delta^{\text{subj}}_q[i] + \beta\, x^{\text{lag}}_i$$
-
-with $q = \operatorname{logit}^{-1} h$, $p_S = p_U \, q$ and $a_z^{\text{eff}}$ the standardised age levelled off above the high anchor (@sec-clamp). The likelihood's $q$ is the _child's_ ratio, including both random effects and the lag term — not the population curve plotted later on this page.
-
-### The anchored geometry {#sec-anchor}
-
-VG16 uses **VG10's anchored geometry**. With VG09's unanchored Gaussian processes and the cross-lag added, it did not sample well enough to pass the publication checks.
-
-The GP can imitate changes in the trend's level and slope, making their decomposition difficult to estimate. The engine projects mean-like components out of the GP using observed rows, then shifts it to zero at the reference age shown above. For the clamped spoken-share trend, the projection uses the same transformed age coordinate. The final shift can restore a constant component, so the point constraint does not imply full orthogonality to the trend basis.
-
-### Levelling the production ratio off above the high anchor {#sec-clamp}
-
-The spoken-share trend approaches a constant smoothly above its high anchor. The GP and lag term are not held constant, so the complete ratio need not be flat or monotone. Comprehension's trend remains unclamped. This rule limits trend extrapolation; it does not establish an observed plateau or support predictions outside the reporting range.
-
-The reporting caps in the glance box differ by outcome for a related reason. Comprehension is recorded on fewer rows and thins out earlier in age, so its reporting cap sits below the high trend anchor — at the age where the data stop determining the answer rather than where they stop existing — and every ratio built from understood inherits the narrower cap. Only the production ratio's mean is levelled above the anchor; the understood mean is not. That is why the two lines in the joint-trajectory figures stop at different ages.
-
-### The cross-lag {#sec-crosslag-def}
-
-For each observation of a child who has an **earlier** observed wave with a usable understood count, at age $a_{\text{prev}}$:
-
-$$x^{\text{lag}}_i = \operatorname{logit}\!\big(\text{understood}_{\text{prev}}/N\big) - \big(f_U(a_{\text{prev}}) + \delta_U[s]\big)$$
-
-where $N$ is the reference inventory. In words: **how far above or below the population-and-study expectation for their age that child's comprehension stood at their previous visit**, on the logit scale. The subtracted term is the population trajectory plus the study offset — and _not_ the child's own offset $\delta^{\text{subj}}_U[i]$, which is what makes this the population-relative baseline rather than the within-child one.
-
-The unit is the **administration wave** defined in the glossary: every row a child carries at one recorded age, processed as a complete group ([#242](https://github.com/dseinternational/vocabulary-growth/issues/242)). Every row in a wave receives the same source — the child's most recent strictly earlier wave with a usable understood count, skipping earlier waves without one — and the source state advances only once the whole wave is assigned, so the construction is invariant to the order rows happen to arrive in. Where a source wave carries understood counts from two checklist forms, the larger count is selected, being the least-truncated available measurement on the shared inventory; no wave in the current frame yet exercises that rule. $x^{\text{lag}}$ is zero where there is no earlier usable wave: a child's first wave, or a child whose every earlier wave lacks comprehension. The coefficient is therefore identified only by observations that carry both a usable prior wave and a spoken count in the likelihood — a minority of the fitted frame, counted below.
+### Earlier comprehension and later speech {#sec-support}
 
 ```{python}
 #| echo: false
@@ -166,217 +125,32 @@ if _os.path.isfile("cross_lag_audit.csv"):
         if "form_ceiling_changed" in _support.columns
         else None
     )
-    print(
-        f"**The lag support, read from this fit's own `cross_lag_audit.csv`.** "
-        f"{len(_audit)} observations carry a prior-wave understood source; "
-        f"**{len(_support)}** of them also carry a spoken count in the likelihood and so "
-        f"identify $\\beta$, contributed by **{_support['subject_code'].nunique()} children** "
-        f"({int((_support['spoken_branch'] == 'conditional').sum())} on the conditional "
-        f"$S \\mid U$ branch, {int((_support['spoken_branch'] == 'marginal').sum())} on the "
-        f"marginal fallback). Gaps between the source and current waves run "
-        f"{_gaps.min():.0f}–{_gaps.max():.0f} months (median {_gaps.median():.0f}, IQR "
-        f"{_gaps.quantile(0.25):.0f}–{_gaps.quantile(0.75):.0f}), and one constant "
-        f"coefficient averages over that whole range. "
-        f"{int(_support['source_understood_zero'].sum())} supporting sources have an "
-        f"understood count of zero, entering through a clipped logit."
-        + (
-            f" {_ceiling_changes} supporting rows change checklist-form ceiling between "
-            f"the source and current waves, a transition the study intercepts cannot absorb."
-            if _ceiling_changes is not None
-            else ""
-        )
-    )
+    print("| Observations | Count |")
+    print("| --- | ---: |")
+    print(f"| With earlier comprehension | {len(_audit):,} |")
+    print(f"| Also contributing a spoken count | {len(_support):,} |")
+    print(f"| With current comprehension | {(_support['spoken_branch'] == 'conditional').sum():,} |")
+    print(f"| Using the fallback likelihood | {(_support['spoken_branch'] == 'marginal').sum():,} |")
+    print(f"| With earlier comprehension of zero | {_support['source_understood_zero'].sum():,} |")
+    if _ceiling_changes is not None:
+        print(f"| With a change in checklist ceiling | {_ceiling_changes:,} |")
     print()
-    print(
-        "Eight registered sensitivities test these design facts: a 12-month gap "
-        "ceiling, a same-form restriction, a DSE-native restriction, the "
-        "zero-count boundary treatment, a complete-pair restriction, a "
-        "leave-`us_01`-out arm and the coefficient's own prior scale at 0.25 and "
-        "1.0. A ninth adds VG20's correlated child block. **None was fitted in the "
-        "reporting campaign of December 2026.** A gap *interaction* — "
-        "letting the coefficient vary with the interval rather than only dropping "
-        "the long ones — is not registered and would need a graph change."
-    )
+    if len(_support):
+        print(
+            f"The estimate uses {_support['subject_code'].nunique():,} children. "
+            f"The median gap is {_gaps.median():.0f} months "
+            f"(IQR {_gaps.quantile(0.25):.0f}–{_gaps.quantile(0.75):.0f}, "
+            f"range {_gaps.min():.0f}–{_gaps.max():.0f})."
+        )
 else:
-    print(
-        "_This fit predates `cross_lag_audit.csv` (added 2026-08-23, "
-        "[#242](https://github.com/dseinternational/vocabulary-growth/issues/242)), "
-        "so its lag support is not stated here; refit to produce the artefact._"
-    )
+    print("_Lag support unavailable. This fit has no cross_lag_audit.csv._")
 ```
 
-Because the model already gives every child a persistent production-ratio offset $\delta^{\text{subj}}_q[i]$, $\beta$ is not simply picking up "some children talk more". It is a shift in conversion associated with earlier _comprehension_ standing, on top of each child's own stable conversion level.
-
-### Hierarchy
-
-Study offsets sum to zero over the retained studies. The zero-study-effect curve is their centre on the logit scale, not generally the arithmetic mean of their expected counts. Child offsets are ordinary random intercepts on both the understood trajectory and the production ratio. All four blocks use the non-centred form $\delta = \tau z$.
-
-## Priors {#sec-priors}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_priors_table
-
-render_priors_table()
-```
-
-The trajectory, hierarchy and dispersion priors are inherited unchanged from the Down syndrome joint lineage; see VG10's report for their provenance. Two points are specific to this model.
-
-**The cross-lag prior is centred on zero and symmetric.** The direction is not baked in: a negative coefficient is exactly as probable _a priori_ as a positive one of the same size, so a posterior that excludes zero is the data speaking rather than the prior. Its scale is stated on the logit scale, per unit of the lag predictor, and the predictor's own unit is a logit of comprehension relative to expectation — so the prior scale is large enough to permit shifts in conversion far bigger than anything the trajectories exhibit, and it constrains the answer only by ruling out the absurd.
-
-**The high production-ratio anchor and both understood anchors are frame calibration**, not independent norms: they were set so the prior trend line sits where the directly observed comprehension and spoken/understood ratios sit, because no external norm exists for either quantity in Down syndrome. The low production-ratio anchor is centred on an independent typically-developing estimate. None of them is read off a model's posterior.
-
-Both dispersion blocks use the two-anchor form, with priors stated as $\kappa$ at two reference ages rather than as an intercept and a slope. These $\kappa$ are conditional: with study and child random intercepts in the model, $\kappa$ describes what is left once a child's own level is known.
-
-### Understood trajectory
-
-![Prior on the understood GP length-scale parameter. The model maps it into its age-domain units.](ell_unit_u_dist.png){#fig-ell-u .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the straight-line understood trend, on the logit scale.](eta_u_dist.png){#fig-eta-u .lightbox fig-align="left"}
-
-![Prior on the proportion of words understood at the low age anchor.](p_slope_low_u_dist.png){#fig-slope-low-u .lightbox fig-align="left"}
-
-![Prior on the proportion of words understood at the high age anchor.](p_slope_hi_u_dist.png){#fig-slope-hi-u .lightbox fig-align="left"}
-
-### Production ratio
-
-![Prior on the production-ratio GP length-scale parameter. The model maps it into its age-domain units.](ell_unit_q_dist.png){#fig-ell-q .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the straight-line production-ratio trend, on the logit scale.](eta_q_dist.png){#fig-eta-q .lightbox fig-align="left"}
-
-![Prior on the fraction of understood words that are also spoken, at the low age anchor.](p_slope_low_q_dist.png){#fig-slope-low-q .lightbox fig-align="left"}
-
-![Prior on the fraction of understood words that are also spoken, at the high age anchor.](p_slope_hi_q_dist.png){#fig-slope-hi-q .lightbox fig-align="left"}
-
-### Cross-lag coefficient
-
-![Prior on the cross-lag coefficient $\beta$, symmetric around zero. Compare with the `beta_lag` marginal in the posterior figure under Diagnostics: the contrast between the two is what the data contributed.](beta_lag_dist.png){#fig-beta-lag-dist .lightbox fig-align="left"}
-
-### Dispersion -- understood
-
-![Prior on the floor of the understood dispersion parameter.](kappa_min_u_dist.png){#fig-kappa-min-u .lightbox fig-align="left"}
-
-![Prior on the excess understood dispersion at the younger reference age.](kappa_excess_young_u_dist.png){#fig-kappa-excess-young-u .lightbox fig-align="left"}
-
-![Prior on the excess understood dispersion at the older reference age.](kappa_excess_old_u_dist.png){#fig-kappa-excess-old-u .lightbox fig-align="left"}
-
-### Dispersion -- spoken
-
-![Prior on the floor of the spoken dispersion parameter.](kappa_min_s_dist.png){#fig-kappa-min-s .lightbox fig-align="left"}
-
-![Prior on the excess spoken dispersion at the younger reference age.](kappa_excess_young_s_dist.png){#fig-kappa-excess-young-s .lightbox fig-align="left"}
-
-![Prior on the excess spoken dispersion at the older reference age.](kappa_excess_old_s_dist.png){#fig-kappa-excess-old-s .lightbox fig-align="left"}
-
-## Prior predictive checks {#sec-prior-predictive}
-
-These simulate vocabularies from the priors alone, before the data are seen. The criteria are the family's: young children should usually sit near the floor on both outcomes, older trajectories should not be forced towards the ceiling, and the production ratio should be free to take both low and high values across the age range. The figures below meet them — the prior envelopes stay wide at every age and neither outcome is pinned.
-
-![Trajectories for words understood drawn from the priors alone.](prior_samples_u.png){#fig-prior-samples-u .lightbox fig-align="left"}
-
-![Trajectories for words spoken drawn from the priors alone.](prior_samples_s.png){#fig-prior-samples-s .lightbox fig-align="left"}
-
-![Trajectories for the production ratio $q(a)$ drawn from the priors alone.](prior_samples_q.png){#fig-prior-samples-q .lightbox fig-align="left"}
-
-::: {.callout-note title="One prior check this fit still does not carry"}
-
-The three figures above are the shared trajectory draws; none of them isolates the cross-lag term. The coefficient's own prior is now plotted under [Priors](#cross-lag-coefficient) so it can be read against its posterior, but the scoping note's fuller requirement — the prior translated into production-ratio shifts over the empirical range of the lag predictor, plus a prior-scale sensitivity on the corrected fit — has not been done. The `beta-tight` and `beta-wide` variants, which halve and double the prior's scale, are registered for the second part. Without them, a posterior that excludes zero should be read alongside the symmetric prior figure, not treated as prior-independent.
-
-:::
-
-## Data {#sec-frame}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_frame_composition
-
-render_frame_composition()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_reference_child_calibration
-
-render_reference_child_calibration()
-```
-
-```{python}
-import pandas as pd
-
-descriptive_stats = pd.read_csv("descriptive_statistics.csv", index_col=0)
-descriptive_stats
-```
-
-The pool is the same aggregated Down syndrome frame the rest of the family uses, with per-study row counts in this fit's `fit_manifest.json`; the glance box above gives the frame size and the number of rows carrying each outcome.
-
-The frame table does not show which visits identify the lag coefficient. The fit's `cross_lag_audit.csv` records supporting rows, prior-wave sources, gaps and form changes. A child's first wave and visits without usable prior comprehension supply no active lag. The [September available-case audit](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609071000-vg16-available-case-audit.md) found that missing outcomes and form assignment were strongly related to study design. Those dated counts do not describe every later fit. Complete-pair, same-form, gap and DSE-native sensitivities assess dependence on this observation pattern. Read their current status in the robustness matrix; registration alone does not establish that they were fitted.
-
-::: {.callout-note}
-
-The normality tests in this table are reported for completeness. They are not a check on the model: the outcome is a bounded count, which is not expected to be normally distributed, and the model does not assume that it is.
-
-:::
-
-## Diagnostics {#sec-diagnostics}
-
-```{python}
-#| label: convergence-caveats
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_convergence_caveats
-
-render_convergence_caveats()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_diagnostic_verdict
-
-render_diagnostic_verdict()
-```
-
-```{python}
-from dse_research_utils.statistics.diagnostics import style_diagnostics_table
-
-diagnostics = pd.read_csv("diagnostics.csv", index_col=0)
-style_diagnostics_table(diagnostics)
-```
-
-The table reports, for each parameter, whether the chains agree with one another (R-hat) and how many independent samples the correlated draws are worth (ESS). Reporting requires R-hat no greater than 1.01 and effective sample sizes of at least 400 for the checked variables, or a documented exception. Read the recorded convergence status and warnings above; rendering this page does not itself establish reporting quality.
-
-![Energy distribution of the sampler. Compare the distributions alongside BFMI and the other sampling diagnostics; overlap alone does not establish reliable sampling.](energy_plot.png){#fig-energy .lightbox width=480 fig-align="left"}
-
-![Sampled values over time for each chain. Chains should look like indistinguishable noise around a stable level.](trace_plot.png){#fig-trace .lightbox fig-align="left"}
-
-![Pairwise joint posteriors for the prioritised parameters: the cross-lag coefficient first, then the child and study scales it competes with. Strong ridges indicate parameters the data cannot separate.](pair_plot.png){#fig-pair .lightbox fig-align="left"}
-
-![Marginal posterior distributions for the fitted parameters. Compare each with its prior figure above: little change from a marginal prior suggests limited learning about that parameter.](posterior_plot.png){#fig-posterior .lightbox fig-align="left"}
-
-### Prior to posterior {#sec-contraction}
-
-How much each prior was narrowed by the data, computed from this fit's trace rather than read off the figures above.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_prior_posterior_contraction
-
-render_prior_posterior_contraction()
-```
-
-::: {.callout-note title="What to watch in this model"}
-
-Three blocks. First `beta_lag` itself — its ESS and R-hat in the table above are the licence for everything in the next section. Second the two child scales `tau_subj_u` and `tau_subj_q`, and the two study scales `tau_u` and `tau_q`: these compete with the cross-lag for the same variation, and the pair plot's grid is deliberately ordered so that the coefficient and these scales are the parameters it shows ([#242](https://github.com/dseinternational/vocabulary-growth/issues/242) — under the default model-order selection `beta_lag` fell off the end of the capped grid, so the earlier caption promised a trade-off the figure could not display). Third the production-ratio geometry — `eta_q`, `ell_unit_q` and the two $q$ anchors — which is what the anchoring described in @sec-anchor was introduced to clean up; under VG09's unanchored form this model did not sample acceptably at all.
-
-:::
+{{< include _diagnostics.qmd >}}
 
 ## Findings {#sec-findings}
 
-### The cross-lag coefficient
+### Earlier comprehension and later spoken share
 
 ```{python}
 #| echo: false
@@ -394,50 +168,13 @@ if _side is not None:
     print(
         f": Read from this fit's `diagnostics.csv`. The 89% equal-tailed interval {_reading}. "
         "The coefficient is on the logit scale of the production ratio, per unit of the "
-        "lag predictor defined in @sec-crosslag-def."
+        "earlier comprehension deviation on the logit scale."
     )
 ```
 
-**This is the number the model exists to produce.** The interval above is the thing to quote, and the direction it excludes — or fails to exclude — is the finding. Where the interval sits entirely above zero, the reading is model-conditioned: under this structure and its observed measurement history, children who stood further ahead receptively at an earlier visit are expected to convert a larger fraction of their comprehension into speech. It is a **prospective association, not an established temporal direction**: the predictor retains persistent between-child standing, so the same posterior is compatible with a stable trait correlation that merely becomes visible wherever the study design happened to record a prior visit — which is what VG20 estimates directly. Under every model before VG16 this association is exactly zero by construction.
+**The numerical estimate remains withdrawn from reporting pending validation and sensitivity checks.** The predictor combines persistent differences between children with changes within a child.
 
-Three qualifications belong with it.
-
-**It is an association, not an effect.** Nothing here says that raising a child's comprehension would produce the conversion gain. Articulation, expressive-language ability, exposure feeding both sides, or reporting tendency are all compatible with the same coefficient.
-
-**Its measurement error has no proven direction of bias.** The lag predictor is an observed count carrying sampling noise and occasion-to-occasion movement, so classical attenuation towards zero is plausible — but the classical conditions are not established for a clipped logit of a Beta-Binomial count in this nonlinear multilevel model, so the fitted value must not be quoted as a proven **floor** on the association with true standing, and no disattenuated figure should be quoted as a corrected estimate. The heuristic calculation and its assumptions are in `notes/202608151120-vg16-cross-lag-quantified.md` §5, which is how any use of it must be framed.
-
-**Judge its size against what it sits beside.** The variation table below gives the persistent between-child spread in conversion. Where that spread is much larger than the shift the cross-lag produces, the model gains a direction of prediction, not an explanation of why children differ.
-
-### What the coefficient means, in units
-
-::: {.callout-tip title="Worked example"}
-
-Take two children of the same age, seen at a previous visit some months earlier. At that earlier visit, child **A**'s comprehension sat exactly at the population-and-study expectation for their age; child **B**'s sat one _between-child standard deviation_ above it. What does the model expect about how much of their comprehension each says now?
-
-1. **Get the step size.** Read the between-child standard deviation for understood — the `tau_subj_u` row — from the variation table below. It is in logits.
-2. **Multiply by $\beta$.** From the table above. The product is how much higher the **logit** of child B's production ratio is than child A's, on account of the cross-lag alone.
-3. **Convert to a rate.** Find the population production ratio at the current age in the [Production ratio](#sec-production-ratio) table below, take its logit, add the shift from step 2, and convert back. The difference between the two ratios is the difference in the fraction of understood words spoken.
-4. **Convert to words.** Multiply each ratio by the number of words the child understands. The difference is the extra words spoken that the cross-lag accounts for.
-
-This calculation holds current comprehension and the other model terms fixed. Children can also differ in those terms. The effect of a fixed logit shift on the spoken proportion is greatest near the middle of the probability range and smaller near either boundary; converting it to words also depends on the current understood count.
-
-The numerical decomposition in `notes/202608151120-vg16-cross-lag-quantified.md` predates the lag-wave correction and is superseded. Use draws from a compatible current fit for a worked numerical example.
-
-:::
-
-### Where children differ
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_variation_table
-
-render_variation_table()
-```
-
-Compare the child scales with the study scales, then the two child scales with each other. A child scale on the production ratio larger than the one on comprehension means that children of the same age differ _more_, on the logit scale, in how much of their comprehension they speak than in how much they comprehend. That persistent difference in conversion is the backdrop against which the cross-lag should be judged.
-
-### Headline trajectory quantities
+### Vocabulary by age
 
 ```{python}
 #| echo: false
@@ -447,180 +184,32 @@ from vocab_growth.report_cells import render_headline_quantities
 render_headline_quantities()
 ```
 
-These trajectories put the lag coefficient on a word-count scale. Check the current curves and intervals for peak growth, the comprehension–speech gap and predictive spread; their directions are not fixed by the model. VG20 supplies the reported Down syndrome understood and spoken trajectories.
+### Variation between studies and children
 
-## The within-child alternative {#sec-within-child}
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_variation_table
 
-A within-child baseline would subtract the child's own persistent level from the lag predictor, so that $\beta$ described only temporary deviations from that level. VG16 has no registered within-child variant. The population-relative baseline is reported because it does not condition the predictor on an estimated per-child quantity, not because the alternative has been shown to be biased.
-
-::: {.callout-important title="An earlier negative within-child figure is withdrawn"}
-
-An earlier version of this report gave a strongly negative within-child coefficient and an explanation for it. Both are withdrawn: the figure came from an exploratory fit that had not converged. A later exploratory fit gave a positive coefficient whose interval included zero. That does not show the within-child association to be zero or negligible, which would need a registered variant, its own convergence assessment and a stated threshold for practical importance. See the [feasibility note](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202608151500-within-child-crosslag-feasibility.md) §§6–7.
-
-:::
+render_variation_table()
+```
 
 ## Posterior predictions {#sec-predictions}
 
-::: {.callout-important title="Which estimand each figure shows — and the conditioning they all share"}
+Unless labelled otherwise, the inner 50% and outer 89% intervals leave equal probability in each tail. In the full tables, $p$ is the expected proportion and $Ey$ the expected count. The predictive count $Y$ also includes variation between assessments.
 
-- A **population-level** curve sets every random effect and the lag term to zero: a profile with zero child and study effects, which need not be the median or mean of the joint expected count, with the interval reflecting uncertainty in that curve. In the summary tables these are the `p_population_*` and `Ey_population_*` columns.
-- A **subject-marginal** prediction draws a new child's random effects too, answering _where would one more child fall?_ These are the `p_subject_marginal_*` / `Ey_subject_marginal_*` columns and the `Y_*` and `P(Y<=k)` columns.
+The reference curve sets study and child effects to zero. Where present, `subject_marginal` columns include a new child’s persistent effects. They describe a distribution of expected values across children.
 
-**Every prediction on this page is a zero-lag reference** ([#242](https://github.com/dseinternational/vocabulary-growth/issues/242)): the grids set $x^{\text{lag}} = 0$, which is the model's own prediction for a child with **no usable lag history** — a first or only assessment, exactly the situation of most children in the frame. They are *not* marginal draws over histories from VG16's sequential data-generating process: a full longitudinal prediction would have to assume a visit schedule, simulate the earlier comprehension count and form the lag it implies, and no figure here does that. For a child known to have stood above or below expectation at an earlier visit, the model predicts a shifted production ratio these tables do not show — the worked example under [Findings](#what-the-coefficient-means-in-units) is how to add that shift by hand.
+The age curves set the earlier comprehension deviation to zero.
 
-The joint-trajectory figures below are **subject-marginal**; the production-ratio and understood-versus-spoken figures are **population-level** except where a caption says predictive. Each figure states which.
+![Study curves over the ages each study observed. The bold reference curve sets study effects to zero. The dashed curve weights studies by nearby administrations.](study_fans.png){#fig-study-fans .lightbox fig-align="left"}
 
-:::
+{{< include _bivariate_re_body.qmd >}}
 
-### Joint trajectory
+{{< include _predictive_assessment.qmd >}}
 
-![Words understood and words spoken against age, as **subject-marginal** predictive counts: the band is where individual children fall, not uncertainty in the average. The understood line stops before the spoken line for the reasons in @sec-clamp.](joint_trajectory.png){#fig-joint-trajectory .lightbox fig-align="left"}
-
-![Where each study sits. One curve per study over the ages at which it recorded that outcome, the **reference child** (zero study and child effects) in bold, and the **administration-weighted child** — the same fit re-weighted to the studies that recorded the outcome near each age — dashed. Studies are segregated by age, so at a given age the reference child can sit above or below every study sampled there; every population figure and milestone on this page is the reference child's.](study_fans.png){#fig-study-fans .lightbox fig-align="left"}
-
-
-![The same subject-marginal predictive trajectories with an inner 50% and an outer 89% equal-tailed interval on each outcome.](joint_trajectory_intervals.png){#fig-joint-trajectory-intervals .lightbox fig-align="left"}
-
-Read the expected trajectories and predictive bands separately. The bands describe the fitted count distribution and are not screening thresholds.
-
-### Production ratio {#sec-production-ratio}
-
-The production ratio $q(a) = p_S(a)/p_U(a)$ is the fraction of understood words expected also to be spoken at age $a$ — the expected number of words spoken per word understood. A value of one half means half of the words a child understands are words they also say. **This is the scale $\beta$ lives on**: the cross-lag shifts the logit of this quantity.
-
-![The population-level production ratio against age, with uncertainty intervals. A rise means that older children say a larger share of what they understand. Any flattening at the top reflects the levelling-off described in @sec-clamp and is not a finding.](production_rate.png){#fig-production-rate .lightbox fig-align="left"}
-
-![The same population-level ratio plotted against expected words understood rather than against age. Both curves are functions of age alone with the lag at zero, so this figure re-expresses the age axis — it does **not** display the cross-lag association, and it compares no same-age children at different comprehension levels. The upward bend says only that comprehension and conversion both rise with age.](production_rate_by_understood.png){#fig-production-rate-by-understood .lightbox fig-align="left"}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_conditional_production_check
-
-render_conditional_production_check()
-```
-
-
-```{python}
-summary_q = pd.read_csv("posterior_summary_q.csv")
-summary_q
-```
-
-The table summarises the spoken share at the query ages with 50% inner and 89% outer equal-tailed intervals. The `interval_kind` column records the convention. Where the model includes a child effect on $q$, `q_population_*` and the equivalent legacy `q_*` columns describe the zero-effect reference profile. The `q_subject_marginal_*` columns draw a new child's persistent effects and describe uncertainty about that child's expected spoken share. They do not include variation in a realised spoken count. Multiplying $q$ by 810 would assume that the child understands the whole reference inventory.
-
-### Comprehension-production gap
-
-![The expected difference in word counts between understanding and production, against age.](comprehension_production_gap.png){#fig-gap .lightbox fig-align="left"}
-
-The gap is a difference between reference curves. Its peak and uncertainty are in the findings table; they do not establish a common developmental phase for individual children.
-
-### Words understood versus words spoken
-
-![Expected words understood against expected words spoken as **population-level** curves. Each line is one posterior draw; age runs along each curve rather than being an axis.](understood_vs_spoken.png){#fig-understood-vs-spoken .lightbox fig-align="left"}
-
-![The same pairing as **subject-marginal predictive counts**, so the spread here includes between-child variation that the population-level figure excludes.](understood_vs_spoken_predictive.png){#fig-understood-vs-spoken-predictive .lightbox fig-align="left"}
-
-The path relates expected comprehension and speech across ages. Its slope does not measure the effect of teaching or learning one more word.
-
-## Posterior predictions -- words understood
-
-$p$ describes an expected vocabulary proportion and $Ey$ its expected count. The `*_population_*` columns describe the profile with study and child effects set to zero. The `*_subject_marginal_*` columns include a new child's persistent effects. The `Y_*` and `P(Y<=k)` columns also include variation in an observed count. Use those predictive-count columns for statements about a possible future assessment. The table gives 50% inner and 89% outer intervals; `interval_kind` records their convention.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_expectations_table
-
-render_expectations_table("u")
-```
-
-The full table behind it, with every interval and threshold column:
-
-```{python}
-posterior_summary_u = pd.read_csv("posterior_summary_u.csv")
-posterior_summary_u
-```
-
-![Median predicted words understood against the observed data. The band is **subject-marginal and predictive**: every draw samples a new child's effect and then one administration's count for them, so it approximates where one more child's counts would fall. It is not an uncertainty interval on the population trajectory, which is much narrower.](posterior_predictive_median_trend_u.png){#fig-trend-u .lightbox fig-align="left"}
-
-![The probability of a given understood-word count **or fewer** for a new, unseen child. Read this for questions of the form "what fraction of children understand 100 words or fewer at this age?"](posterior_predictive_cdf_u.png){#fig-cdf-u .lightbox fig-align="left"}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_dispersion_scope
-
-render_dispersion_scope()
-```
-
-![How the understood dispersion parameter changes with age, with uncertainty intervals.](posterior_kappa_u.png){#fig-kappa-u .lightbox fig-align="left"}
-
-At fixed mean and denominator, lower $\kappa$ means more residual count variation after the model's study and child terms. It is not total between-child spread. Noise in an earlier comprehension count also enters the lag predictor, so its effect on the coefficient needs a separate assessment.
-
-## Posterior predictions -- words spoken
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_expectations_table
-
-render_expectations_table("s")
-```
-
-The full table behind it, with every interval and threshold column:
-
-```{python}
-posterior_summary_s = pd.read_csv("posterior_summary_s.csv")
-posterior_summary_s
-```
-
-Same column convention as the understood table. This one runs to a later age, for the reasons in @sec-clamp.
-
-![Median predicted words spoken against the observed data. The band is **subject-marginal and predictive** in the same sense as the understood figure, and each draw's spoken count is drawn from that same draw's understood count, so it carries the understood spread as well as the production ratio's.](posterior_predictive_median_trend_s.png){#fig-trend-s .lightbox fig-align="left"}
-
-![The probability of a given spoken-word count **or fewer** for a new, unseen child.](posterior_predictive_cdf_s.png){#fig-cdf-s .lightbox fig-align="left"}
-
-![How the spoken dispersion parameter changes with age, with uncertainty intervals. As above, a falling $\kappa$ would mean children becoming more spread out.](posterior_kappa_s.png){#fig-kappa-s .lightbox fig-align="left"}
-
-Compare the speech and comprehension curves within their supported ranges. Their separation describes the fitted age pattern, not a causal delay explained by the lag coefficient.
-
-## Predictive calibration {#sec-calibration}
-
-Quantitative counterpart to the posterior predictive checks above: how often each predictive interval contains the observation it predicts, and where the observations sit within their predictive distributions.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.models.calibration import render_calibration_section
-
-render_calibration_section()
-```
-
-## Out-of-sample prediction {#sec-loo}
-
-::: {.callout-important title="What leave-one-out can and cannot mean for this model"}
-
-The cross-lag makes earlier observed understood counts part of later spoken predictors, and that breaks the usual reading of pointwise leave-one-out. **Understood LOO is not computed for this model** ([#242](https://github.com/dseinternational/vocabulary-growth/issues/242)): leaving an understood observation's likelihood term out does not remove that count from the later spoken terms it predicts through $x^{\text{lag}}$, so the score would still condition on the held-out outcome — and the Pareto-$k$ diagnostic checks the importance-sampling approximation, not this leakage, so it cannot flag it. The spoken score below is prediction of a spoken count **conditional on the child's observed understood history** (and, on the conditional branch, the same administration's understood count). That is a defined and useful target, but it is not unconditional new-observation prediction, and it is not comparable with the two-outcome totals other models report. A grouped forward-chaining or held-out-child sequential score is the registered replacement, and `scripts/wave_forward_score.py` is it: children are split into folds, each fold child's administrations after their first leave the likelihood, and the later waves are scored against the same model with the coefficient removed. Consult the recorded scoring run before drawing a conclusion about later-wave prediction.
-
-:::
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_loo_section
-
-render_loo_section()
-```
-
+Only the spoken term is scored. Earlier observations can enter later predictors, so this score cannot assess forecasts of future visits.
 
 ## Limits {#sec-limits}
 
-- **Not causal, not an intervention estimate, and not an established temporal direction.** The cross-lag is a prospective association under this model's structure and measurement history. It does not license the claim that raising comprehension would produce the conversion gain, and it does not by itself establish that earlier comprehension drives later conversion rather than both expressing a stable trait correlation.
-- **A mixture, not a within-child effect.** The population-relative baseline does not isolate a child's own temporary deviation, so $\beta$ blends between-child standing with within-child movement — and can proxy a persistent comprehension-conversion correlation the independent child effects cannot express. How much is within-child is **undetermined**: the off-record within-child interval includes zero and values larger than the headline, and no equivalence bound was defined.
-- **Measurement error in the predictor has no proven direction of bias here.** Classical attenuation towards zero is plausible but its conditions are not established for this clipped, heteroscedastic predictor in a nonlinear multilevel model. The fitted value is neither a proven floor nor a corrected estimate of the association with true standing.
-- **A persistent link remains that this model cannot express.** With the cross-lag fitted, the realised understood and production-ratio child effects still correlate. The two random-effect blocks have independent priors and no correlation parameter, so the model has nowhere else to put that association — the correlated random-effect structure that expresses it directly is [VG20](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/vg20/index.qmd), and the registered `corr` sensitivity combines it with the lag.
-- **The within-child comparison needs its own assessment.** A different baseline changes the meaning of the coefficient. Check its fit quality and uncertainty rather than transferring conclusions from this model.
-- **One constant coefficient averages over heterogeneous gaps, studies and checklist-form transitions.** The audited gaps run from 1 to 28 months with no gap interaction or decay, so the estimate is a design-weighted average over this frame's particular interval distribution, not a general earlier-to-later parameter; some supporting rows also change checklist form between the source and current waves, a transition the study intercepts cannot absorb. Gap, leave-one-study-out, same-form and boundary sensitivities are registered; their current status belongs in the robustness matrix.
-- **Identification rests on an available-case assumption, and the coefficient's population is narrower than the model's** (@sec-crosslag-def). The support summary in that section counts the administrations and children that inform $\beta$; no other row informs it. The missingness that produces this is almost entirely structural, but the choice of form is not made on age alone: in the three studies that switch, the comprehension-less form goes to the children with larger spoken vocabularies at the same age, so the supporting subset is not a random sample of the pool. The direction of any resulting bias is not established, and no restriction that would test it has been fitted ([audit of 7 September 2026](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609071000-vg16-available-case-audit.md)).
-- **Recovery and sequential prediction checks are implemented.** The recovery harness supports VG16 and rebuilds its predictor from simulated comprehension before drawing speech. `scripts/wave_forward_score.py` evaluates later waves against the same model with the lag coefficient removed. The existence of either procedure is not evidence that a fit passed it. Consult compatible outputs and `notes/202609111500-vg16-recovery-and-the-blocker-that-was-not-there.md`.
-- **The spoken-share trend levels off smoothly above its high anchor** (@sec-clamp). The GP and lag term can still vary, and spoken counts also depend on the unclamped comprehension trajectory.
-- **The reference inventory is a harmonisation.** Counts from different checklists are placed on a common scale; it is a unit of measurement, not an instrument any child sat. The lag inherits it: every prior count enters as a logit against the same 810-word inventory, an assumption the registered same-form and DSE-native sensitivities exist to probe.
+One coefficient covers all gaps between assessments. Persistent reporting tendencies, changes of form and measurement error can affect the association. Its direction cannot establish a causal effect.

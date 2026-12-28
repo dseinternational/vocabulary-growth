@@ -1,0 +1,7 @@
+<!-- Revised with assistance from OpenAI Codex/GPT-6. -->
+
+## Posterior predictive checks {#sec-ppc}
+
+![Observed and predicted totals in the four categories of understood words, by study.](four_cell_ppc_by_source.png){#fig-ppc .lightbox fig-align="left"}
+
+![Observed and predicted totals for the three categories in `nz_01`. This study records the breakdown of words expressed, excluding words only understood.](nz01_produced_cell_ppc.png){#fig-ppc-nz01 .lightbox fig-align="left"}

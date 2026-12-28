@@ -1,5 +1,5 @@
 ---
-title: "Model VG25: Does signing earlier predict speaking more later? - children with Down syndrome"
+title: "VG25 · Earlier signing and later speech — children with Down syndrome"
 
 date: now
 date-format: "YYYY-MM-DD HH:mm:ss Z"
@@ -34,13 +34,9 @@ format:
 <!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
-Drafted by LLM-based AI tools (Claude Code/Opus 5; form-audit update by OpenAI Codex/GPT-6; role update by Claude Code/Opus 5.5).
-:::
+Drafted with assistance from Claude Code/Opus 5. OpenAI Codex/GPT-6 assisted with the form audit and Claude Code/Opus 5.5 with the role update.
 
-::: {.callout-important}
-The tables and figures describe the fit named in the banner. Model structure alone does not establish the direction or size of an association.
-
-The findings section reads the coefficient's posterior and prior comparison. Check its variation across draws and chains, as well as the fitted summary.
+Revised with assistance from OpenAI Codex/GPT-6.
 :::
 
 ```{python}
@@ -51,9 +47,13 @@ from vocab_growth.report_cells import render_sampling_banner
 render_sampling_banner()
 ```
 
-VG25 is VG24 with one added parameter. A child's **signed share of comprehension at their previous administration wave** — how much of what they understood, they signed — relative to their own persistent signing standing, shifts the logit of the production ratio $q$ they show now. One coefficient, $\beta_{sign\,lag}$, carries it, and VG24 is nested exactly at $\beta_{sign\,lag}=0$.
+## Model
 
-The model asks whether earlier signing predicts later speech after the terms included here. Its coefficient is a conditional association, not an intervention effect.
+VG25 estimates how an earlier signed share above or below a child’s own fitted level relates to the later spoken share. The coefficient $\beta_{sign\,lag}$ enters the spoken count likelihood only. Persistent differences between children in comprehension, speech and signing can correlate.
+
+Beta-Binomial models describe comprehension and the spoken and signed shares of understood words. The age curves include smooth Gaussian process terms, study and child offsets and sex. Dirichlet-Multinomial models use study and sex effects without child offsets to estimate overlap from cross-tabulations.
+
+The earlier signed share uses a continuity correction before conversion to a logit. The model subtracts the child’s expected signing logit at that visit. The reference curves set this deviation to zero.
 
 ```{python}
 #| echo: false
@@ -71,82 +71,42 @@ from vocab_growth.report_cells import render_reading_routes
 render_reading_routes('candidate', instead='VG24')
 ```
 
-![The model's structure. VG25 differs from VG24 in one coefficient on the production-ratio logit.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_model_glossary
 
-## Three questions that sound like one {#sec-three-quantities}
+render_model_glossary("VG25")
+```
 
-"Does signing help speech?" is three different statistical questions, and the single most likely way to misread this page is to take $\beta_{sign\,lag}$ as the answer to all three. The project now carries an estimate of each, and naming which is which is part of the deliverable.
+<details>
+<summary>Model diagram</summary>
 
-| Question | Quantity | Where it lives |
-| --- | --- | --- |
-| Do the children who sign more of what they understand also **say** more of it, as a persistent standing? | $\rho_{sign\,q}$, a between-child correlation | VG24 |
-| At a given moment, within one child's understood vocabulary, do saying and signing a word go together? | $\psi$, a within-child, within-comprehension association | VG15 / VG24 / this model |
-| Does a child who signed **more than usual for them** at an earlier wave go on to say a larger share of what they understand **later**? | $\beta_{sign\,lag}$, a prospective association relative to the child's estimated level | **this model** |
+![Arrows show dependencies between model quantities.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
 
-The parameters describe different levels of association. $\psi$ compares words within an understood set; $\rho_{sign\,q}$ compares persistent child effects; the lag coefficient relates earlier deviation from a child's expected signing to later speech. Their signs need not agree.
+</details>
 
-The [earlier descriptive analysis](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202608160930-early-signing-and-later-speech.md) also adjusted for the child's earlier speech. VG25 does not include that same earlier-speech adjustment. It is a different statistical model, so its coefficient need not reproduce that result.
+[Model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md) · [Prior guide](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/PRIORS.md)
 
-## Why the lag extends VG24 and not VG15 {#sec-why-vg24}
+## Priors {#sec-priors}
 
-Because otherwise the coefficient would be measuring the wrong thing, and doing it badly.
+The signing trend has an adjustable middle anchor. The full curve can peak elsewhere. The prior for $\psi$ draws on observed cross-tabulations, so agreement with it offers limited independent evidence.
 
-The early claim that within-child deviations have no persistence was withdrawn after the [lag-wave correction](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202608231900-vg16-lag-wave-correction.md). VG25 includes both persistent child correlations and an earlier-signing predictor so their contributions can be assessed together. Recovery and sensitivity checks are needed to establish how well the data separate them.
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_priors_table
 
-Two consequences follow, and both are registered rather than argued:
+render_priors_table()
+```
 
-- The baseline is **within-child** (@sec-baseline), not VG16's population-relative one — which is also why the lag is confined to the spoken marginal (@sec-scope).
-- VG25 derives from VG24's definition, so VG24 is its exact nested null and VG24's own fingerprint is untouched.
+{{< include _signing_priors.qmd >}}
 
-## The design decisions {#sec-design}
+{{< include _data.qmd >}}
 
-Six choices settle either what the coefficient estimates or how much evidence it has. The [registration record](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609111704-vg25-registration-and-the-boundary-share.md) and the [revised design](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609151930-vg25-lag-out-of-the-cells.md) give the measurements behind them.
+### Earlier signing and later speech {#sec-support}
 
-### Questionnaire changes {#sec-form}
-
-The signed share is a ratio of counts from a questionnaire. A common numerical denominator cancels in that ratio, but a change in the selected words need not. In the [audit of 13 September 2026](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202609131044-model-review-implementation.md#form-audit-and-a-vg25-sensitivity), seven of the lagged rows followed a change from the DSE form to the Oxford CDI, all in `uk_02`. The frame contains no same-child, same-age observations with usable signed shares on different forms, so it cannot directly establish that those shares agree across forms.
-
-The registered `sign-lag-same-form` sensitivity removes those seven lags and keeps every observation row. It uses the latest earlier wave and then checks the form; it does not search back for an older matching wave. Unknown form membership also removes the lag. The main model does not restrict the form. @sec-robustness gives the variant's result.
-
-### Which likelihoods the lag enters {#sec-scope}
-
-**Registered: the spoken marginal only.** Under the within-child baseline (@sec-baseline) the predictor subtracts the child's **estimated** signing intercept at the earlier wave. In the cross-tabulation likelihoods, that would bring back the per-child quantity which VG15 and VG24 keep out of them, because it is hard to tell apart from the association $\psi$ on so few rows. A first fit with the lag in the cross-tabulations as well had two modes, with $\beta_{sign\,lag}$ at $+0.69$ in one and $-0.50$ in the other. Confined to the spoken marginal, the model has a single mode and leaves the child correlations and $\psi$ close to VG24's.
-
-::: {.callout-warning}
-## What it costs
-
-On the frame of 15 September 2026 the coefficient rests on **110 supporting observations from 79 children**, against 190 from 128 with the cross-tabulations. `uk_07` contributes nothing, because its rows carry no spoken marginal. Two variants bring the excluded evidence back by routes that keep a single mode. `sign-lag-in-cells` puts the lag in the cross-tabulations under the population baseline, whose covariate is fixed. `sign-lag-uk07-marginal` moves `uk_07`'s rows to the marginal likelihood, taking the support to 162 observations from 106 children.
-:::
-
-### The baseline {#sec-baseline}
-
-**Registered: within-child.** The predictor is the prior wave's signed-share logit minus the model's expectation for *that child* at that wave, so a child is compared with their own persistent signing standing rather than with the population's.
-
-VG16 uses the **population-relative** baseline for its own lag. VG16 has no $\rho_{uq}$, so its population baseline still had a between-child association to measure. VG25 inherits $\rho_{sign\,q}$, so that baseline would be a second, noisier reading of a quantity already in the model. It is registered as the `sign-lag-population` sensitivity on the spoken marginal, and as `sign-lag-in-cells` in the cross-tabulations (@sec-scope).
-
-### `nz_01`'s denominator {#sec-nz01}
-
-**Registered: `nz_01` supplies no lag source.** Its cross-tab partitions *produced* words, so the only share it measures is the signed share of **production** — a different variable, not a differently-denominated version of this one. Putting the two under one coefficient would make $\beta_{sign\,lag}$ mean two things at once. Its rows still enter every likelihood they always did.
-
-The exclusion costs support: 28 of `nz_01`'s 33 children have more than one wave, and admitting them would have raised the support from 191 observations of 129 children to 269 of 157 on the frame of 11 September 2026.
-
-### The gap {#sec-gap}
-
-The model assumes **one coefficient across every gap it sees**. A prospective association measured over a year is not obviously the same quantity as one measured over three months. The `sign-lag-gap-12` variant drops lags of more than a year, and @sec-support reports the gaps this fit rests on.
-
-### Boundary shares {#sec-boundary}
-
-**Registered: the continuity correction, not VG16's clip.** The predictor is $\mathrm{logit}(\text{signed}/\text{understood})$, and a signed share of exactly $0$ is common. The clip puts every such wave at $\mathrm{logit}(10^{-4}) = -9.21$, so a child who understood 2 words and signed none enters identically to a child who understood 406 and signed none. The continuity correction $(k+0.5)/(n+1)$ derives each value from its own wave's denominator instead: $-1.61$ for the 2-word wave, $-6.70$ for the 406-word one.
-
-The choice matters because these rows carry much of the predictor's variation. On the frame of 15 September 2026, 27 of the 110 supporting rows (24.5%) have a source share of exactly 0 or 1, and they carry 50.6% of the source logit's sum of squares under the continuity correction. On the larger support measured on 11 September, the boundary rows carried 45.8% under the correction and 76.1% under the clip. `sign-lag-clip` measures the difference on a fit (@sec-robustness).
-
-## What identifies the coefficient {#sec-support}
-
-::: {.callout-important}
-## Most of the frame does not inform this parameter
-
-A row informs $\beta_{sign\,lag}$ only if the child has an **earlier** administration wave carrying a signed share of comprehension, and the row itself enters a likelihood the lag term reaches. For every other row the predictor is identically zero. That is a minority of the frame, and the interval this model reports is the interval that minority supports.
-:::
+A row informs the coefficient only if it has a usable earlier signed share and contributes to a likelihood that includes the lag. The signed share of produced words in `nz_01` cannot supply a share of understood words.
 
 ```{python}
 #| label: lag-support
@@ -184,21 +144,16 @@ try:
     print(f"| Of those, reached by the lag term | {len(_supporting):,} | "
           f"{_supporting['subject_code'].nunique():,} |")
     print()
-    print(": Rows with a source but no supporting likelihood carry a lag that "
-          "informs nothing.")
-    print()
     if not _in_cells:
-        print("This fit sets `sign_lag_in_cells = False`, so the cross-tab "
-              "compositions are **not** counted above: their rows carry a "
-              "source, and the coefficient does not see it.")
+        print("The fit excludes cross-tabulations from the lag calculation.")
         print()
 
     if len(_supporting):
         _gaps = _supporting["gap_months"]
-        print(f"The supporting rows reach back a median of **{_gaps.median():.0f} "
+        print(f"The median gap between visits is **{_gaps.median():.0f} "
               f"months** (IQR {_gaps.quantile(.25):.0f}–{_gaps.quantile(.75):.0f}, "
-              f"range {_gaps.min():.0f}–{_gaps.max():.0f}), and the source signed "
-              f"share runs {_supporting['source_signed_share'].min():.2f} to "
+              f"range {_gaps.min():.0f}–{_gaps.max():.0f}). Earlier signed "
+              f"shares range from {_supporting['source_signed_share'].min():.2f} to "
               f"{_supporting['source_signed_share'].max():.2f} "
               f"(median {_supporting['source_signed_share'].median():.2f}).")
         print()
@@ -206,7 +161,7 @@ try:
             _supporting["source_share_one"].sum()
         )
         print(f"**{_boundary} of {len(_supporting)}** sit at a share of exactly 0 "
-              f"or exactly 1, where @sec-boundary's treatment decides the value.")
+              f"or exactly 1. The logit here depends on the boundary correction.")
         print()
         print("| Study | Supporting observations | Children |")
         print("| --- | ---: | ---: |")
@@ -218,203 +173,15 @@ try:
         for _name, _count in _supporting["branch"].value_counts().items():
             print(f"| {_name} | {_count:,} |")
         print()
-        print(": `conditional` and `marginal` are the spoken marginal's two "
-              "branches; `cells` and `produced-cells` are the cross-tab "
-              "compositions, which the lag reaches only under "
-              "`sign_lag_in_cells` — and which this table therefore lists only "
-              "when this fit set it.")
 except Exception as _exc:  # noqa: BLE001 - a report must not fail on a missing artefact
     print(f"_Support tables unavailable: {type(_exc).__name__}._")
 ```
 
-::: {.callout-warning}
-## The reporter confound, and what it does to a lag
-
-The same parent may report the predictor and later outcome. Separate occasions remove a shared single-occasion error only if those errors are independent across visits. Persistent reporting effects can remain. The within-child baseline does not establish that all such effects are removed.
-
-This is a reason to prefer the lag as evidence of direction, not a claim that it is unconfounded.
-:::
-
-## How to read this report
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_model_glossary
-
-render_model_glossary("VG25")
-```
-
-## Priors {#sec-priors}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_priors_table
-
-render_priors_table()
-```
-
-Every prior is VG24's, unchanged, including the LKJ concentration $\eta = 2$ on the child-effect correlation and the three $\mathrm{HalfNormal}(1.5)$ child scales. The one addition is $\beta_{sign\,lag} \sim \mathrm{Normal}(0, 0.5)$ — VG16's prior for its own lag, deliberately, so the raw coefficient priors match. The predictors, baseline definitions and supporting samples differ, so the resulting associations are not directly interchangeable.
-
-::: {.callout-note}
-## A symmetric prior is not a calibrated one
-
-$\mathrm{Normal}(0, 0.5)$ imposes no direction, which is what the question requires: the model must be able to return a negative coefficient. Symmetry is not the same as being uninformative about magnitude, and an interval that excludes zero should be shown to do so under other scales before it is reported as a result. `beta-sign-tight` ($\sigma = 0.25$) and `beta-sign-wide` ($\sigma = 1.0$) are registered for that, and @sec-contraction reports how much this prior was actually narrowed by the data.
-:::
-
-### Understood trajectory
-
-![Prior on the understood GP length-scale parameter. The model maps it into its age-domain units.](ell_unit_u_dist.png){#fig-ell-u .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the straight-line understood trend, on the logit scale.](eta_u_dist.png){#fig-eta-u .lightbox fig-align="left"}
-
-![Prior on the proportion of words understood at the low age anchor.](p_slope_low_u_dist.png){#fig-slope-low-u .lightbox fig-align="left"}
-
-![Prior on the proportion of words understood at the high age anchor.](p_slope_hi_u_dist.png){#fig-slope-hi-u .lightbox fig-align="left"}
-
-### Production ratio
-
-![Prior on the production-ratio GP length-scale parameter. The model maps it into its age-domain units.](ell_unit_q_dist.png){#fig-ell-q .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the straight-line production-ratio trend, on the logit scale.](eta_q_dist.png){#fig-eta-q .lightbox fig-align="left"}
-
-![Prior on the fraction of understood words that are spoken at the low age anchor.](p_slope_low_q_dist.png){#fig-slope-low-q .lightbox fig-align="left"}
-
-![Prior on the fraction of understood words that are spoken at the high age anchor.](p_slope_hi_q_dist.png){#fig-slope-hi-q .lightbox fig-align="left"}
-
-### Signed ratio
-
-![Prior on the signed GP length-scale parameter. The model maps it into its age-domain units.](ell_unit_sign_dist.png){#fig-ell-sign .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the tent mean, on the logit scale.](eta_sign_dist.png){#fig-eta-sign .lightbox fig-align="left"}
-
-![Prior on the signed ratio at the young anchor age.](p_slope_low_sign_dist.png){#fig-sign-low .lightbox fig-align="left"}
-
-![Prior on the signed ratio at the peak anchor — the height of the hump.](p_slope_mid_sign_dist.png){#fig-sign-mid .lightbox fig-align="left"}
-
-![Prior on the signed ratio at the old anchor age.](p_slope_hi_sign_dist.png){#fig-sign-hi .lightbox fig-align="left"}
-
-### Dispersion
-
-![Prior on the floor of the understood dispersion parameter.](kappa_min_u_dist.png){#fig-kappa-min-u .lightbox fig-align="left"}
-
-![Prior on the excess understood dispersion at the younger reference age.](kappa_excess_young_u_dist.png){#fig-kappa-excess-young-u .lightbox fig-align="left"}
-
-![Prior on the excess understood dispersion at the older reference age.](kappa_excess_old_u_dist.png){#fig-kappa-excess-old-u .lightbox fig-align="left"}
-
-![Prior on the floor of the spoken dispersion parameter.](kappa_min_s_dist.png){#fig-kappa-min-s .lightbox fig-align="left"}
-
-![Prior on the excess spoken dispersion at the younger reference age.](kappa_excess_young_s_dist.png){#fig-kappa-excess-young-s .lightbox fig-align="left"}
-
-![Prior on the excess spoken dispersion at the older reference age.](kappa_excess_old_s_dist.png){#fig-kappa-excess-old-s .lightbox fig-align="left"}
-
-![Prior on the floor of the signed dispersion parameter.](kappa_min_sign_dist.png){#fig-kappa-min-sign .lightbox fig-align="left"}
-
-![Prior on the intercept of the signed dispersion's age term.](a_kappa_sign_dist.png){#fig-a-kappa-sign .lightbox fig-align="left"}
-
-![Prior on the magnitude of the signed dispersion's age slope.](b_kappa_mag_sign_dist.png){#fig-b-kappa-mag-sign .lightbox fig-align="left"}
-
-### Association and concentration
-
-![Prior on the sign–speech association on the log-odds-ratio scale. Mass to the right of zero is prior belief in positive association.](log_psi_dist.png){#fig-log-psi .lightbox fig-align="left"}
-
-![Prior on the Dirichlet-Multinomial concentration.](log_conc_dist.png){#fig-log-conc .lightbox fig-align="left"}
-
-## Prior predictive checks {#sec-prior-predictive}
-
-![Understood trajectories drawn from the priors.](prior_samples_u.png){#fig-prior-u .lightbox fig-align="left"}
-
-![Spoken trajectories drawn from the priors.](prior_samples_s.png){#fig-prior-s .lightbox fig-align="left"}
-
-![Signed trajectories drawn from the priors.](prior_samples_sign.png){#fig-prior-sign .lightbox fig-align="left"}
-
-![Signed ratio $r(a)$ drawn from the priors — the fraction of understood words that are signed.](prior_samples_r.png){#fig-prior-r .lightbox fig-align="left"}
-
-![Production ratio $q(a)$ drawn from the priors — the fraction of understood words that are spoken.](prior_samples_q.png){#fig-prior-q .lightbox fig-align="left"}
-
-![Total expressive probability drawn from the priors, before any association has been estimated.](prior_samples_p_any.png){#fig-prior-p-any .lightbox fig-align="left"}
-
-::: {.callout-note}
-These figures plot **population-level** trajectories, which exclude study and child effects by construction, and the lag predictor is zero for a hypothetical child with no earlier wave. They therefore cannot exercise $\beta_{sign\,lag}$ at all, and no reading of them validates it — the same limitation [#233](https://github.com/dseinternational/vocabulary-growth/issues/233) recorded for VG19's and VG20's prior figures. The coefficient's prior is in the priors table above; what the data did to it is @sec-contraction.
-:::
-
-## Data {#sec-frame}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_frame_composition
-
-render_frame_composition()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_reference_child_calibration
-
-render_reference_child_calibration()
-```
-
-```{python}
-import pandas as pd
-
-descriptive_stats = pd.read_csv("descriptive_statistics.csv", index_col=0)
-descriptive_stats
-```
-
-::: {.callout-note}
-
-The normality tests in this table are reported for completeness. They are not a check on the model: the outcomes are bounded counts, which are not expected to be normally distributed, and the model does not assume that they are.
-
-:::
-
-## Diagnostics {#sec-diagnostics}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_convergence_caveats
-
-render_convergence_caveats()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_diagnostic_verdict
-
-render_diagnostic_verdict()
-```
-
-::: {.callout-note}
-Inspect the relationship between $\beta_{sign\,lag}$ and the signing child effects. The predictor uses the child's estimated signing intercept, so these terms can trade off in the posterior. A ridge in the pair plot indicates dependence. Compare prior and posterior location, spread and joint structure before judging how well the data determine the lag.
-:::
-
-![Energy distribution of the sampler. Compare the distributions alongside BFMI and the other sampling diagnostics; overlap alone does not establish reliable sampling.](energy_plot.png){#fig-energy .lightbox fig-align="left"}
-
-![Sampled values over time for each chain. Chains should look like indistinguishable noise around a stable level.](trace_plot.png){#fig-trace .lightbox fig-align="left"}
-
-![Pairwise joint posteriors for the prioritised parameters. Strong ridges show posterior dependence and can reveal trade-offs between parameters.](pair_plot.png){#fig-pair .lightbox fig-align="left"}
-
-![Marginal posterior distributions for the sampled and derived parameters.](posterior_plot.png){#fig-posterior .lightbox fig-align="left"}
-
-### Prior to posterior {#sec-contraction}
-
-Contraction compares posterior and prior standard deviations. Also inspect changes in location and shape; contraction alone does not distinguish learning from an unchanged posterior.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_prior_posterior_contraction
-
-render_prior_posterior_contraction()
-```
+{{< include _diagnostics.qmd >}}
 
 ## Findings {#sec-findings}
 
-### The sign → speech cross-lag
+### Earlier signing and later spoken share
 
 ```{python}
 #| label: beta-sign-lag
@@ -433,20 +200,8 @@ if _side is not None:
         "spans": "**spans** zero. Read its size and direction, because spanning zero does not "
         "establish that the association is absent",
     }[_side]
-    print(": VG24 fixes this at zero.")
-    print()
-    print(
-        f"The coefficient's 89% equal-tailed interval {_reading}. Read it with @sec-support "
-        "and @sec-three-quantities: it is a prospective association relative to the child's "
-        "estimated level on a minority of the frame, not a population claim and not a "
-        "restatement of $\\rho_{sign\\,q}$. @sec-contraction compares its posterior spread "
-        "with its prior's."
-    )
+    print(f": The coefficient’s 89% equal-tailed interval {_reading}.")
 ```
-
-### In interpretable units
-
-Translate the coefficient into changes in the spoken proportion or expected counts for stated starting values and earlier signing deviations. The same logit shift has a different count effect at different starting levels. Keep that interpretation conditional on the model rather than presenting it as the benefit of signing.
 
 ```{python}
 #| label: beta-sign-lag-units
@@ -497,18 +252,12 @@ try:
         f"{_beta['mean'] * _sd:+.3f} "
         f"(89% ETI {_beta['eti89_lb'] * _sd:+.3f} to {_beta['eti89_ub'] * _sd:+.3f})."
     )
-    print()
-    print(
-        "The shift in **words spoken** depends on where on the trajectory the "
-        "child sits, because the logit is nonlinear: the same shift is worth "
-        "more words in the middle of the range than at either end. The "
-        "word contrast must be calculated at stated ages and lag values. The "
-        "reference-trajectory comparison below sets the lag to zero and does "
-        "not by itself give that contrast."
-    )
+    print("This scale uses observed signed shares before subtracting the child’s estimated baseline. The corresponding difference in words depends on age and comprehension.")
 except Exception as _exc:  # noqa: BLE001
     print(f"_Unit conversion unavailable: {type(_exc).__name__}._")
 ```
+
+### Vocabulary by age
 
 ```{python}
 #| echo: false
@@ -518,6 +267,8 @@ from vocab_growth.report_cells import render_headline_quantities
 render_headline_quantities()
 ```
 
+### Variation between studies and children
+
 ```{python}
 #| echo: false
 #| output: asis
@@ -525,13 +276,6 @@ from vocab_growth.report_cells import render_variation_table
 
 render_variation_table()
 ```
-
-Four comparisons are worth making once there are numbers, and none is automatic:
-
-- **Against VG24**, which is nested at $\beta_{sign\,lag}=0$. Compare trajectories and $\psi$ empirically. An unchanged composition likelihood at fixed parameters does not guarantee unchanged estimates after refitting; the lag shares parameters with the rest of the model.
-- **Against $\rho_{sign\,q}$ from the same fit.** VG25 carries both, which is what makes the between-child and prospective quantities separable in one model rather than argued about across two. A large $\beta_{sign\,lag}$ with $\rho_{sign\,q}$ unchanged from VG24 is the clean result; both moving together is the case where the two are competing for the same evidence.
-- **Against the descriptive $+0.19$** of [`notes/202608160930`](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202608160930-early-signing-and-later-speech.md), with the estimand difference stated (@sec-three-quantities): that regression conditions on earlier *speech*, which this model does not.
-- **Against the sensitivities**, in this order of importance: `sign-lag-clip` (@sec-boundary), `sign-lag-in-cells` and `sign-lag-population` (@sec-scope, @sec-baseline), `sign-lag-uk07-marginal`, `no-ie02` and `no-uk05`, `sign-lag-gap-12` (@sec-gap), `sign-lag-same-form` (@sec-form), and the two prior scales. `sign-lag-in-cells` and `sign-lag-uk07-marginal` each bring back evidence the headline scope excludes; the two leave-one-study-out arms remove the studies the headline rests on most.
 
 ```{python}
 #| echo: false
@@ -541,121 +285,21 @@ from vocab_growth.report_cells import render_family_notes
 render_family_notes()
 ```
 
-## Posterior vocabulary summaries {#sec-predictions}
+{{< include _signing_counts.qmd >}}
 
-These tables describe the reference child, with study and child effects set to zero.
+{{< include _signing_association.qmd >}}
 
-### Words understood
+{{< include _signing_checks.qmd >}}
 
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_expectations_table
+{{< include _signing_monthly.qmd >}}
 
-render_expectations_table("u")
-```
+{{< include _sex.qmd >}}
 
-### Words spoken
+{{< include _predictive_assessment.qmd >}}
 
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_expectations_table
-
-render_expectations_table("s")
-```
-
-### Words signed
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_expectations_table
-
-render_expectations_table("sign")
-```
-
-::: {.callout-note}
-With the lag in the model, the reported population curve is the curve for **a child whose previous-wave signing was exactly at expectation**, rather than simply the population level. On the current frame the predictor is zero for the large majority of rows, so the two coincide for most of the pool — but the interpretive shift is real and is one of the reasons [`notes/202608151140`](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202608151140-cross-lag-not-for-models-of-record.md) argued against putting a lag in a model of record.
-:::
-
-## Association psi {#sec-psi}
-
-![Posterior distribution of the sign–speech association. Mass to the right of 1 is evidence of positive association.](psi_posterior.png){#fig-psi .lightbox fig-align="left"}
-
-$\psi$ is the second of @sec-three-quantities' three quantities. It describes the within-child association between saying and signing a word within the understood set at one administration. The direct lag is confined to the spoken marginal (@sec-scope), but shared parameters can still change $\psi$ after refitting. Compare it with VG24 empirically. `sign-lag-in-cells` lets the lag enter the cross-tabulated rows directly.
-
-![The four sign/speech states as fractions of comprehension, against age. The four curves sum to one at every age.](four_cell_composition.png){#fig-four-cell .lightbox fig-align="left"}
-
-## Total expressive vocabulary {#sec-total-expressive}
-
-![Total expressive vocabulary under the fitted association and under independence. Independence is a comparison assumption, not a general upper bound.](p_any_identified_vs_bound.png){#fig-p-any .lightbox fig-align="left"}
-
-## What signing is worth to the child {#what-signing-is-worth-to-the-child}
-
-![Expressive vocabulary split into sign-only, sign-and-speech and speech-only word counts.](signing_composition_words.png){#fig-signing-composition .lightbox fig-align="left"}
-
-![What counting sign adds to a child's own expressive vocabulary, as a multiple of the speech-only count.](signing_uplift.png){#fig-signing-uplift .lightbox fig-align="left"}
-
-![The signed ratio against the production ratio, with uncertainty intervals.](signed_vs_spoken_rate.png){#fig-rates .lightbox fig-align="left"}
-
-## Posterior predictive checks {#sec-ppc}
-
-![Observed against predicted totals for the four within-understood cells, one panel per source, with predictive intervals.](four_cell_ppc_by_source.png){#fig-four-cell-ppc .lightbox fig-align="left"}
-
-![Observed against predicted totals for `nz_01`'s three within-produced cells, with predictive intervals.](nz01_produced_cell_ppc.png){#fig-nz01-ppc .lightbox fig-align="left"}
-
-## Expected vocabulary by month {#sec-monthly}
-
-![Expected words understood by month.](expected_counts_by_month_u.png){#fig-monthly-u .lightbox fig-align="left"}
-
-![Expected words spoken by month.](expected_counts_by_month_s.png){#fig-monthly-s .lightbox fig-align="left"}
-
-![Expected words signed by month.](expected_counts_by_month_sign.png){#fig-monthly-sign .lightbox fig-align="left"}
-
-## By sex {#sec-sex}
-
-This model carries sex as a covariate on comprehension, the production ratio and the signed ratio, so its expected vocabularies can be read for a girl or a boy of a given age as well as for a child of unrecorded sex ([#324](https://github.com/dseinternational/vocabulary-growth/issues/324)). Unlike the child effects, the three coefficients also enter the cross-tab compositions that identify $\psi$, so the association is read conditional on the child's sex; the definition's `sex_effect_sigma` field records why. This engine draws no new-child counts at query ages, so the by-sex tables carry expected vocabulary only.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_sex_section
-
-render_sex_section()
-```
-
-## Predictive calibration {#sec-calibration}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.models.calibration import render_calibration_section
-
-render_calibration_section()
-```
-
-## Out-of-sample prediction {#sec-loo}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_loo_section
-
-render_loo_section()
-```
-
-::: {.callout-warning}
-## Understood and signed LOO are not computed for this model
-
-The lag predictor reads an earlier wave's signed and understood counts as fixed covariates of every later row it feeds, so leaving one of those observations out of the likelihood does not remove it from the model — the score would still condition on the held-out outcome, and the Pareto-$k$ diagnostic checks the importance-sampling approximation rather than this leakage, so it cannot flag it. Both are therefore **not computed** ([#242](https://github.com/dseinternational/vocabulary-growth/issues/242)), and neither is the administration-level score, which also bundles composition terms. The current lag is confined to the spoken marginal. This is the same finding and the same remedy as VG16's on the other engine, where understood LOO is suppressed for the same reason.
-
-What remains in the table above is the spoken score, and it is prediction of a spoken count **conditional on the child's observed sign history** (and, on the conditional branch, the same administration's understood count). That is a defined and useful target, but it is not unconditional new-observation prediction and it is not comparable with the multi-outcome totals VG15 and VG24 report. The replacement for what is suppressed is the forward-chaining score in `scripts/wave_forward_score.py`, which fits its own folds and compares this model against itself with the coefficient removed. On 13 December 2026 it favoured the lag by 13.35 in expected log predictive density over 73 later-wave rows, with a standard error of 9.42 ([record](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202612131500-refit-campaign-fits-2026-12-12.md)). That is weak evidence.
-:::
+Only the spoken term is scored. Earlier observations can enter later predictors, so this score cannot assess forecasts of future visits.
 
 ## Robustness {#sec-robustness}
-
-Ten variants are registered. Six change how the lag is built or where it acts: `sign-lag-clip` (@sec-boundary), `sign-lag-in-cells` and `sign-lag-uk07-marginal` (@sec-scope), `sign-lag-population` (@sec-baseline), `sign-lag-gap-12` (@sec-gap) and `sign-lag-same-form` (@sec-form). `no-ie02` and `no-uk05` each leave out one study that supplies much of the lag's support. `beta-sign-tight` and `beta-sign-wide` halve and double the scale of the coefficient's prior.
 
 ```{python}
 #| echo: false
@@ -665,7 +309,7 @@ from vocab_growth.report_cells import render_robustness_matrix
 render_robustness_matrix("VG25")
 ```
 
-### Parameter recovery
+### Parameter recovery {#sec-recovery}
 
 ```{python}
 #| echo: false
@@ -677,11 +321,4 @@ render_recovery_matrix("VG25")
 
 ## Limits {#sec-limits}
 
-- **This is a prospective association, not a causal effect of signing.** Nothing here randomises who signs. A child who signed more than usual at one wave may differ in intervention, environment or phenotype in ways the model does not observe, and the within-child baseline removes only the part of that which is constant for the child.
-- **The coefficient rests on a minority of the frame** (@sec-support), and which children have an earlier wave carrying a signed share is an artefact of which studies followed children longitudinally and at what intervals. A coefficient reported as a property of children with Down syndrome is estimated from a subset defined by study design.
-- **Check the leave-one-study-out arms.** [#297](https://github.com/dseinternational/vocabulary-growth/issues/297) check 5 asks for them. `no-ie02` and `no-uk05` leave out the two studies this lag's support rests on most — 42 and 30 of its 110 supporting observations. Both contribute marginals only, so neither touches the composition likelihood; `uk_05` is also a signing source, so a move in the sign trajectory under `no-uk05` is expected and is not a lag result. The other two contributing studies, `uk_04` and `uk_02`, have no arm.
-- **One coefficient across every gap** (@sec-gap). A prospective association over a year and one over three months are assumed to be the same quantity, and `sign-lag-gap-12` is the check rather than the fix.
-- **The boundary treatment is a modelling choice, not a measurement** (@sec-boundary). About one supporting row in four has a source share of exactly 0 or 1 (27 of 110), where the value the predictor takes is set by the correction rather than by the data. Under the registered correction those rows still carry 51% of the source logit's variation, so `sign-lag-clip` is a sensitivity on a choice that matters, not a formality.
-- **The out-of-sample scores that would leak are not computed** (@sec-loo), so ordinary pointwise LOO cannot establish unconditional prediction. Use a suitable sequential or held-out-child score.
-- **Parameter recovery is a spot check, and it leaned high.** In December 2026 three replicates converged in each of three designed cells ([record](https://github.com/dseinternational/vocabulary-growth/blob/main/notes/202612131500-refit-campaign-fits-2026-12-12.md)). With both the lag and the correlation present, true lags of 0.47, 0.52 and 0.59 were estimated as 0.48, 0.56 and 0.75. With a true lag of zero the estimates were 0.06, 0.17 and 0.07, and one of the three 89% intervals excluded zero. With the correlation set to zero the errors went both ways. The fitted lag may therefore overstate the association; three replicates cannot say by how much.
-- **No role has been assigned.** VG25 is an unclassified candidate, so it keeps full publication checks. On 22 December 2026 the study owner kept it unclassified and out of the paper ([reporting plan](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/reporting-plan.md)). [#297](https://github.com/dseinternational/vocabulary-growth/issues/297) holds the checks that would decide its role.
+One coefficient covers all gaps between visits. Changes of form, measurement error and shared reporting tendencies can affect the estimate. The association applies to children with usable earlier observations and cannot establish an effect of teaching signs.

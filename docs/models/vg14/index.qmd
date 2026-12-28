@@ -1,5 +1,5 @@
 ---
-title: "Model VG14: Trivariate model of words understood, spoken and signed - children with Down syndrome"
+title: "VG14 · Comprehension, speech and signing under independence — children with Down syndrome"
 
 date: now
 date-format: "YYYY-MM-DD HH:mm:ss Z"
@@ -34,7 +34,9 @@ format:
 <!-- Documentation revised with assistance from OpenAI Codex/GPT-6 on 2026-09-17, 2026-10-07, 2026-12-08 and 2026-12-26, and from Claude Code/Opus 5.6 on 2026-12-23. -->
 
 ::: {.callout-note}
-Drafted by an LLM-based AI tool (OpenAI Codex/GPT-5, revised with Claude Code/Opus 5).
+Drafted with assistance from OpenAI Codex/GPT-5 and revised with Claude Code/Opus 5.
+
+Revised with assistance from OpenAI Codex/GPT-6.
 :::
 
 ```{python}
@@ -45,7 +47,11 @@ from vocab_growth.report_cells import render_sampling_banner
 render_sampling_banner()
 ```
 
-This model asks how age relates to three vocabulary counts at once — words a child with Down syndrome understands, says, and signs — and how the two expressive modalities relate to comprehension ($A \rightarrow U$, $U \rightarrow S$, $U \rightarrow \text{Sign}$). It was the step in which the signing structure used by later models was built.
+## Model
+
+VG14 estimates comprehension and the shares of understood words spoken ($q$) and signed ($r$). It assumes that signing and speaking a word are independent given comprehension, and pools all administrations.
+
+Beta-Binomial models describe the number of words understood and the two expressive shares. Gaussian processes allow smooth departures from the age trends on the logit scale. When comprehension is unavailable, the model uses the inventory as the denominator for expressive counts.
 
 ```{python}
 #| echo: false
@@ -63,23 +69,6 @@ from vocab_growth.report_cells import render_reading_routes
 render_reading_routes('development', instead='VG15')
 ```
 
-::: {.callout-important title="Superseded: read VG15 instead for any total-expressive number"}
-
-**VG14 is a development step, not a source for reported numbers.** The study owner confirmed on 2026-08-06 that it is wholly replaced by [VG15](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/vg15/index.qmd) for reporting; see the role table in [the model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md). VG15 supplies everything VG14 does — including this model's independence-based total, which VG15 emits alongside its own as `p_any_indep` — on a better-specified model. This page is retained to show how the signing structure was built.
-
-Two of the differences between VG14 and VG15 decide how to read this page, and the second matters more than the first:
-
-1. **It assumes conditional independence between signing and speaking.** Its total-expressive estimate depends on that assumption. At fixed margins, positive association makes the independence total too high; negative association makes it too low. Use the current VG15 posterior to assess the association.
-2. **It carries no study or child random effects.** Its likelihood treats administrations as independent given age, so age patterns can also reflect study composition and repeated visits. A comparison with VG15 changes this structure as well as the association assumption. It does not isolate either change's effect. VG15 reports an independence comparison at its own fitted margins for that purpose.
-
-Use VG15 for current signing trajectories and derived quantities. This page retains VG14's structural explanation and checks as a development record. Similarity between an earlier VG14 curve and a later fit does not establish that its shape or uncertainty remains supported.
-
-:::
-
-![The model's structure. Arrows show which quantities depend on which; boxes are repeated over observations.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
-
-## How to read this report
-
 ```{python}
 #| echo: false
 #| output: asis
@@ -88,77 +77,18 @@ from vocab_growth.report_cells import render_model_glossary
 render_model_glossary("VG14")
 ```
 
-```{python}
-import pandas as pd
-```
+<details>
+<summary>Model diagram</summary>
 
-## Statistical model
+![Arrows show dependencies between model quantities.](gp_model_graph.svg){#fig-model .lightbox fig-align="left"}
 
-Words understood are modelled as a bounded count out of the reference inventory. The expected proportion understood, $p_U(a)$, is a smooth function of age: a straight-line developmental trend plus a Gaussian process on the logit scale, so the curve may bend away from the line by as much as the data support and no more.
+</details>
 
-The two expressive modalities are then derived as fractions of the understood vocabulary:
-
-$$
-p_S(a) = p_U(a) \cdot q(a), \qquad p_\text{Sign}(a) = p_U(a) \cdot r(a),
-$$
-
-where $q(a)$ is the **production ratio** — the fraction of understood words that are spoken at age $a$ — and $r(a)$ is the **signed ratio**, the fraction that are signed. Both are proportions, so this construction enforces $p_S \leq p_U$ and $p_\text{Sign} \leq p_U$ without any extra constraint. The understood trajectory and the spoken-ratio trajectory each take the trend-plus-Gaussian-process form. The signed ratio does not: signing rises and then recedes, so its mean is a three-anchor "tent" (described under [Priors](#priors)) with a Gaussian process carrying smooth departures around it.
-
-The counts are **logically nested**: a child cannot say or sign a word they do not understand. Where a usable understood count is recorded for the same assessment, the spoken and signed counts are therefore modelled conditionally on that child's own understood total rather than on the reference inventory; rows without a usable understood count fall back to a marginal likelihood over the full inventory. The likelihood is Beta-Binomial throughout, with dispersion allowed to change with age, because children of the same age differ far more than an ordinary Binomial count would allow.
-
-::: {.callout-important title="What this model does not do"}
-
-**VG14 has no study effects and no repeated-child effects.** The pool contains children observed more than once, and children drawn from studies that differ in recruitment, instrument and — critically for signing — in whether signing was taught at all. This model treats every observation as independent, so its age curves cannot separate developmental change from source composition, and its uncertainty is not an honest estimate of uncertainty about a new child. VG15 carries both kinds of structure.
-
-:::
-
-### Total expressive vocabulary
-
-The derived total-expressive quantity is the probability a word is produced in **any** modality — signed, spoken, or both. Counting the union means counting a word a child both signs and says exactly once:
-
-$$
-p_\text{any}(a) = p_U(a) \cdot \bigl(1 - (1 - r(a))(1 - q(a))\bigr).
-$$
-
-Read the bracket as _one minus the chance the word is neither signed nor spoken_. Multiplying $(1-r)$ by $(1-q)$ is only valid if knowing a word is signed tells you nothing about whether it is also spoken — that is what **conditional independence given age** means here, and it is the assumption VG14 has to make, because nothing in this model measures the overlap.
-
-At fixed $r$ and $q$, the fraction expressed by either modality lies between $\max(r,q)$ and $\min(1,r+q)$. Independence gives $r+q-rq$, which lies between those bounds. Greater overlap lowers the union; less overlap raises it. Signing a word before saying it does not establish the direction of association at a single age. VG14 does not estimate that association, so its total is an independence-based estimate, not a general upper bound.
-
-The arithmetic is easiest to see at one age. The table below is computed at render time from this fit's own $r$ and $q$ tables, at the age where the signed ratio is largest.
-
-```{python}
-#| echo: false
-#| output: asis
-# Worked example of the independence assumption, computed from this fit's own
-# summary tables rather than typed, so it cannot drift from the fitted model.
-_r = pd.read_csv("posterior_summary_r.csv")
-_q = pd.read_csv("posterior_summary_q.csv")
-_peak = _r.loc[_r["r_median"].idxmax()]
-_age = float(_peak["age_months"])
-_r_at = float(_peak["r_median"])
-_q_at = float(_q.loc[(_q["age_months"] - _age).abs().idxmin(), "q_median"])
-_indep = 1 - (1 - _r_at) * (1 - _q_at)
-_max_overlap = max(_r_at, _q_at)
-_min_overlap = min(1, _r_at + _q_at)
-
-print(f"Of every 100 words a child understands at {_age:.0f} months, the fitted medians say:")
-print()
-print("| Quantity | Words per 100 understood |")
-print("| --- | --- |")
-print(f"| Signed, $r$ | {100 * _r_at:.0f} |")
-print(f"| Spoken, $q$ | {100 * _q_at:.0f} |")
-print(f"| Expressed either way, **assuming independence** | {100 * _indep:.0f} |")
-print(f"| Expressed either way, maximum possible overlap | {100 * _max_overlap:.0f} |")
-print(f"| Expressed either way, minimum possible overlap | {100 * _min_overlap:.0f} |")
-print()
-print(
-    ": These calculations use the marginal medians of r and q to illustrate "
-    "the bounds. They are not posterior summaries of the union. VG15 estimates "
-    "the association and propagates its uncertainty into the total."
-)
-```
+[Model inventory](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/README.md) · [Prior guide](https://github.com/dseinternational/vocabulary-growth/blob/main/docs/models/PRIORS.md)
 
 ## Priors {#sec-priors}
+
+The comprehension anchors and the older spoken-share anchor use information from these data. Agreement with them offers limited independent evidence. The signed-share trend has a fixed middle anchor.
 
 ```{python}
 #| echo: false
@@ -168,98 +98,54 @@ from vocab_growth.report_cells import render_priors_table
 render_priors_table()
 ```
 
-The understood and production-ratio priors follow the baseline Down syndrome joint structure: a strong floor expectation at the low age anchor, a deliberately broad high anchor so the data can inform the later level, and Gaussian-process priors permitting smooth departures from the anchor-defined trend.
+<details>
+<summary>Prior distributions for the age curves</summary>
 
-Dispersion is handled in two different ways in this one model, which the table above records. Understood and spoken take the **two-anchor** form, where the prior is placed on $\kappa$ at two reference ages rather than as an intercept and slope, so each prior is directly comparable with a per-age dispersion estimate. The signed block stays on the earlier **intercept-and-slope** form, deliberately: nothing in the calibration exercise estimates a signing dispersion on this frame, so there is no anchored prior to move to. See `docs/models/PRIORS.md`.
+![Gaussian process length-scale parameter for the proportion understood.](ell_unit_u_dist.png){#fig-ell-u .lightbox fig-align="left"}
 
-::: {.callout-warning title="The anchored dispersion priors were calibrated for a different graph"}
+![Size of smooth departures from the trend for the proportion understood on the logit scale.](eta_u_dist.png){#fig-eta-u .lightbox fig-align="left"}
 
-The understood and spoken two-anchor blocks are shared with the other Down syndrome models from VG09 onwards, and they are the **conditional** calibration: $\kappa$ given study and child random effects, describing what is left over once a child's own level is known. VG14 has no random effects, so its $\kappa$ is *marginal* dispersion — a different, much smaller quantity, because it must also absorb between-child, between-study and repeat-visit variation. Applying the calibration procedure to VG14's own graph gives understood targets of roughly 13.7 at 18 months and 3.2 at 72, against the imported components' 92.6 and 14.0 — the imported priors favour substantially less unexplained variation than this model's estimand carries, and the matching targets sit in their extreme lower tails. This is a known mismatch, retained because VG14 is superseded and supplies no reported number ([#238](https://github.com/dseinternational/vocabulary-growth/issues/238)); it is one more reason the dispersion and predictive intervals on this page should not be quoted.
+![Trend for the proportion understood at the younger anchor.](p_slope_low_u_dist.png){#fig-slope-low-u .lightbox fig-align="left"}
 
-:::
+![Trend for the proportion understood at the older anchor.](p_slope_hi_u_dist.png){#fig-slope-hi-u .lightbox fig-align="left"}
 
-### Signed ratio
+![Gaussian process length-scale parameter for the spoken share.](ell_unit_q_dist.png){#fig-ell-q .lightbox fig-align="left"}
 
-The empirical signed fraction of understood words is a **hump** — near zero in infancy, rising to a peak in the preschool years, then receding as words move into speech — not a monotone trend. The signed-ratio mean is therefore a **three-anchor "tent"**: Beta priors on $r$ at a young, a peak and an old reference age, joined by two logit-linear segments that meet at the peak anchor and are clamped flat outside it, so the prior median is itself a hill rather than the flat line an intercept-only mean gives or the spurious young extrapolation a monotone slope gives. The anchor ages and levels come from the independent Down syndrome signing literature (Miller/Clibbens, Zampini, Te Kaat-van den Os); the Gaussian process then carries only smooth departures, so its amplitude reverts toward the standard level.
+![Size of smooth departures from the trend for the spoken share on the logit scale.](eta_q_dist.png){#fig-eta-q .lightbox fig-align="left"}
 
-**VG14 fixes the middle-anchor age.** The GP can move the maximum of the complete signed-ratio curve away from that knot; multiplying by comprehension can move the signed-count maximum again. VG15 also estimates the knot's position and supplies the reported signing results. Distinguish the trend knot, ratio peak and count peak when interpreting either model.
+![Trend for the spoken share at the younger anchor.](p_slope_low_q_dist.png){#fig-slope-low-q .lightbox fig-align="left"}
 
-![Prior on the signed GP length-scale parameter. The model maps it into its age-domain units.](ell_unit_sign_dist.png){#fig-ell-sign .lightbox fig-align="left"}
+![Trend for the spoken share at the older anchor.](p_slope_hi_q_dist.png){#fig-slope-hi-q .lightbox fig-align="left"}
 
-![How far the flexible term may depart from the tent mean, on the logit scale.](eta_sign_dist.png){#fig-eta-sign .lightbox fig-align="left"}
+![Gaussian process length-scale parameter for the signed share.](ell_unit_sign_dist.png){#fig-ell-sign .lightbox fig-align="left"}
 
-![Prior on the signed ratio at the young anchor age.](p_slope_low_sign_dist.png){#fig-sign-low .lightbox fig-align="left"}
+![Size of smooth departures from the trend for the signed share on the logit scale.](eta_sign_dist.png){#fig-eta-sign .lightbox fig-align="left"}
 
-![Prior on the signed ratio at the peak anchor age — the height of the hump.](p_slope_mid_sign_dist.png){#fig-sign-mid .lightbox fig-align="left"}
+![Trend for the signed share at the younger anchor.](p_slope_low_sign_dist.png){#fig-sign-low .lightbox fig-align="left"}
 
-![Prior on the signed ratio at the old anchor age.](p_slope_hi_sign_dist.png){#fig-sign-hi .lightbox fig-align="left"}
+![Trend for the signed share at the middle anchor.](p_slope_mid_sign_dist.png){#fig-sign-mid .lightbox fig-align="left"}
 
-### Understood trajectory
+![Trend for the signed share at the older anchor.](p_slope_hi_sign_dist.png){#fig-sign-hi .lightbox fig-align="left"}
 
-![Prior on the understood GP length-scale parameter. The model maps it into its age-domain units.](ell_unit_u_dist.png){#fig-ell-u .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the straight-line understood trend, on the logit scale.](eta_u_dist.png){#fig-eta-u .lightbox fig-align="left"}
-
-![Prior on the proportion of words understood at the low age anchor.](p_slope_low_u_dist.png){#fig-slope-low-u .lightbox fig-align="left"}
-
-![Prior on the proportion of words understood at the high age anchor.](p_slope_hi_u_dist.png){#fig-slope-hi-u .lightbox fig-align="left"}
-
-### Production ratio
-
-![Prior on the production-ratio GP length-scale parameter. The model maps it into its age-domain units.](ell_unit_q_dist.png){#fig-ell-q .lightbox fig-align="left"}
-
-![How far the flexible term may depart from the straight-line production-ratio trend, on the logit scale.](eta_q_dist.png){#fig-eta-q .lightbox fig-align="left"}
-
-![Prior on the fraction of understood words that are spoken at the low age anchor.](p_slope_low_q_dist.png){#fig-slope-low-q .lightbox fig-align="left"}
-
-![Prior on the fraction of understood words that are spoken at the high age anchor.](p_slope_hi_q_dist.png){#fig-slope-hi-q .lightbox fig-align="left"}
+</details>
 
 ## Prior predictive checks {#sec-prior-predictive}
 
-These simulate vocabularies from the priors alone, before the data are seen. For VG14 the question specific to this model is whether signing can rise and fall across the observed age range **without** implying substantial signing before the signing data begin, while leaving the understood and spoken trajectories broad enough that the signed pathway does not indirectly force the total. Read the signed-count and signed-ratio panels together: a usable prior allows near-floor signing at the youngest ages, a preschool rise, and a later decline, and stays wide where signing observations are sparse. These panels do that; a prior that forced a hump of a particular height, or that put appreciable signing at 12 months, would be shaping the answer rather than permitting it.
+These curves show the range of expected trajectories allowed by the priors, with any study and child effects set to zero.
 
-![Understood trajectories drawn from the priors.](prior_samples_u.png){#fig-prior-samples-u .lightbox fig-align="left"}
+![Expected words understood by age.](prior_samples_u.png){#fig-prior-samples-u .lightbox fig-align="left"}
 
-![Spoken trajectories drawn from the priors.](prior_samples_s.png){#fig-prior-samples-s .lightbox fig-align="left"}
+![Expected words spoken by age.](prior_samples_s.png){#fig-prior-samples-s .lightbox fig-align="left"}
 
-![Signed trajectories drawn from the priors.](prior_samples_sign.png){#fig-prior-samples-sign .lightbox fig-align="left"}
+![Expected share of understood words spoken by age.](prior_samples_q.png){#fig-prior-samples-q .lightbox fig-align="left"}
 
-![Production ratio $q(a)$ drawn from the priors — the fraction of understood words that are spoken.](prior_samples_q.png){#fig-prior-samples-q .lightbox fig-align="left"}
+![Expected words signed by age.](prior_samples_sign.png){#fig-prior-samples-sign .lightbox fig-align="left"}
 
-![Signed ratio $r(a)$ drawn from the priors — the fraction of understood words that are signed, showing the prior hump.](prior_samples_r.png){#fig-prior-samples-r .lightbox fig-align="left"}
+![Expected share of understood words signed by age.](prior_samples_r.png){#fig-prior-samples-r .lightbox fig-align="left"}
 
-## Data {#sec-frame}
+{{< include _data.qmd >}}
 
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_frame_composition
-
-render_frame_composition()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_reference_child_calibration
-
-render_reference_child_calibration()
-```
-
-```{python}
-descriptive_stats = pd.read_csv("descriptive_statistics.csv", index_col=0)
-descriptive_stats
-```
-
-::: {.callout-note}
-
-The normality tests in this table are reported for completeness. They are not a check on the model: the outcome is a bounded count, which is not expected to be normally distributed, and the model does not assume that it is.
-
-:::
-
-### What supports the signing estimates
-
-The understood and spoken outcomes rest on the whole Down syndrome pool. The signed outcome does not: only some of the contributing studies record a signed count at all, and one further study's signing field is masked because it records sign-only rather than total signed words, so it is not comparable with the rest. The tables below are computed at render time by the same loader path the fit used, so they describe the signed rows this model was actually given.
+### Observations with comparable signed counts
 
 ```{python}
 #| echo: false
@@ -318,8 +204,7 @@ try:
         print(f"| {_label} | {len(_band):,} | {_band['subject_id'].nunique():,} |")
     print()
     print(
-        ": The same rows by age. The upper bands are where the signed curve and any "
-        "statement about a decline rest on the fewest children."
+        ": Signed counts by age. Each band excludes its upper endpoint."
     )
 
     if _sdh(_env.DATA_DIR) != (_manifest.get("data") or {}).get("source_data_hash"):
@@ -335,61 +220,7 @@ except Exception as _exc:  # pragma: no cover - report robustness, not model log
     )
 ```
 
-Three things follow, and they govern how the rest of this page should be read. Signing is recorded by a minority of the contributing studies, and those studies differ in whether signing was taught — with no study random effect in this model, that difference lands in the age curve. The oldest and youngest bands rest on very few children, so the shape of the curve at the edges is carried by the prior tent rather than by observations. And the independence assumption behind $p_\text{any}$ is checked against a **single** study, `uk_02`, which is the only source recording each understood word as sign-only, sign-and-speech, speech-only, or understood-only; it contributes a small fraction of the signed rows over a narrow age window, and the check cannot speak to ages outside it.
-
-## Diagnostics {#sec-diagnostics}
-
-```{python}
-#| label: convergence-caveats
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_convergence_caveats
-
-render_convergence_caveats()
-```
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_diagnostic_verdict
-
-render_diagnostic_verdict()
-```
-
-```{python}
-from dse_research_utils.statistics.diagnostics import style_diagnostics_table
-
-diagnostics = pd.read_csv("diagnostics.csv", index_col=0)
-style_diagnostics_table(diagnostics)
-```
-
-The table above reports agreement between chains (R-hat) and effective sample size (ESS). Reporting requires R-hat no greater than 1.01 and ESS of at least 400 for the checked variables, or a valid recorded exception. Read the diagnostic verdict and caveats from this fit above. Rendering the page does not establish that those checks passed.
-
-![Energy distribution of the sampler. Compare the distributions alongside BFMI and the other sampling diagnostics; overlap alone does not establish reliable sampling.](energy_plot.png){#fig-energy .lightbox width=480 fig-align="left"}
-
-![Sampled values over time for each chain. Chains should look like indistinguishable noise around a stable level.](trace_plot.png){#fig-trace .lightbox fig-align="left"}
-
-![Pairwise joint posteriors. Strong ridges show posterior dependence and can reveal trade-offs between parameters.](pair_plot.png){#fig-pair .lightbox fig-align="left"}
-
-![Marginal posterior distributions for the sampled and derived parameters, including the two segment slopes of the signed tent.](posterior_plot.png){#fig-posterior .lightbox fig-align="left"}
-
-### Prior to posterior {#sec-contraction}
-
-How much each prior was narrowed by the data, computed from this fit's trace rather than read off the figures above.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_prior_posterior_contraction
-
-render_prior_posterior_contraction()
-```
-
-::: {.callout-note title="What to watch in this model"}
-
-Check the signed Gaussian-process length scale and amplitude, dispersion, and trade-offs between them. If their marginal posteriors change little from the priors, assess sensitivity before treating the fitted shape as a data-supported feature. The anchor prior also shapes the signed curve.
-
-:::
+{{< include _diagnostics.qmd >}}
 
 ## Findings {#sec-findings}
 
@@ -409,106 +240,11 @@ from vocab_growth.report_cells import render_variation_table
 render_variation_table()
 ```
 
-This model carries no random effects, so there are no between-study or between-child scales to report and the block above prints nothing. That absence is the point: the spread reported in the tables on this page mixes genuine differences between children with differences between the studies they came from, and repeated observations of the same child are counted as though they were different children. VG20 separates those sources for understood and spoken vocabulary; VG15 does it for signing as well.
+## Posterior predictions {#sec-predictions}
 
-Of the quantities below, the signed trajectory, the signed ratio's rise and fall, and the comprehension-production gap are properties this model can speak to subject to that caveat. Anything built from the **union** of signing and speech is not, and is marked where it appears.
+Unless labelled otherwise, the inner 50% and outer 89% intervals leave equal probability in each tail. In the full tables, $p$ is the expected proportion and $Ey$ the expected count. The predictive count $Y$ also includes variation between assessments. Predictions describe another administration in the pooled sample.
 
-## Joint trajectory {#sec-predictions}
-
-![Expected words understood, spoken and signed on one axis, with uncertainty intervals, against the observed data.](joint_trajectory.png){#fig-joint-trajectory .lightbox fig-align="left"}
-
-Comprehension bounds the other two curves by construction. Read from the figure the ages, if any, at which signing runs ahead of speech and the age at which speech overtakes it.
-
-## Total expressive vocabulary
-
-::: {.callout-important title="Superseded quantity — do not quote"}
-
-This section assumes independence between signing and speaking within the understood set. VG15 estimates their association and is the reporting source for total expressive vocabulary. Use its fitted total and uncertainty rather than VG14's independence calculation.
-
-:::
-
-![Expected vocabulary by modality, including the derived total-expressive quantity. The total curve assumes independence between the two modalities. Each curve stops at its own quantity's reporting cap; the total, a ratio of understood built from the signed ratio, stops at the tighter of the comprehension and signing caps.](modality_trajectories.png){#fig-modality .lightbox fig-align="left"}
-
-The table below is the same quantity at the query ages. Its `Ey_any_*` columns are word counts on the reference inventory under the independence assumption; they can be too high or too low when the independence assumption fails.
-
-```{python}
-summary_p_any = pd.read_csv("posterior_summary_p_any.csv")
-summary_p_any
-```
-
-### Validation against the `uk_02` four-cell union
-
-`uk_02` is the only source that records each understood word as sign-only, sign-and-speech, speech-only, or understood-only, so the independence assumption can be tested directly against raw counts rather than inferred. Two comparisons are recorded, both in the table below:
-
-- `independence_bias_pp` — build the independence union $1-(1-r)(1-q)$ from `uk_02`'s **own** observed sign and speech fractions and compare it with `uk_02`'s **observed** union over the stated window. This isolates the cost of the assumption itself, on one study's data, with no model involved. It is positive because signing and speaking are positively associated, so independence over-states the union.
-- `model_gap_pp` — compare VG14's fitted union with the same observed union, evaluated **per posterior draw at the ages of the rows the observed mean is taken over** so the two sides share one empirical age distribution, and summarised with an 89% interval (`model_gap_pp_ci_lo`/`_hi`). Only `uk_02` rows with all four cells recorded are used, on both sides; `usable_rows` and `window_rows` in the table give their number and the number of rows in the window. A negative value means the fitted union sits _below_ the observed one. This is not a measure of the independence assumption: it also carries every difference between `uk_02` and the wider pool of signing studies, which VG14 has no study random effect to absorb.
-
-The two therefore answer different questions, and the second is not bounded by the first: if `model_gap_pp` is larger in magnitude than `independence_bias_pp`, the fitted union's distance from this study is dominated by pooling, not by independence — which is an argument for VG15 rather than a correction to it. This check also rests on one study over a narrow age window, so it cannot speak to the ages where the figures above are nonetheless drawn.
-
-![The fitted total-expressive band against `uk_02`'s observed union and the independence union built from `uk_02`'s own fractions.](p_any_validation.png){#fig-p-any-validation .lightbox fig-align="left"}
-
-```{python}
-p_any_gap = pd.read_csv("p_any_validation_gap.csv")
-p_any_gap
-```
-
-VG15 has since identified the association directly, as an odds ratio $\psi$, from four cross-tabulation sources rather than one.
-
-## Production ratio
-
-The production ratio $q(a) = p_S(a) / p_U(a)$ is the fraction of understood words that are spoken at each age. It is what separates _knowing more words_ from _saying more of the words you know_.
-
-![The fitted production ratio against age, with uncertainty intervals.](production_rate.png){#fig-production-rate .lightbox fig-align="left"}
-
-Read the curve and its intervals for the fitted age pattern. The spoken-share trend levels off smoothly above its high anchor, while the GP can still vary. A flat region near that anchor can therefore reflect the mean specification rather than an observed plateau.
-
-```{python}
-summary_q = pd.read_csv("posterior_summary_q.csv")
-summary_q
-```
-
-## Signed ratio
-
-The signed ratio $r(a) = p_\text{Sign}(a) / p_U(a)$ describes signing relative to comprehension along the reference trajectory. Its shape depends on the data and the three-anchor prior. A rise and fall across ages does not establish that individual children replace signs with speech. Use VG15 for reported magnitudes.
-
-::: {.callout-warning title="The signing shape depends on its prior and study mix"}
-
-The fixed middle-anchor age constrains the prior shape without fixing the full curve's maximum. Signing observations are also sparse at both age extremes. VG14 has no study effects, so its curve cannot separate age differences from differences between studies in measurement or signing practice. Use the current VG15 report for signing estimates, with its data coverage and prior-sensitivity evidence.
-
-:::
-
-![The fitted signed ratio against age, with uncertainty intervals. The extrapolation shading is set by the youngest and oldest comparable signing observations in the pool, which is a coverage bound and not a density one: support between those ages is uneven, as the age-band table above shows.](signed_rate.png){#fig-signed-rate .lightbox fig-align="left"}
-
-```{python}
-summary_r = pd.read_csv("posterior_summary_r.csv")
-summary_r
-```
-
-## Sign → speech hand-off
-
-The signed ratio $r(a)$ and the production ratio $q(a)$ on one axis: when does the fraction of understood words a child can say overtake the fraction they can sign?
-
-::: {.callout-warning title="Superseded quantity — do not quote the crossover timing"}
-
-The crossover of these two curves is a direct consequence of the two ratios this model estimates without any study structure, and the same confounding that makes the signed peak unquotable applies to the age at which the curves meet. Earlier crossover figures quoted for this model predate the harmonisation of the signing sources and the change of likelihood, and are stale. VG15 estimates the sign-to-speech hand-over from its own posterior — per draw, and as several separately defined milestones — and is the source of record for it.
-
-:::
-
-![The signed ratio against the production ratio on one axis.](sign_speech_crossover.png){#fig-crossover .lightbox fig-align="left"}
-
-## Comprehension-production gap
-
-The expected difference, in words, between what a child understands and what they say.
-
-![The gap between expected words understood and expected words spoken, with uncertainty intervals.](comprehension_production_gap.png){#fig-gap .lightbox fig-align="left"}
-
-A gap that widens and then narrows means that comprehension pulls ahead first and speech closes on it later. The age and size of the widest point are in the findings table above. This quantity is not part of the supersession — it involves no union — but it comes from a model with no random effects, and VG20 and VG15 both estimate it with that structure in place.
-
-## Posterior predictions -- words understood
-
-### Summary at selected ages
-
-$p$ is the latent proportion of the reference inventory a child is expected to understand at a given age. $Ey$ is the expected count implied by $p$, and reflects uncertainty in the mean trajectory alone. $Y$ is a draw from the posterior predictive distribution, and reflects both that uncertainty **and** between-child variability, so it is much the wider of the two and is the one to quote when asking where a single child might fall. The `P(Y<=k)` columns give the probability that a single child scores at or below each threshold. Intervals are 89% outer and 50% inner equal-tailed intervals throughout.
+### Words understood {#sec-predictions-understood}
 
 ```{python}
 #| echo: false
@@ -518,62 +254,16 @@ from vocab_growth.report_cells import render_expectations_table
 render_expectations_table("u")
 ```
 
-The full table behind it, with every interval and threshold column:
+<details>
+<summary>Full summary for words understood</summary>
 
 ```{python}
-posterior_summary_u = pd.read_csv("posterior_summary_u.csv")
-posterior_summary_u
+pd.read_csv("posterior_summary_u.csv")
 ```
 
-### Posterior predictive PMF
+</details>
 
-![The probability of each exact understood-word count, at selected ages.](posterior_predictive_pmf_u.png){#fig-pmf-u .lightbox fig-align="left"}
-
-### Posterior predictive CDF
-
-![The probability of a given understood-word count or fewer, at selected ages.](posterior_predictive_cdf_u.png){#fig-cdf-u .lightbox fig-align="left"}
-
-### Count distributions by age
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.plotting import ppc_count_distribution_gallery
-
-ppc_count_distribution_gallery("posterior_predictive_count_distributions_u")
-```
-
-These compare the predicted spread of counts with the observed counts at each age. Systematic mismatch — predictions consistently too narrow, or centred wrongly — would be evidence the model is missing something.
-
-### Median trend
-
-![Median predicted understood vocabulary against the observed data. The band is **predictive, not an uncertainty interval on the population trajectory**: it adds the Beta-Binomial dispersion around the fitted curve, and because this model carries no child effect that dispersion already contains the differences between children.](posterior_predictive_median_trend_u.png){#fig-trend-u .lightbox fig-align="left"}
-
-![The same trend, smoothed for presentation. The underlying numbers are unchanged.](posterior_predictive_median_trend_u_smoothed.png){#fig-trend-u-smooth .lightbox fig-align="left"}
-
-### Cross-sectional age derivative
-
-![Rate of change of expected understood vocabulary with age, in words per month.](expected_learning_rate_u.png){#fig-rate-u .lightbox fig-align="left"}
-
-This is the slope of the fitted age trajectory: it describes how expected vocabulary differs between children of different ages. It is **not** a within-child learning rate. Where the interval spans zero, the data do not establish the direction of change at that age.
-
-### Dispersion $\kappa$ -- understood
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_dispersion_scope
-
-render_dispersion_scope()
-```
-
-![How the understood dispersion parameter changes with age, with uncertainty intervals.](posterior_kappa_u.png){#fig-kappa-u .lightbox fig-align="left"}
-
-Without child or study effects, this dispersion can include differences between children, studies and visits.
-
-## Posterior predictions -- words spoken
-
-### Summary at selected ages
+### Words spoken {#sec-predictions-spoken}
 
 ```{python}
 #| echo: false
@@ -583,52 +273,16 @@ from vocab_growth.report_cells import render_expectations_table
 render_expectations_table("s")
 ```
 
-The full table behind it, with every interval and threshold column:
+<details>
+<summary>Full summary for words spoken</summary>
 
 ```{python}
-posterior_summary_s = pd.read_csv("posterior_summary_s.csv")
-posterior_summary_s
+pd.read_csv("posterior_summary_s.csv")
 ```
 
-### Posterior predictive PMF
+</details>
 
-![The probability of each exact spoken-word count, at selected ages.](posterior_predictive_pmf_s.png){#fig-pmf-s .lightbox fig-align="left"}
-
-### Posterior predictive CDF
-
-![The probability of a given spoken-word count or fewer, at selected ages.](posterior_predictive_cdf_s.png){#fig-cdf-s .lightbox fig-align="left"}
-
-### Count distributions by age
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.plotting import ppc_count_distribution_gallery
-
-ppc_count_distribution_gallery("posterior_predictive_count_distributions_s")
-```
-
-### Median trend
-
-![Median predicted spoken vocabulary against the observed data. The band is **predictive** in the same sense as the understood figure, and each draw's count is taken from that same draw's understood count, so it carries the understood spread as well.](posterior_predictive_median_trend_s.png){#fig-trend-s .lightbox fig-align="left"}
-
-![The same trend, smoothed for presentation. The underlying numbers are unchanged.](posterior_predictive_median_trend_s_smoothed.png){#fig-trend-s-smooth .lightbox fig-align="left"}
-
-### Cross-sectional age derivative
-
-![Rate of change of expected spoken vocabulary with age, in words per month.](expected_learning_rate_s.png){#fig-rate-s .lightbox fig-align="left"}
-
-Compare the two derivative curves and the peak-age summaries in the findings table. Their ordering and uncertainty are properties of the current fit, not constraints imposed by the model.
-
-### Dispersion $\kappa$ -- spoken
-
-![Spoken-share concentration by age, with uncertainty intervals. At a fixed mean and understood denominator, larger $\kappa$ permits less residual count variation.](posterior_kappa_s.png){#fig-kappa-s .lightbox fig-align="left"}
-
-## Posterior predictions -- words signed
-
-### Summary at selected ages
-
-The signed counts are the most heterogeneous outcome in this model: at a given age the interval on $Y$ — where a single child might fall — spans most of the plausible range. That spread is the practical headline of this chapter, and the `P(Y<=k)` columns are the most directly usable numbers on this page for anyone asking what to expect.
+### Words signed {#sec-predictions-signed}
 
 ```{python}
 #| echo: false
@@ -638,22 +292,182 @@ from vocab_growth.report_cells import render_expectations_table
 render_expectations_table("sign")
 ```
 
-The full table behind it, with every interval and threshold column:
+<details>
+<summary>Full summary for words signed</summary>
 
 ```{python}
-posterior_summary_sign = pd.read_csv("posterior_summary_sign.csv")
-posterior_summary_sign
+pd.read_csv("posterior_summary_sign.csv")
 ```
 
-### Posterior predictive PMF
+</details>
 
-![The probability of each exact signed-word count, at selected ages.](posterior_predictive_pmf_sign.png){#fig-pmf-sign .lightbox fig-align="left"}
+### Reference curve and observed counts
 
-### Posterior predictive CDF
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_reference_child_calibration
 
-![The probability of a given signed-word count or fewer, at selected ages.](posterior_predictive_cdf_sign.png){#fig-cdf-sign .lightbox fig-align="left"}
+render_reference_child_calibration()
+```
 
-### Count distributions by age
+![Median predicted counts for all three outcomes alongside observed counts.](joint_trajectory.png){#fig-joint-trajectory .lightbox fig-align="left"}
+
+### Total expressive vocabulary {#total-expressive-vocabulary}
+
+A word counts once even if both signed and spoken. Independence gives an expected share of $1-(1-q)(1-r)$ among understood words. More overlap reduces the total, and less overlap increases it.
+
+![Expected counts including the total under independence.](modality_trajectories.png){#fig-modality .lightbox fig-align="left"}
+
+```{python}
+pd.read_csv("posterior_summary_p_any.csv")
+```
+
+<details>
+<summary>Bounds at the age of the largest median signed share</summary>
+
+```{python}
+#| echo: false
+#| output: asis
+# Worked example of the independence assumption, computed from this fit's own
+# summary tables rather than typed, so it cannot drift from the fitted model.
+_r = pd.read_csv("posterior_summary_r.csv")
+_q = pd.read_csv("posterior_summary_q.csv")
+_peak = _r.loc[_r["r_median"].idxmax()]
+_age = float(_peak["age_months"])
+_r_at = float(_peak["r_median"])
+_q_at = float(_q.loc[(_q["age_months"] - _age).abs().idxmin(), "q_median"])
+_indep = 1 - (1 - _r_at) * (1 - _q_at)
+_max_overlap = max(_r_at, _q_at)
+_min_overlap = min(1, _r_at + _q_at)
+
+print(f"Of every 100 words understood at {_age:.0f} months, the fitted medians imply the following counts.")
+print()
+print("| Quantity | Words per 100 understood |")
+print("| --- | --- |")
+print(f"| Signed, $r$ | {100 * _r_at:.0f} |")
+print(f"| Spoken, $q$ | {100 * _q_at:.0f} |")
+print(f"| Expressed either way, **assuming independence** | {100 * _indep:.0f} |")
+print(f"| Expressed either way, maximum possible overlap | {100 * _max_overlap:.0f} |")
+print(f"| Expressed either way, minimum possible overlap | {100 * _min_overlap:.0f} |")
+print()
+print(
+    ": These calculations use the marginal medians of r and q to illustrate "
+    "the bounds. They are not posterior summaries of the union. "
+)
+```
+
+</details>
+
+### Spoken and signed shares
+
+![Expected share of understood words spoken, $q$, by age.](production_rate.png){#fig-production-rate .lightbox fig-align="left"}
+
+```{python}
+pd.read_csv("posterior_summary_q.csv")
+```
+
+![Expected share of understood words signed by age.](signed_rate.png){#fig-signed-rate .lightbox fig-align="left"}
+
+```{python}
+pd.read_csv("posterior_summary_r.csv")
+```
+
+![Spoken and signed shares by age. A crossing concerns the fitted curves and cannot establish a transition for an individual child.](sign_speech_crossover.png){#fig-crossover .lightbox fig-align="left"}
+
+![Expected words understood minus expected words spoken at each age.](comprehension_production_gap.png){#fig-gap .lightbox fig-align="left"}
+
+## Posterior predictive checks {#sec-ppc}
+
+Compare the location, spread and tails of the simulated and observed counts by age. The slope describes how expected counts differ with age across the sample. Individual children can follow different paths.
+
+At a fixed mean and denominator, larger $\kappa$ means less residual variation.
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.report_cells import render_dispersion_scope
+
+render_dispersion_scope()
+```
+
+### Overlap in the UK study
+
+![Observed proportion of distinct words expressed in `uk_02` compared with the fitted share and the share implied by independence.](p_any_validation.png){#fig-p-any-validation .lightbox fig-align="left"}
+
+```{python}
+pd.read_csv("p_any_validation_gap.csv")
+```
+
+Both differences are in percentage points relative to the observed share. `independence_bias_pp` uses the study’s own margins. `model_gap_pp` uses the pooled fit at the observed ages, so it also reflects differences between studies.
+
+### Words understood
+
+![Median predicted words understood and predictive intervals with the observed counts.](posterior_predictive_median_trend_u.png){#fig-trend-u .lightbox fig-align="left"}
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.plotting import ppc_count_distribution_gallery
+
+ppc_count_distribution_gallery("posterior_predictive_count_distributions_u")
+```
+
+<details>
+<summary>Probabilities by count</summary>
+
+![Probability of each exact count of words understood.](posterior_predictive_pmf_u.png){#fig-pmf-u .lightbox fig-align="left"}
+
+![Probability of observing the indicated number of words understood or fewer.](posterior_predictive_cdf_u.png){#fig-cdf-u .lightbox fig-align="left"}
+
+</details>
+
+![Difference in expected words understood per month of age along the fitted curve.](expected_learning_rate_u.png){#fig-rate-u .lightbox fig-align="left"}
+
+![Residual concentration $\kappa$ for words understood by age.](posterior_kappa_u.png){#fig-kappa-u .lightbox fig-align="left"}
+
+<details>
+<summary>Smoothed curves</summary>
+
+![Smoothed predictive median and intervals for words understood.](posterior_predictive_median_trend_u_smoothed.png){#fig-trend-u-smooth .lightbox fig-align="left"}
+
+</details>
+
+### Words spoken
+
+![Median predicted words spoken and predictive intervals with the observed counts.](posterior_predictive_median_trend_s.png){#fig-trend-s .lightbox fig-align="left"}
+
+```{python}
+#| echo: false
+#| output: asis
+from vocab_growth.plotting import ppc_count_distribution_gallery
+
+ppc_count_distribution_gallery("posterior_predictive_count_distributions_s")
+```
+
+<details>
+<summary>Probabilities by count</summary>
+
+![Probability of each exact count of words spoken.](posterior_predictive_pmf_s.png){#fig-pmf-s .lightbox fig-align="left"}
+
+![Probability of observing the indicated number of words spoken or fewer.](posterior_predictive_cdf_s.png){#fig-cdf-s .lightbox fig-align="left"}
+
+</details>
+
+![Difference in expected words spoken per month of age along the fitted curve.](expected_learning_rate_s.png){#fig-rate-s .lightbox fig-align="left"}
+
+![Residual concentration $\kappa$ for words spoken by age.](posterior_kappa_s.png){#fig-kappa-s .lightbox fig-align="left"}
+
+<details>
+<summary>Smoothed curves</summary>
+
+![Smoothed predictive median and intervals for words spoken.](posterior_predictive_median_trend_s_smoothed.png){#fig-trend-s-smooth .lightbox fig-align="left"}
+
+</details>
+
+### Words signed
+
+![Median predicted words signed and predictive intervals with the observed counts.](posterior_predictive_median_trend_sign.png){#fig-trend-sign .lightbox fig-align="left"}
 
 ```{python}
 #| echo: false
@@ -663,21 +477,29 @@ from vocab_growth.plotting import ppc_count_distribution_gallery
 ppc_count_distribution_gallery("posterior_predictive_count_distributions_sign")
 ```
 
-### Median trend
+<details>
+<summary>Probabilities by count</summary>
 
-![Median predicted signed vocabulary against the observed data. The band is **predictive** in the same sense as the understood figure, and each draw's count is taken from that same draw's understood count, so it carries the understood spread as well.](posterior_predictive_median_trend_sign.png){#fig-trend-sign .lightbox fig-align="left"}
+![Probability of each exact count of words signed.](posterior_predictive_pmf_sign.png){#fig-pmf-sign .lightbox fig-align="left"}
 
-![The same trend, smoothed for presentation. The underlying numbers are unchanged.](posterior_predictive_median_trend_sign_smoothed.png){#fig-trend-sign-smooth .lightbox fig-align="left"}
+![Probability of observing the indicated number of words signed or fewer.](posterior_predictive_cdf_sign.png){#fig-cdf-sign .lightbox fig-align="left"}
 
-The count of signed words does **not** peak at the same age as the signed _ratio_: comprehension keeps growing after the ratio turns over, so the number of signed words keeps rising for a while after the fraction has begun to fall. Both peaks are in the tables on this page — the ratio in `posterior_summary_r.csv` above, the count in `posterior_summary_sign.csv`.
+</details>
 
-### Cross-sectional age derivative
+![Difference in expected words signed per month of age along the fitted curve.](expected_learning_rate_sign.png){#fig-rate-sign .lightbox fig-align="left"}
 
-![Rate of change of expected signed vocabulary with age, in words per month.](expected_learning_rate_sign.png){#fig-rate-sign .lightbox fig-align="left"}
+![Residual concentration $\kappa$ for words signed by age.](posterior_kappa_sign.png){#fig-kappa-sign .lightbox fig-align="left"}
 
-### Dispersion $\kappa$ -- signed
+<details>
+<summary>Smoothed curves</summary>
 
-![Signed-share concentration by age, with uncertainty intervals. At a fixed mean and understood denominator, larger $\kappa$ permits less residual count variation.](posterior_kappa_sign.png){#fig-kappa-sign .lightbox fig-align="left"}
+![Smoothed predictive median and intervals for words signed.](posterior_predictive_median_trend_sign_smoothed.png){#fig-trend-sign-smooth .lightbox fig-align="left"}
+
+</details>
+
+{{< include _signing_monthly.qmd >}}
+
+{{< include _predictive_assessment.qmd >}}
 
 ## Robustness {#sec-robustness}
 
@@ -689,39 +511,6 @@ from vocab_growth.report_cells import render_robustness_matrix
 render_robustness_matrix("VG14")
 ```
 
-## Predictive calibration {#sec-calibration}
-
-Quantitative counterpart to the posterior predictive checks above: how often each predictive interval contains the observation it predicts, and where the observations sit within their predictive distributions.
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.models.calibration import render_calibration_section
-
-render_calibration_section()
-```
-
-## Out-of-sample prediction {#sec-loo}
-
-```{python}
-#| echo: false
-#| output: asis
-from vocab_growth.report_cells import render_loo_section
-
-render_loo_section()
-```
-
-
 ## Limits {#sec-limits}
 
-- **Superseded for reporting.** VG15 replaces this model for every total-expressive number, for the signed peak age, and for the sign-to-speech hand-over. This page is a record of how the signing structure was built.
-- **No hierarchy.** No study effects and no repeated-child effects, so the age curves absorb source composition and the uncertainty is not a fair estimate of uncertainty about a new child.
-- **The dispersion priors were calibrated for a different graph.** The anchored $\kappa$ blocks are the conditional (random-effects) calibration shared with the other Down syndrome models from VG09 onwards; VG14's marginal dispersion is a different estimand, and a calibration matching this graph would sit far lower. See the priors section.
-- **The likelihood is a pragmatic composite, not exact marginalisation.** Rows with a usable understood count use a conditional ratio likelihood and rows without fall back to a marginal one, and both share a single dispersion curve per outcome — but a conditional ratio and its marginal product do not generally share a Beta-Binomial dispersion, so the two row types mix generative variance meanings.
-- **The total assumes independence.** VG14 cannot determine how much signed and spoken vocabulary overlap. Its total is not a general upper or lower bound; VG15 estimates the association.
-- **The middle signed anchor is fixed.** The Gaussian-process departure can shift the peak of the complete signed-ratio curve, and multiplying by comprehension can shift the peak of signed counts again.
-- **Signing rests on a minority of the studies and thins sharply with age.** See the support tables above before quoting anything at the edges of the range.
-- **The independence check rests on one study.** It reads `uk_02` only, over a narrow age window; `uk_07`, `es_01` and `nz_01` also carry cross-tabulations with materially different associations, so this is a uk_02-specific check, not a general validation of conditional independence. VG15 identifies the association from all four.
-- **`uk_01`'s signing is masked, and the alternative is not a fitted sensitivity.** Reinstating it means changing the model definition and refitting; no such variant is registered, unlike the fitted sensitivity variants of VG10 and VG15.
-- **Age is not a mechanism.** Everything reported is an association with age, not an effect of it.
-- **The reference inventory is a harmonisation.** Counts from different checklists are placed on a common scale; it is a unit of measurement, not an instrument any child sat.
+The overlap check covers one study and a limited age range. Pooling studies and treating repeat visits as independent can affect the estimated spread. The concentration priors were calibrated with random effects that this model omits.

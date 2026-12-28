@@ -6,7 +6,7 @@
 > [!WARNING]
 > This study is in progress. A model's reporting role does not certify an existing fit. Validate its definition, data, convergence and provenance before using its output.
 
-This page describes the registered models and their reporting roles. The [model definitions](../../src/vocab_growth/models/definitions.py) specify their assumptions; the [catalogue](../../src/vocab_growth/models/catalogue.py) selects the fitting engine and role. Individual model reports explain each structure in detail. The [code walkthrough](../tutorials/model-code-walkthrough.md) introduces the implementation.
+This page describes the registered models and their reporting roles. The [model definitions](../../src/vocab_growth/models/definitions.py) specify their assumptions and the [catalogue](../../src/vocab_growth/models/catalogue.py) selects the fitting engine and role. Each model report summarises the model and presents checks, diagnostics and results for one fit. The [code walkthrough](../tutorials/model-code-walkthrough.md) introduces the implementation.
 
 For the paper, start with the [reporting plan](reporting-plan.md). Seven models supply estimates. Two candidates also require validation. The inventory below preserves the full development history, including models whose reports are no longer routinely refreshed.
 
