@@ -75,7 +75,7 @@ These apply to the current lock. The [lock history](../../notes/202612231600-env
 - **pytest 9.2 needs pytest-xdist 3.9.0 or later.** With an earlier pytest-xdist, pytest 9.2 ignores every `xdist_group` mark and no test fails. `tests/test_xdist_grouping.py` checks the installed pair in the fast set.
 - **`environments` names CPython.** Without it, uv also resolves for PyPy, for which the pinned `jaxlib` has no wheels, and `uv lock` fails.
 - **Generated databases need DuckDB 2.x.** Rebuild `data/vocabulary.duckdb` with `prepare_data.py` after changing DuckDB's major version.
-- **Upstream limits.** PyMC 6.5.1 requires `cachetools<8`, and PyTensor 3.4.1 requires `numba<=0.68.1`. The solver applies these limits.
+- **Upstream limits.** PyMC 6.5.1 requires `cachetools<8`, and PyTensor 3.4.1 requires `numba<=0.68.1`. Both `numba` 0.68.1 and `dse-research-utils` 0.20.0 require `numpy<2.6`. The solver applies these limits.
 
 After a refresh, rebuild the data and confirm that the prepared-frame hashes of the registered models match the previous lock; `vocab_growth.analysis_frames` rebuilds the frames without fitting. A new version of PyMC, PyTensor, NumPy, SciPy, pandas, ArviZ, nutpie or `dse-research-utils` changes the executable signature. Fits made before it then fail the signature checks for resume, strict sync and publication.
 
